@@ -43,7 +43,8 @@ Aggiornato il 14 novembre 2026, ramo `area/00-fondamenta`.
 - `core/types.py`: tutti i tipi dei contratti. `core/interfaces.py`: i cinque `Protocol` e `AudioClip`. `core/bus.py`: bus e nomi degli argomenti. `core/config.py`: caricamento e `config.section` per le altre aree. `core/log.py`: log su file con segreti oscurati. `core/catalog.py`: catalogo frasi con controllo delle lingue. `core/testing.py`: stato di esempio ed eventi finti.
 - `cli.py` e `app.py`: comando `muretto` con `run`, `doctor` e i segnaposto `sim` e `replay`; agganci `create_module` e `register_cli` per le aree.
 - `docs/CONTRACTS.md` allineato al codice (vedi il registro delle modifiche in fondo a quel file).
-- `.github/workflows/ci.yml` scritto ma **mai eseguito**: la repo non è ancora su GitHub.
+- Repo privata su GitHub: `https://github.com/marcolinifilippo/muretto`. Il ramo è nella pull request numero 1 verso `main`.
+- `.github/workflows/ci.yml`: parte a ogni pull request e a ogni push su `main`. Il primo giro è partito il 14 novembre 2026; **l'esito va ancora controllato**.
 
 Per verificare:
 
@@ -55,13 +56,12 @@ uv run muretto doctor         # esito leggibile, codice d'uscita 0
 uv run muretto run            # avvisa che le aree mancano ed esce
 ```
 
-Criteri "Fatto quando": i primi quattro sono soddisfatti (la "macchina pulita" è stata provata con un clone in una cartella temporanea sullo stesso Mac). Manca il quinto, la repo su GitHub.
+Criteri "Fatto quando": i primi quattro sono soddisfatti (la "macchina pulita" è stata provata con un clone in una cartella temporanea sullo stesso Mac). Anche il quinto: la repo è su GitHub, privata.
 
 **Da fare**, in ordine:
 
-1. Portare la repo su GitHub, privata. Serve Filippo: `gh` non è installato su questo Mac. Con `brew install gh` e `gh auth login`, poi `gh repo create muretto --private --source . --push`; oppure creare la repo vuota dal sito e fare `git remote add origin <indirizzo>` e `git push -u origin main area/00-fondamenta`.
-2. Guardare il primo giro della CI su macOS e Windows e sistemare quello che emerge. Windows finora non è mai stato provato.
-3. Unire `area/00-fondamenta` in `main`. Da quel momento può partire l'area 1.
+1. Controllare l'esito della CI sulla pull request numero 1 (`gh pr checks 1`) e sistemare quello che emerge. Windows finora non è mai stato provato.
+2. Unire la pull request in `main`. Da quel momento può partire l'area 1.
 
 **Dubbi aperti**:
 

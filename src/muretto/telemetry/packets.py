@@ -1,0 +1,870 @@
+"""The game's UDP packets, format 2025, as plain Python records.
+
+Written from EA's public UDP specification. Records keep the game's own numbers
+(ids, wheel order, units): turning them into the shared types is the state
+builder's job. The mapping tables for ids live in ``gamedata.py``.
+
+Every record declares its binary layout next to its fields, with ``struct`` codes
+in ``Annotated``. The same declaration is used to read packets and to write them
+(the simulator sends real packets), so the two cannot drift apart.
+
+Per-wheel arrays are in the game's order: rear left, rear right, front left,
+front right.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import struct
+from dataclasses import dataclass
+from enum import IntEnum
+from typing import Annotated, Any, get_type_hints
+
+# --------------------------------------------------------------------------- layout
+
+U8 = Annotated[int, "B"]
+I8 = Annotated[int, "b"]
+U16 = Annotated[int, "H"]
+U32 = Annotated[int, "I"]
+U64 = Annotated[int, "Q"]
+F32 = Annotated[float, "f"]
+F64 = Annotated[float, "d"]
+Name = Annotated[str, "32s"]  # UTF-8, null-terminated
+PerWheelU8 = Annotated[tuple[int, ...], "4B"]
+PerWheelU16 = Annotated[tuple[int, ...], "4H"]
+PerWheelF32 = Annotated[tuple[float, ...], "4f"]
+Stints = Annotated[tuple[int, ...], "8B"]
+
+_SCALAR, _TEXT = 0, -1
+
+
+class Layout[T]:
+    """Reads and writes one record type, following its ``Annotated`` struct codes."""
+
+    def __init__(self, cls: type[T]) -> None:
+        hints = get_type_hints(cls, include_extras=True)
+        self.cls = cls
+        self._kinds: list[int] = []  # per field: _SCALAR, _TEXT, or the array length
+        codes = "<"
+        for field in dataclasses.fields(cls):  # type: ignore[arg-type]
+            code: str = hints[field.name].__metadata__[0]
+            codes += code
+            if code.endswith("s"):
+                self._kinds.append(_TEXT)
+            elif len(code) > 1:
+                self._kinds.append(int(code[:-1]))
+            else:
+                self._kinds.append(_SCALAR)
+        self._struct = struct.Struct(codes)
+        self.size = self._struct.size
+        self._plain = all(kind == _SCALAR for kind in self._kinds)
+
+    def unpack(self, data: bytes, offset: int = 0) -> T:
+        values = self._struct.unpack_from(data, offset)
+        if self._plain:
+            return self.cls(*values)
+        fields: list[Any] = []
+        position = 0
+        for kind in self._kinds:
+            if kind == _SCALAR:
+                fields.append(values[position])
+                position += 1
+            elif kind == _TEXT:
+                fields.append(_decode_text(values[position]))
+                position += 1
+            else:
+                fields.append(values[position : position + kind])
+                position += kind
+        return self.cls(*fields)
+
+    def unpack_array(self, data: bytes, offset: int, count: int) -> tuple[T, ...]:
+        return tuple(self.unpack(data, offset + i * self.size) for i in range(count))
+
+    def pack(self, record: T) -> bytes:
+        values: list[Any] = []
+        for field, kind in zip(dataclasses.fields(record), self._kinds, strict=True):  # type: ignore[arg-type]
+            value = getattr(record, field.name)
+            if kind == _SCALAR:
+                values.append(value)
+            elif kind == _TEXT:
+                values.append(value.encode("utf-8"))  # struct pads with nulls
+            else:
+                values.extend(value)
+        return self._struct.pack(*values)
+
+
+def _decode_text(raw: bytes) -> str:
+    return raw.split(b"\x00", 1)[0].decode("utf-8", errors="replace")
+
+
+# --------------------------------------------------------------------------- header
+
+PACKET_FORMAT_2025 = 2025
+NUM_CARS = 22
+NO_CAR = 255  # the game's "no car" index
+
+
+class PacketId(IntEnum):
+    MOTION = 0
+    SESSION = 1
+    LAP_DATA = 2
+    EVENT = 3
+    PARTICIPANTS = 4
+    CAR_SETUPS = 5
+    CAR_TELEMETRY = 6
+    CAR_STATUS = 7
+    FINAL_CLASSIFICATION = 8
+    LOBBY_INFO = 9
+    CAR_DAMAGE = 10
+    SESSION_HISTORY = 11
+    TYRE_SETS = 12
+    MOTION_EX = 13
+    TIME_TRIAL = 14
+    LAP_POSITIONS = 15
+
+
+@dataclass(frozen=True, slots=True)
+class Header:
+    packet_format: U16
+    game_year: U8
+    game_major_version: U8
+    game_minor_version: U8
+    packet_version: U8
+    packet_id: U8
+    session_uid: U64
+    session_time_s: F32
+    frame: U32
+    overall_frame: U32  # does not go back after a flashback
+    player_car_index: U8
+    secondary_player_car_index: U8  # 255 without split screen
+
+
+HEADER = Layout(Header)
+
+# -------------------------------------------------------------------------- session
+
+
+@dataclass(frozen=True, slots=True)
+class _SessionHead:
+    weather: U8
+    track_temp_c: I8
+    air_temp_c: I8
+    total_laps: U8
+    track_length_m: U16
+    session_type: U8
+    track_id: I8
+    formula: U8
+    time_left_s: U16
+    duration_s: U16
+    pit_speed_limit_kph: U8
+    game_paused: U8
+    is_spectating: U8
+    spectator_car_index: U8
+    sli_pro_native_support: U8
+    num_marshal_zones: U8
+
+
+@dataclass(frozen=True, slots=True)
+class MarshalZone:
+    zone_start: F32  # fraction of the lap, 0 to 1
+    zone_flag: I8
+
+
+@dataclass(frozen=True, slots=True)
+class _SessionMid:
+    safety_car_status: U8
+    network_game: U8
+    num_forecast_samples: U8
+
+
+@dataclass(frozen=True, slots=True)
+class ForecastEntry:
+    session_type: U8
+    time_offset_min: U8
+    weather: U8
+    track_temp_c: I8
+    track_temp_change: I8
+    air_temp_c: I8
+    air_temp_change: I8
+    rain_pct: U8
+
+
+@dataclass(frozen=True, slots=True)
+class _SessionTail:
+    forecast_accuracy: U8
+    ai_difficulty: U8
+    season_link_id: U32
+    weekend_link_id: U32
+    session_link_id: U32
+    pit_window_ideal_lap: U8
+    pit_window_latest_lap: U8
+    pit_rejoin_position: U8
+
+
+_SESSION_HEAD = Layout(_SessionHead)
+_MARSHAL_ZONE = Layout(MarshalZone)
+_SESSION_MID = Layout(_SessionMid)
+_FORECAST = Layout(ForecastEntry)
+_SESSION_TAIL = Layout(_SessionTail)
+MAX_MARSHAL_ZONES = 21
+MAX_FORECAST_SAMPLES = 64
+
+
+@dataclass(frozen=True, slots=True)
+class PacketSession:
+    header: Header
+    weather: int
+    track_temp_c: int
+    air_temp_c: int
+    total_laps: int
+    track_length_m: int
+    session_type: int
+    track_id: int
+    formula: int
+    time_left_s: int
+    duration_s: int
+    pit_speed_limit_kph: int
+    game_paused: int
+    is_spectating: int
+    spectator_car_index: int
+    marshal_zones: tuple[MarshalZone, ...]  # only the zones in use
+    safety_car_status: int
+    network_game: int
+    forecast: tuple[ForecastEntry, ...]  # only the samples in use
+    forecast_accuracy: int
+    ai_difficulty: int
+    pit_window_ideal_lap: int
+    pit_window_latest_lap: int
+    pit_rejoin_position: int
+    # The rest of the packet (assists, rules, weekend structure) is not read.
+
+
+# ------------------------------------------------------------------------- lap data
+
+
+@dataclass(frozen=True, slots=True)
+class LapData:
+    last_lap_time_ms: U32
+    current_lap_time_ms: U32
+    sector1_ms_part: U16
+    sector1_minutes_part: U8
+    sector2_ms_part: U16
+    sector2_minutes_part: U8
+    delta_to_car_in_front_ms_part: U16
+    delta_to_car_in_front_minutes_part: U8
+    delta_to_race_leader_ms_part: U16
+    delta_to_race_leader_minutes_part: U8
+    lap_distance_m: F32  # negative before the line on the first lap
+    total_distance_m: F32
+    safety_car_delta_s: F32
+    car_position: U8
+    current_lap_num: U8
+    pit_status: U8
+    num_pit_stops: U8
+    sector: U8  # 0, 1 or 2
+    current_lap_invalid: U8
+    penalties_s: U8
+    total_warnings: U8
+    corner_cutting_warnings: U8
+    num_unserved_drive_through: U8
+    num_unserved_stop_go: U8
+    grid_position: U8
+    driver_status: U8
+    result_status: U8
+    pit_lane_timer_active: U8
+    pit_lane_time_in_lane_ms: U16
+    pit_stop_timer_ms: U16
+    pit_stop_should_serve_pen: U8
+    speed_trap_fastest_kph: F32
+    speed_trap_fastest_lap: U8
+
+    @property
+    def sector1_ms(self) -> int:
+        return self.sector1_minutes_part * 60_000 + self.sector1_ms_part
+
+    @property
+    def sector2_ms(self) -> int:
+        return self.sector2_minutes_part * 60_000 + self.sector2_ms_part
+
+    @property
+    def delta_to_car_in_front_ms(self) -> int:
+        return self.delta_to_car_in_front_minutes_part * 60_000 + self.delta_to_car_in_front_ms_part
+
+    @property
+    def delta_to_race_leader_ms(self) -> int:
+        return self.delta_to_race_leader_minutes_part * 60_000 + self.delta_to_race_leader_ms_part
+
+
+_LAP_DATA = Layout(LapData)
+
+
+@dataclass(frozen=True, slots=True)
+class PacketLapData:
+    header: Header
+    cars: tuple[LapData, ...]
+
+
+# --------------------------------------------------------------------------- events
+
+
+@dataclass(frozen=True, slots=True)
+class FastestLap:
+    vehicle_index: U8
+    lap_time_s: F32
+
+
+@dataclass(frozen=True, slots=True)
+class Retirement:
+    vehicle_index: U8
+    reason: U8
+
+
+@dataclass(frozen=True, slots=True)
+class DrsDisabled:
+    reason: U8
+
+
+@dataclass(frozen=True, slots=True)
+class Vehicle:
+    """Detail of the events that only name a car."""
+
+    vehicle_index: U8
+
+
+@dataclass(frozen=True, slots=True)
+class Penalty:
+    penalty_type: U8
+    infringement_type: U8
+    vehicle_index: U8
+    other_vehicle_index: U8
+    time_s: U8  # 255 when the penalty has no time
+    lap_num: U8
+    places_gained: U8
+
+
+@dataclass(frozen=True, slots=True)
+class SpeedTrap:
+    vehicle_index: U8
+    speed_kph: F32
+    is_overall_fastest_in_session: U8
+    is_driver_fastest_in_session: U8
+    fastest_vehicle_index_in_session: U8
+    fastest_speed_in_session_kph: F32
+
+
+@dataclass(frozen=True, slots=True)
+class StartLights:
+    num_lights: U8
+
+
+@dataclass(frozen=True, slots=True)
+class StopGoServed:
+    vehicle_index: U8
+    stop_time_s: F32
+
+
+@dataclass(frozen=True, slots=True)
+class Flashback:
+    frame: U32
+    session_time_s: F32
+
+
+@dataclass(frozen=True, slots=True)
+class Buttons:
+    status: U32  # bit flags, see BUTTON_UDP_ACTION_1
+
+
+@dataclass(frozen=True, slots=True)
+class Overtake:
+    overtaking_vehicle_index: U8
+    being_overtaken_vehicle_index: U8
+
+
+@dataclass(frozen=True, slots=True)
+class SafetyCar:
+    safety_car_type: U8  # 0 none, 1 full, 2 virtual, 3 formation lap
+    event_type: U8  # 0 deployed, 1 returning, 2 returned, 3 resume race
+
+
+@dataclass(frozen=True, slots=True)
+class Collision:
+    vehicle1_index: U8
+    vehicle2_index: U8
+
+
+EventDetail = (
+    FastestLap
+    | Retirement
+    | DrsDisabled
+    | Vehicle
+    | Penalty
+    | SpeedTrap
+    | StartLights
+    | StopGoServed
+    | Flashback
+    | Buttons
+    | Overtake
+    | SafetyCar
+    | Collision
+)
+
+# Event code -> layout of its detail. None: the event carries no data.
+EVENT_DETAILS: dict[str, Layout[Any] | None] = {
+    "SSTA": None,  # session started
+    "SEND": None,  # session ended
+    "FTLP": Layout(FastestLap),
+    "RTMT": Layout(Retirement),
+    "DRSE": None,  # DRS enabled
+    "DRSD": Layout(DrsDisabled),
+    "TMPT": Layout(Vehicle),  # team mate in pits
+    "CHQF": None,  # chequered flag
+    "RCWN": Layout(Vehicle),  # race winner
+    "PENA": Layout(Penalty),
+    "SPTP": Layout(SpeedTrap),
+    "STLG": Layout(StartLights),
+    "LGOT": None,  # lights out
+    "DTSV": Layout(Vehicle),  # drive through served
+    "SGSV": Layout(StopGoServed),
+    "FLBK": Layout(Flashback),
+    "BUTN": Layout(Buttons),
+    "RDFL": None,  # red flag
+    "OVTK": Layout(Overtake),
+    "SCAR": Layout(SafetyCar),
+    "COLL": Layout(Collision),
+}
+
+# Bit of "UDP Action 1" in Buttons.status. Actions 2 to 12 are the next bits up.
+BUTTON_UDP_ACTION_1 = 0x00100000
+NUM_UDP_ACTIONS = 12
+
+
+def udp_actions(status: int) -> frozenset[int]:
+    """The UDP Actions (1 to 12) held down in a ``Buttons.status`` value."""
+    return frozenset(
+        action
+        for action in range(1, NUM_UDP_ACTIONS + 1)
+        if status & (BUTTON_UDP_ACTION_1 << (action - 1))
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class PacketEvent:
+    header: Header
+    code: str  # four letters, such as "FTLP"
+    detail: EventDetail | None  # None for events without data and for unknown codes
+
+
+# --------------------------------------------------------------------- participants
+
+
+@dataclass(frozen=True, slots=True)
+class Participant:
+    ai_controlled: U8
+    driver_id: U8
+    network_id: U8
+    team_id: U8
+    my_team: U8
+    race_number: U8
+    nationality: U8
+    name: Name
+    your_telemetry: U8  # 0 restricted, 1 public
+    show_online_names: U8
+    tech_level: U16
+    platform: U8
+    num_colours: U8
+    livery_colours: Annotated[tuple[int, ...], "12B"]  # four RGB triplets
+
+
+_PARTICIPANT = Layout(Participant)
+
+
+@dataclass(frozen=True, slots=True)
+class PacketParticipants:
+    header: Header
+    num_active_cars: int
+    participants: tuple[Participant, ...]  # always 22 slots, only the first ones in use
+
+
+# -------------------------------------------------------------------- car telemetry
+
+
+@dataclass(frozen=True, slots=True)
+class CarTelemetry:
+    speed_kph: U16
+    throttle: F32  # 0 to 1
+    steer: F32  # -1 full left to 1 full right
+    brake: F32  # 0 to 1
+    clutch: U8
+    gear: I8  # -1 reverse, 0 neutral, 1-8
+    engine_rpm: U16
+    drs: U8
+    rev_lights_pct: U8
+    rev_lights_bits: U16
+    brakes_temp_c: PerWheelU16
+    tyres_surface_temp_c: PerWheelU8
+    tyres_inner_temp_c: PerWheelU8
+    engine_temp_c: U16
+    tyres_pressure_psi: PerWheelF32
+    surface_type: PerWheelU8
+
+
+_CAR_TELEMETRY = Layout(CarTelemetry)
+
+
+@dataclass(frozen=True, slots=True)
+class PacketCarTelemetry:
+    header: Header
+    cars: tuple[CarTelemetry, ...]
+    # The three trailing bytes (MFD panels, suggested gear) are not read.
+
+
+# ----------------------------------------------------------------------- car status
+
+
+@dataclass(frozen=True, slots=True)
+class CarStatus:
+    traction_control: U8
+    anti_lock_brakes: U8
+    fuel_mix: U8
+    front_brake_bias_pct: U8
+    pit_limiter_status: U8
+    fuel_in_tank_kg: F32
+    fuel_capacity_kg: F32
+    fuel_remaining_laps: F32
+    max_rpm: U16
+    idle_rpm: U16
+    max_gears: U8
+    drs_allowed: U8
+    drs_activation_distance_m: U16
+    actual_tyre_compound: U8
+    visual_tyre_compound: U8
+    tyres_age_laps: U8
+    vehicle_fia_flags: I8
+    engine_power_ice_w: F32
+    engine_power_mguk_w: F32
+    ers_store_energy_j: F32
+    ers_deploy_mode: U8
+    ers_harvested_this_lap_mguk_j: F32
+    ers_harvested_this_lap_mguh_j: F32
+    ers_deployed_this_lap_j: F32
+    network_paused: U8
+
+
+_CAR_STATUS = Layout(CarStatus)
+
+
+@dataclass(frozen=True, slots=True)
+class PacketCarStatus:
+    header: Header
+    cars: tuple[CarStatus, ...]
+
+
+# ----------------------------------------------------------------------- car damage
+
+
+@dataclass(frozen=True, slots=True)
+class CarDamage:
+    tyres_wear_pct: PerWheelF32
+    tyres_damage_pct: PerWheelU8
+    brakes_damage_pct: PerWheelU8
+    tyre_blisters_pct: PerWheelU8
+    front_left_wing_damage_pct: U8
+    front_right_wing_damage_pct: U8
+    rear_wing_damage_pct: U8
+    floor_damage_pct: U8
+    diffuser_damage_pct: U8
+    sidepod_damage_pct: U8
+    drs_fault: U8
+    ers_fault: U8
+    gearbox_damage_pct: U8
+    engine_damage_pct: U8
+    engine_mguh_wear_pct: U8
+    engine_es_wear_pct: U8
+    engine_ce_wear_pct: U8
+    engine_ice_wear_pct: U8
+    engine_mguk_wear_pct: U8
+    engine_tc_wear_pct: U8
+    engine_blown: U8
+    engine_seized: U8
+
+
+_CAR_DAMAGE = Layout(CarDamage)
+
+
+@dataclass(frozen=True, slots=True)
+class PacketCarDamage:
+    header: Header
+    cars: tuple[CarDamage, ...]
+
+
+# ------------------------------------------------------------------ session history
+
+
+@dataclass(frozen=True, slots=True)
+class LapHistory:
+    lap_time_ms: U32
+    sector1_ms_part: U16
+    sector1_minutes_part: U8
+    sector2_ms_part: U16
+    sector2_minutes_part: U8
+    sector3_ms_part: U16
+    sector3_minutes_part: U8
+    valid_flags: U8  # bit 0 lap valid, bits 1-3 sectors 1-3 valid
+
+    @property
+    def sector1_ms(self) -> int:
+        return self.sector1_minutes_part * 60_000 + self.sector1_ms_part
+
+    @property
+    def sector2_ms(self) -> int:
+        return self.sector2_minutes_part * 60_000 + self.sector2_ms_part
+
+    @property
+    def sector3_ms(self) -> int:
+        return self.sector3_minutes_part * 60_000 + self.sector3_ms_part
+
+
+@dataclass(frozen=True, slots=True)
+class TyreStint:
+    end_lap: U8  # 255 for the stint in progress
+    actual_compound: U8
+    visual_compound: U8
+
+
+@dataclass(frozen=True, slots=True)
+class _HistoryHead:
+    car_index: U8
+    num_laps: U8
+    num_tyre_stints: U8
+    best_lap_time_lap_num: U8
+    best_sector1_lap_num: U8
+    best_sector2_lap_num: U8
+    best_sector3_lap_num: U8
+
+
+_HISTORY_HEAD = Layout(_HistoryHead)
+_LAP_HISTORY = Layout(LapHistory)
+_TYRE_STINT = Layout(TyreStint)
+MAX_HISTORY_LAPS = 100
+MAX_TYRE_STINTS = 8
+
+
+@dataclass(frozen=True, slots=True)
+class PacketSessionHistory:
+    """The history of one car. The game sends the cars in turn, one per packet."""
+
+    header: Header
+    car_index: int
+    num_laps: int  # includes the lap in progress
+    best_lap_time_lap_num: int
+    best_sector1_lap_num: int
+    best_sector2_lap_num: int
+    best_sector3_lap_num: int
+    laps: tuple[LapHistory, ...]  # only the laps in use
+    tyre_stints: tuple[TyreStint, ...]  # only the stints in use
+
+
+# ------------------------------------------------------------- final classification
+
+
+@dataclass(frozen=True, slots=True)
+class FinalClassification:
+    position: U8
+    num_laps: U8
+    grid_position: U8
+    points: U8
+    num_pit_stops: U8
+    result_status: U8
+    result_reason: U8
+    best_lap_time_ms: U32
+    total_race_time_s: F64
+    penalties_time_s: U8
+    num_penalties: U8
+    num_tyre_stints: U8
+    tyre_stints_actual: Stints
+    tyre_stints_visual: Stints
+    tyre_stints_end_laps: Stints
+
+
+_FINAL_CLASSIFICATION = Layout(FinalClassification)
+
+
+@dataclass(frozen=True, slots=True)
+class PacketFinalClassification:
+    header: Header
+    num_cars: int
+    cars: tuple[FinalClassification, ...]  # always 22 slots, only the first ones in use
+
+
+# --------------------------------------------------------------------------- parser
+
+Packet = (
+    PacketSession
+    | PacketLapData
+    | PacketEvent
+    | PacketParticipants
+    | PacketCarTelemetry
+    | PacketCarStatus
+    | PacketCarDamage
+    | PacketSessionHistory
+    | PacketFinalClassification
+)
+
+_H = HEADER.size
+
+
+def _parse_session(header: Header, data: bytes) -> PacketSession:
+    head = _SESSION_HEAD.unpack(data, _H)
+    offset = _H + _SESSION_HEAD.size
+    zones = _MARSHAL_ZONE.unpack_array(data, offset, min(head.num_marshal_zones, MAX_MARSHAL_ZONES))
+    offset += MAX_MARSHAL_ZONES * _MARSHAL_ZONE.size
+    mid = _SESSION_MID.unpack(data, offset)
+    offset += _SESSION_MID.size
+    forecast = _FORECAST.unpack_array(
+        data, offset, min(mid.num_forecast_samples, MAX_FORECAST_SAMPLES)
+    )
+    offset += MAX_FORECAST_SAMPLES * _FORECAST.size
+    tail = _SESSION_TAIL.unpack(data, offset)
+    return PacketSession(
+        header=header,
+        weather=head.weather,
+        track_temp_c=head.track_temp_c,
+        air_temp_c=head.air_temp_c,
+        total_laps=head.total_laps,
+        track_length_m=head.track_length_m,
+        session_type=head.session_type,
+        track_id=head.track_id,
+        formula=head.formula,
+        time_left_s=head.time_left_s,
+        duration_s=head.duration_s,
+        pit_speed_limit_kph=head.pit_speed_limit_kph,
+        game_paused=head.game_paused,
+        is_spectating=head.is_spectating,
+        spectator_car_index=head.spectator_car_index,
+        marshal_zones=zones,
+        safety_car_status=mid.safety_car_status,
+        network_game=mid.network_game,
+        forecast=forecast,
+        forecast_accuracy=tail.forecast_accuracy,
+        ai_difficulty=tail.ai_difficulty,
+        pit_window_ideal_lap=tail.pit_window_ideal_lap,
+        pit_window_latest_lap=tail.pit_window_latest_lap,
+        pit_rejoin_position=tail.pit_rejoin_position,
+    )
+
+
+def _parse_lap_data(header: Header, data: bytes) -> PacketLapData:
+    return PacketLapData(header, _LAP_DATA.unpack_array(data, _H, NUM_CARS))
+
+
+def _parse_event(header: Header, data: bytes) -> PacketEvent:
+    code = data[_H : _H + 4].decode("ascii", errors="replace")
+    layout = EVENT_DETAILS.get(code)
+    detail = layout.unpack(data, _H + 4) if layout is not None else None
+    return PacketEvent(header, code, detail)
+
+
+def _parse_participants(header: Header, data: bytes) -> PacketParticipants:
+    return PacketParticipants(header, data[_H], _PARTICIPANT.unpack_array(data, _H + 1, NUM_CARS))
+
+
+def _parse_car_telemetry(header: Header, data: bytes) -> PacketCarTelemetry:
+    return PacketCarTelemetry(header, _CAR_TELEMETRY.unpack_array(data, _H, NUM_CARS))
+
+
+def _parse_car_status(header: Header, data: bytes) -> PacketCarStatus:
+    return PacketCarStatus(header, _CAR_STATUS.unpack_array(data, _H, NUM_CARS))
+
+
+def _parse_car_damage(header: Header, data: bytes) -> PacketCarDamage:
+    return PacketCarDamage(header, _CAR_DAMAGE.unpack_array(data, _H, NUM_CARS))
+
+
+def _parse_session_history(header: Header, data: bytes) -> PacketSessionHistory:
+    head = _HISTORY_HEAD.unpack(data, _H)
+    laps_at = _H + _HISTORY_HEAD.size
+    stints_at = laps_at + MAX_HISTORY_LAPS * _LAP_HISTORY.size
+    return PacketSessionHistory(
+        header=header,
+        car_index=head.car_index,
+        num_laps=head.num_laps,
+        best_lap_time_lap_num=head.best_lap_time_lap_num,
+        best_sector1_lap_num=head.best_sector1_lap_num,
+        best_sector2_lap_num=head.best_sector2_lap_num,
+        best_sector3_lap_num=head.best_sector3_lap_num,
+        laps=_LAP_HISTORY.unpack_array(data, laps_at, min(head.num_laps, MAX_HISTORY_LAPS)),
+        tyre_stints=_TYRE_STINT.unpack_array(
+            data, stints_at, min(head.num_tyre_stints, MAX_TYRE_STINTS)
+        ),
+    )
+
+
+def _parse_final_classification(header: Header, data: bytes) -> PacketFinalClassification:
+    return PacketFinalClassification(
+        header, data[_H], _FINAL_CLASSIFICATION.unpack_array(data, _H + 1, NUM_CARS)
+    )
+
+
+# Packet id -> (exact size in bytes, parser). A parser of None means "known, not used":
+# for those the size is not checked.
+_FORMAT_2025: dict[int, tuple[int, Any]] = {
+    PacketId.MOTION: (0, None),
+    PacketId.SESSION: (753, _parse_session),
+    PacketId.LAP_DATA: (1285, _parse_lap_data),
+    PacketId.EVENT: (45, _parse_event),
+    PacketId.PARTICIPANTS: (1284, _parse_participants),
+    PacketId.CAR_SETUPS: (0, None),
+    PacketId.CAR_TELEMETRY: (1352, _parse_car_telemetry),
+    PacketId.CAR_STATUS: (1239, _parse_car_status),
+    PacketId.FINAL_CLASSIFICATION: (1042, _parse_final_classification),
+    PacketId.LOBBY_INFO: (0, None),
+    PacketId.CAR_DAMAGE: (1041, _parse_car_damage),
+    PacketId.SESSION_HISTORY: (1460, _parse_session_history),
+    PacketId.TYRE_SETS: (0, None),
+    PacketId.MOTION_EX: (0, None),
+    PacketId.TIME_TRIAL: (0, None),
+    PacketId.LAP_POSITIONS: (0, None),
+}
+
+# One table per packet format the game can send. Format 2026 will be a second entry.
+FORMATS: dict[int, dict[int, tuple[int, Any]]] = {PACKET_FORMAT_2025: _FORMAT_2025}
+
+
+@dataclass(slots=True)
+class ParserStats:
+    parsed: int = 0
+    ignored: int = 0  # a known packet we do not use
+    unknown: int = 0  # a packet id that is not in the specification
+    malformed: int = 0  # too short, or not the size the specification says
+    unsupported_format: int = 0  # the game is set to a format we do not read
+
+
+class Parser:
+    """Turns datagrams into packets. Never raises: what cannot be read is counted."""
+
+    def __init__(self) -> None:
+        self.stats = ParserStats()
+
+    def parse(self, data: bytes) -> Packet | None:
+        stats = self.stats
+        if len(data) < _H:
+            stats.malformed += 1
+            return None
+        header = HEADER.unpack(data)
+        table = FORMATS.get(header.packet_format)
+        if table is None:
+            stats.unsupported_format += 1
+            return None
+        entry = table.get(header.packet_id)
+        if entry is None:
+            stats.unknown += 1
+            return None
+        size, parse = entry
+        if parse is None:
+            stats.ignored += 1
+            return None
+        if len(data) != size:
+            stats.malformed += 1
+            return None
+        stats.parsed += 1
+        return parse(header, data)

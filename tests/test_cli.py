@@ -72,10 +72,11 @@ def test_doctor_fails_when_the_udp_port_is_taken(config_file, free_port, capsys)
     assert f"[FAIL] UDP port {free_port}" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("command", ["sim", "replay"])
-def test_planned_commands_explain_themselves(command, capsys):
-    assert cli.main([command]) == cli.EXIT_USAGE
-    assert "not available yet" in capsys.readouterr().out
+def test_planned_commands_explain_themselves(capsys, monkeypatch):
+    # A made-up command, so the test does not depend on which areas have landed.
+    monkeypatch.setattr(cli, "PLANNED_COMMANDS", {"later": ("Do it later", "some area")})
+    assert cli.main(["later"]) == cli.EXIT_USAGE
+    assert "not available yet: it arrives with the some area" in capsys.readouterr().out
 
 
 def test_run_without_modules_exits_cleanly(config_file, restore_logging, caplog, monkeypatch):

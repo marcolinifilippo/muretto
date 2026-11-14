@@ -307,3 +307,35 @@ def test_text_is_cut_at_the_first_null_and_survives_bad_bytes():
     assert p._decode_text(b"SAINZ\x00junk".ljust(32, b"\x00")) == "SAINZ"
     assert p._decode_text(b"H\xc3\x9cLKENBERG".ljust(32, b"\x00")) == "HÜLKENBERG"
     assert p._decode_text(b"\xff\xfe".ljust(32, b"\x00")) == "��"
+
+
+# -------------------------------------------------------------------------- encoder
+
+
+def test_encode_then_parse_gives_the_same_packet(parsed):
+    """Every real packet survives the trip: what the simulator sends is what we read."""
+    parser = p.Parser()
+    seen = Counter()
+    for packet in parsed[0]:
+        kind = type(packet)
+        if seen[kind] >= 40 and not isinstance(packet, p.PacketEvent):
+            continue
+        seen[kind] += 1
+        data = p.encode(packet)
+        assert len(data) == p._FORMAT_2025[packet.header.packet_id][0]
+        assert parser.parse(data) == packet
+    assert len(seen) == 9
+    assert parser.stats.malformed == 0
+
+
+def test_encode_matches_the_game_bytes_where_we_read_them(sample_datagrams):
+    """For the packets we read in full, the bytes are the game's own."""
+    parser = p.Parser()
+    full = (p.PacketCarStatus, p.PacketCarDamage, p.PacketParticipants)
+    checked = 0
+    for data in sample_datagrams:
+        packet = parser.parse(data)
+        if isinstance(packet, full):
+            assert p.encode(packet) == data
+            checked += 1
+    assert checked > 1000

@@ -868,3 +868,94 @@ class Parser:
             return None
         stats.parsed += 1
         return parse(header, data)
+
+
+# -------------------------------------------------------------------------- encoder
+
+
+def _padded(layout: Layout[Any], records: tuple[Any, ...], slots: int) -> bytes:
+    """``records`` followed by zeroed slots, ``slots`` in all."""
+    body = b"".join(layout.pack(record) for record in records[:slots])
+    return body.ljust(slots * layout.size, b"\x00")
+
+
+def encode(packet: Packet) -> bytes:
+    """The datagram the game would send for ``packet``: the reverse of ``Parser.parse``.
+
+    The parts of a packet that muretto does not read are written as zeros.
+    """
+    header = HEADER.pack(packet.header)
+    size = FORMATS[packet.header.packet_format][packet.header.packet_id][0]
+    if isinstance(packet, PacketSession):
+        head = _SessionHead(
+            packet.weather,
+            packet.track_temp_c,
+            packet.air_temp_c,
+            packet.total_laps,
+            packet.track_length_m,
+            packet.session_type,
+            packet.track_id,
+            packet.formula,
+            packet.time_left_s,
+            packet.duration_s,
+            packet.pit_speed_limit_kph,
+            packet.game_paused,
+            packet.is_spectating,
+            packet.spectator_car_index,
+            0,
+            len(packet.marshal_zones),
+        )
+        mid = _SessionMid(packet.safety_car_status, packet.network_game, len(packet.forecast))
+        tail = _SessionTail(
+            packet.forecast_accuracy,
+            packet.ai_difficulty,
+            0,
+            0,
+            0,
+            packet.pit_window_ideal_lap,
+            packet.pit_window_latest_lap,
+            packet.pit_rejoin_position,
+        )
+        body = (
+            _SESSION_HEAD.pack(head)
+            + _padded(_MARSHAL_ZONE, packet.marshal_zones, MAX_MARSHAL_ZONES)
+            + _SESSION_MID.pack(mid)
+            + _padded(_FORECAST, packet.forecast, MAX_FORECAST_SAMPLES)
+            + _SESSION_TAIL.pack(tail)
+        )
+    elif isinstance(packet, PacketLapData):
+        body = _padded(_LAP_DATA, packet.cars, NUM_CARS) + bytes([NO_CAR, NO_CAR])
+    elif isinstance(packet, PacketEvent):
+        layout = EVENT_DETAILS.get(packet.code)
+        detail = layout.pack(packet.detail) if layout and packet.detail is not None else b""
+        body = packet.code.encode("ascii") + detail
+    elif isinstance(packet, PacketParticipants):
+        body = bytes([packet.num_active_cars]) + _padded(
+            _PARTICIPANT, packet.participants, NUM_CARS
+        )
+    elif isinstance(packet, PacketCarTelemetry):
+        body = _padded(_CAR_TELEMETRY, packet.cars, NUM_CARS)
+    elif isinstance(packet, PacketCarStatus):
+        body = _padded(_CAR_STATUS, packet.cars, NUM_CARS)
+    elif isinstance(packet, PacketCarDamage):
+        body = _padded(_CAR_DAMAGE, packet.cars, NUM_CARS)
+    elif isinstance(packet, PacketSessionHistory):
+        head = _HistoryHead(
+            packet.car_index,
+            packet.num_laps,
+            len(packet.tyre_stints),
+            packet.best_lap_time_lap_num,
+            packet.best_sector1_lap_num,
+            packet.best_sector2_lap_num,
+            packet.best_sector3_lap_num,
+        )
+        body = (
+            _HISTORY_HEAD.pack(head)
+            + _padded(_LAP_HISTORY, packet.laps, MAX_HISTORY_LAPS)
+            + _padded(_TYRE_STINT, packet.tyre_stints, MAX_TYRE_STINTS)
+        )
+    elif isinstance(packet, PacketFinalClassification):
+        body = bytes([packet.num_cars]) + _padded(_FINAL_CLASSIFICATION, packet.cars, NUM_CARS)
+    else:  # pragma: no cover - every Packet type is handled above
+        raise TypeError(f"cannot encode {type(packet).__name__}")
+    return (header + body).ljust(size, b"\x00")

@@ -57,7 +57,7 @@ Approvato da Filippo il 14 novembre 2026.
 3. Parser del formato 2025: intestazione, Session, LapData, Event, Participants, CarTelemetry, CarStatus, CarDamage, SessionHistory, FinalClassification. Gli altri pacchetti riconosciuti e ignorati. **Fatto.**
 4. Costruttore dello stato: `RaceState` su `state.updated`, tratti e soste per ogni auto, storia dei giri del pilota, età delle gomme quando il gioco non la manda. **Fatto.**
 5. Eventi di gioco e tasto: `GameEvent`, `udp_action`, `ptt.pressed` e `ptt.released`. **Fatto.**
-6. Cambio di sessione: inizio, fine, riavvio, flashback, pacchetti di un'altra sessione, buchi di rete.
+6. Cambio di sessione: inizio, fine, riavvio, flashback, pacchetti di un'altra sessione, buchi di rete. **Fatto.**
 7. `muretto replay <file> --speed N`.
 8. `muretto sim` con veri pacchetti UDP e uno scenario con safety car, pioggia, soste e tasto.
 9. Chiusura: `create_module`, vista a schermo durante `muretto run`, pagina del README, prova con una gara vera, file di prova in `tests/data/`.
@@ -80,19 +80,28 @@ Aggiornato il 14 novembre 2026, ramo `area/01-telemetria` (non ancora pubblicato
 - `telemetry/module.py`: `TelemetryModule`, collegato con `create_module`. Riceve, interpreta, aggiorna lo stato e lo pubblica su `state.updated` a `publish_hz`, solo se è arrivato qualcosa di nuovo. `muretto run` ora lo avvia e resta in ascolto (a schermo non mostra ancora nulla: è il passo 9).
 - `telemetry/events.py`: `EventTranslator` trasforma i pacchetti evento in `GameEvent`. Il modulo li pubblica su `game.event` appena arrivano e, per l'azione configurata in `ptt_action`, pubblica anche `ptt.pressed` e `ptt.released`. Il contenuto di `data` per ogni tipo è in `CONTRACTS.md`, sezione 2.
 - Seconda registrazione vera, un minuto a Spa con UDP Action 1 e 2 assegnate alla levetta destra: i bit dei tasti corrispondono alla specifica, e le sei pressioni dell'azione 1 (due tenute per circa 3,5 secondi) diventano sei coppie premuto/rilasciato. È nei dati di prova come `udp_actions.murec.gz` (29 kB).
+- Cambio di sessione, in `state.py` e `module.py`:
+  - una sessione nuova (`session_uid` nuovo) azzera lo stato e pubblica `session.started` al primo pacchetto Session, con il suo `SessionInfo`;
+  - `session.ended` parte una volta sola: all'evento di fine sessione del gioco, oppure quando arriva la sessione successiva senza che la precedente abbia salutato. Alla chiusura vengono rilasciati i tasti ancora premuti, quindi parte anche `ptt.released`;
+  - i pacchetti con `session_uid` 0 (menu) non appartengono a nessuna sessione, tranne i tasti, che funzionano sempre;
+  - i pacchetti di una sessione già lasciata vengono scartati e contati (`stale_packets`);
+  - flashback e riavvio: se l'orologio di sessione torna indietro di più di un secondo, lo stato dimentica i giri e i tratti di gomme annullati. Un evento di inizio sessione per la sessione già in corso è un riavvio: stato azzerato, `session.ended` e di nuovo `session.started`.
 - Verifica sulla gara vera: tutte le dimensioni dei pacchetti corrispondono, nessuno scarto su 131040 pacchetti, e i valori tornano con quello che Filippo ha fatto (secondo in qualifica in 1:29.905, partenza dalla seconda casella con le morbide, sosta a fine giro 5, due giri con le medie).
 
 Per verificare:
 
 ```
-uv run pytest                 # 150 test
+uv run pytest                 # 166 test
 uv run ruff check . && uv run ruff format --check .
 uv run muretto record         # poi Ctrl+C
 ```
 
-**Da fare**, in ordine: i passi da 6 a 9 del piano qui sopra. Il prossimo è il cambio di sessione.
+**Da fare**, in ordine: i passi da 7 a 9 del piano qui sopra. Il prossimo è `muretto replay`.
 
 **Dubbi aperti**:
+
+- Flashback e riavvio non sono mai comparsi in una registrazione vera. I test li simulano rimandando un pezzo della gara vera con l'orologio che torna indietro, e il risultato finale coincide con la gara normale; ma come si comporta davvero il gioco (se l'orologio torna indietro, se il riavvio cambia `session_uid`) viene dalla specifica. Serve una registrazione breve con un flashback e un "riavvia sessione".
+- Non c'è un controllo sui pacchetti arrivati fuori ordine dentro la stessa sessione: su una rete di casa è raro e l'effetto è una fotografia vecchia per un ventesimo di secondo. L'ho lasciato fuori apposta, perché il contatore dei fotogrammi del gioco riparte da zero a fine sessione e un filtro su quello rischierebbe di scartare pacchetti buoni.
 
 - Eventi mai visti in una registrazione vera, tradotti seguendo la specifica: safety car, bandiera rossa, bandiera a scacchi, DRS disattivato, penalità a tempo. Servirebbe una gara finita, meglio se con una safety car.
 - I codici di penalità, infrazione e motivo del ritiro passano come numeri (`*_code`). Se l'area 2 ne ha bisogno in chiaro va aggiunta una tabella, da verificare sulla specifica.
@@ -116,13 +125,14 @@ uv run muretto record         # poi Ctrl+C
 **Note per chi riparte**:
 
 - Il `flag` di `SessionInfo` è la bandiera mostrata al pilota. La bandiera rossa arriva come evento `red_flag`.
-- Il gioco manda i tasti solo quando cambiano. Se si perde il pacchetto del rilascio, `ptt.released` non parte: l'area 4 deve darsi una durata massima di ascolto (scritto anche in `CONTRACTS.md`). `EventTranslator.release_all` esiste già per rilasciare tutto al cambio di sessione, ma verrà usato nel passo 6.
+- Il gioco manda i tasti solo quando cambiano. Se si perde il pacchetto del rilascio, `ptt.released` non parte: l'area 4 deve darsi una durata massima di ascolto (scritto anche in `CONTRACTS.md`). Alla fine di una sessione i tasti premuti vengono rilasciati comunque.
 - Il gioco manda `retirement` per il pilota anche quando esce da una sessione (visto due volte nella registrazione): non è un ritiro vero.
-- Flashback e riavvio: lo stato dimentica i giri annullati se il giro del pilota torna indietro, ma i tratti di gomme non vengono ancora corretti. È lavoro del passo 6.
 - Cose viste nei dati veri:
   - `num_active_cars` non dice quali posti sono in uso: dopo un ritiro scende a 19 ma il pilota resta all'indice 19. I posti vuoti si riconoscono da `result_status` 0 in LapData.
   - Un'auto ritirata (`result_status` 7) conserva la sua posizione.
   - Tra una sessione e l'altra arrivano pacchetti con `session_uid` 0, e FinalClassification viene mandato più volte.
+  - Una sessione nuova si annuncia prima con i pacchetti dei tasti (circa 7 secondi prima), poi con l'evento di inizio e i pacchetti di stato insieme.
+  - Dopo l'evento di fine sessione il gioco continua a mandare pacchetti con lo stesso `session_uid` (i risultati), con il contatore dei fotogrammi ripartito da zero e l'orologio saltato in avanti.
   - In SessionHistory il tratto di gomme concluso aveva `end_lap` 4 mentre la sosta è stata a fine giro 5: non fidarsi di quel campo senza confrontarlo con i giri.
   - Il tempo della sosta finisce nel primo settore del giro di uscita.
   - In qualifica `grid_position` è 255 e i distacchi sono 0.

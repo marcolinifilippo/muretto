@@ -21,7 +21,14 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 
-from muretto.core.types import EngineerEvent, GameEvent, Priority, RaceState, SessionType
+from muretto.core.types import (
+    EngineerEvent,
+    GameEvent,
+    GameEventType,
+    Priority,
+    RaceState,
+    SessionType,
+)
 from muretto.strategy.config import StrategyConfig
 from muretto.strategy.events import EventSpec, index_specs
 
@@ -41,6 +48,8 @@ class RuleContext:
     # The first state seen in each lap of the player, by lap number. After a
     # flashback the laps that were undone are forgotten.
     lap_starts: Mapping[int, RaceState]
+    # When each kind of game event was first seen in the session.
+    seen: Mapping[GameEventType, float]
 
 
 StateRule = Callable[[RuleContext], Iterable[EngineerEvent]]
@@ -69,6 +78,7 @@ class _Memory:
         self.previous: RaceState | None = None
         self.new_lap = False
         self.lap_starts: dict[int, RaceState] = {}
+        self.seen: dict[GameEventType, float] = {}
 
     def update(self, state: RaceState) -> None:
         self.previous, self.current = self.current, state
@@ -88,6 +98,7 @@ class _Memory:
             previous=self.previous,
             new_lap=self.new_lap,
             lap_starts=MappingProxyType(self.lap_starts),
+            seen=MappingProxyType(self.seen),
         )
 
 
@@ -125,6 +136,7 @@ class StrategyEngine:
 
     def on_game_event(self, event: GameEvent) -> list[EngineerEvent]:
         """Without a state yet there is nothing to relate the event to: it is ignored."""
+        self._memory.seen.setdefault(event.type, event.timestamp)
         if self._memory.current is None:
             return []
         ctx = self._memory.context()

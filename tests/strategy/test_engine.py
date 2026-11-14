@@ -180,3 +180,20 @@ def test_reset_forgets_cooldowns_and_lap_counts():
     e.on_state(race_state())
     e.reset()
     assert types(e.on_state(race_state(t=1))) == ["test.normal"]
+
+
+def test_the_context_remembers_when_each_game_event_was_first_seen():
+    contexts: list[RuleContext] = []
+    e = engine(Rule(name="spy", on_state=lambda ctx: contexts.append(ctx) or []))
+    e.on_game_event(GameEvent(type=GameEventType.SESSION_STARTED, timestamp=1.0))
+    e.on_state(race_state())
+    for t in (5.0, 9.0):
+        e.on_game_event(GameEvent(type=GameEventType.LIGHTS_OUT, timestamp=t))
+    e.on_state(race_state(t=10))
+    assert dict(contexts[-1].seen) == {
+        GameEventType.SESSION_STARTED: 1.0,
+        GameEventType.LIGHTS_OUT: 5.0,
+    }
+    e.reset()
+    e.on_state(race_state(t=11))
+    assert dict(contexts[-1].seen) == {}

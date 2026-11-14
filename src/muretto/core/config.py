@@ -42,10 +42,17 @@ class DriverConfig:
 class TelemetryConfig:
     host: str = "0.0.0.0"
     port: int = 20777
+    publish_hz: float = 5.0  # how often state.updated is published
+    ptt_action: int = 1  # the UDP Action (1-12) held to talk to the engineer
+    recordings_directory: str = "recordings"
 
     def __post_init__(self) -> None:
         if not 1 <= self.port <= 65535:
             raise ValueError(f"port must be between 1 and 65535, got {self.port}")
+        if not 1 <= self.publish_hz <= 60:
+            raise ValueError(f"publish_hz must be between 1 and 60, got {self.publish_hz}")
+        if not 1 <= self.ptt_action <= 12:
+            raise ValueError(f"ptt_action must be between 1 and 12, got {self.ptt_action}")
 
 
 @dataclass(frozen=True, slots=True)

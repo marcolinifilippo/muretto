@@ -23,8 +23,21 @@ To change the defaults, copy `config.example.toml` to `config.toml` and edit it.
 |---|---|
 | `muretto doctor` | Checks environment, configuration, UDP port and phrase catalog |
 | `muretto run` | Starts the engineer with every module that exists |
+| `muretto record` | Saves the game's raw telemetry to a file in `recordings/` |
 | `muretto sim` | Simulated race (not available yet) |
 | `muretto replay` | Replay of a recorded session (not available yet) |
+
+## Recording a session
+
+In F1 25 open Settings > Telemetry Settings and set: UDP Telemetry **On**, UDP Broadcast Mode **Off**, UDP IP Address the address of the computer running muretto (`127.0.0.1` if the game runs on the same PC), UDP Port **20777**, UDP Send Rate **20Hz**, UDP Format **2025**.
+
+To find the computer's address: `ipconfig getifaddr en0` on macOS, `ipconfig` on Windows (the IPv4 address).
+
+```
+uv run muretto record
+```
+
+Drive, then press Ctrl+C. The first time, the system firewall may ask whether to allow incoming connections: allow them. The command prints how many packets of each kind arrived and where the file was saved.
 
 ## Development
 

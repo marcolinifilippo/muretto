@@ -41,15 +41,58 @@ UDP Telemetry: On. Broadcast Mode: Off. IP Address: quello del computer con mure
 
 ## Decisioni aperte
 
-- Frequenza di pubblicazione di `state.updated`.
-- Se supportare subito il formato 2026 o solo predisporlo. Dipende da quale versione del gioco usano Filippo e l'amico.
+Chiuse il 14 novembre 2026 con Filippo:
+
+- `state.updated` si pubblica 5 volte al secondo (`telemetry.publish_hz`). Eventi di gioco e tasto partono subito.
+- Il formato 2026 si predispone soltanto: lo smistamento è per `packet_format`.
+- Il parser lo scriviamo noi con `struct` della libreria standard seguendo la specifica EA; Pits n' Giggles serve solo da confronto. Il simulatore si riscrive prendendo le idee da engenheiro, senza tradurlo. Quindi niente codice copiato e niente voci in `THIRD_PARTY_NOTICES.md`, salvo ripensamenti.
+- Le chiavi nuove di `[telemetry]` (`publish_hz`, `ptt_action`, `recordings_directory`) stanno in `core`, con commit `core:`.
+
+## Piano a passi
+
+Approvato da Filippo il 14 novembre 2026.
+
+1. Ricevitore UDP e registratore, comando `muretto record`. **Fatto.**
+2. Prima registrazione vera dalla Xbox (la fa Filippo). Anticipata rispetto alla scheda perché il parser nasca su dati veri.
+3. Parser del formato 2025: intestazione, Session, LapData, Event, Participants, CarTelemetry, CarStatus, CarDamage, SessionHistory, FinalClassification. Gli altri pacchetti riconosciuti e ignorati.
+4. Costruttore dello stato: `RaceState` su `state.updated`, tratti e soste per ogni auto, storia dei giri del pilota, età delle gomme quando il gioco non la manda.
+5. Eventi di gioco e tasto: `GameEvent`, `udp_action`, `ptt.pressed` e `ptt.released`.
+6. Cambio di sessione: inizio, fine, riavvio, flashback, pacchetti di un'altra sessione, buchi di rete.
+7. `muretto replay <file> --speed N`.
+8. `muretto sim` con veri pacchetti UDP e uno scenario con safety car, pioggia, soste e tasto.
+9. Chiusura: `create_module`, vista a schermo durante `muretto run`, pagina del README, prova con una gara vera, file di prova in `tests/data/`.
 
 ## Registro
 
-**Fatto**: niente ancora.
+Aggiornato il 14 novembre 2026, ramo `area/01-telemetria` (non ancora pubblicato su GitHub).
 
-**Da fare**: tutto.
+**Fatto** (provato su macOS, Python 3.12.13; non ancora provato con la Xbox né su Windows):
 
-**Dubbi aperti**: nessuno.
+- `core`: tre chiavi nuove in `[telemetry]`, con `CONTRACTS.md` e `config.example.toml` aggiornati.
+- `telemetry/receiver.py`: `UdpReceiver`, passa ogni pacchetto a una funzione con il tempo di arrivo, tiene i contatori, non si ferma se la funzione fallisce.
+- `telemetry/recording.py`: file di registrazione (`.murec`, oppure `.murec.gz` compresso). `RecordingWriter` scrive, `read_recording` rilegge. Un file troncato si legge fino all'ultimo pacchetto completo.
+- `telemetry/record.py`: comando `muretto record [-o FILE] [--duration SECONDI]`. Scrive in `recordings/<data>-<ora>.murec.gz`, mostra l'avanzamento e alla fine i pacchetti contati per tipo. Senza pacchetti esce con errore, spiega le impostazioni del gioco e non lascia file.
+- README: sezione "Recording a session" con le impostazioni del gioco.
+
+Per verificare:
+
+```
+uv run pytest                 # 86 test
+uv run ruff check . && uv run ruff format --check .
+uv run muretto record         # poi Ctrl+C
+```
+
+**Da fare**, in ordine: i passi da 2 a 9 del piano qui sopra. Il prossimo è la registrazione vera di Filippo; subito dopo il parser (passo 3), da verificare su quel file.
+
+**Dubbi aperti**:
+
+- `RaceState.player` è obbligatorio. Per ora l'idea è non pubblicare lo stato finché il pilota non c'è (menu, spettatore). Da confermare guardando la registrazione vera.
+- `SessionInfo.flag`: il gioco non dà una bandiera unica di pista. L'idea è usare la bandiera mostrata al pilota più l'evento di bandiera rossa.
+- La gara vera che entra nei dati di prova va tagliata e compressa per restare sotto qualche MB (`recordings/` è escluso da git, il file andrà in `tests/data/`).
 
 **Richieste ad altre aree**: nessuna.
+
+**Note per chi riparte**:
+
+- `record.py` legge dall'intestazione solo formato (byte 0-1) e tipo di pacchetto (byte 6), per il riepilogo. Il parser vero arriva al passo 3 e la disposizione dei campi va controllata sulla specifica EA, non a memoria.
+- Per provare `muretto record` da uno script, il Ctrl+C va mandato con `signal.SIGINT` da Python: un processo lanciato in background dalla shell lo ignora.

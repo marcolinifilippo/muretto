@@ -28,6 +28,7 @@ def ctx(
         new_lap=new_lap,
         lap_starts=MappingProxyType({}),
         seen=MappingProxyType({kind: 0.0 for kind in seen}),
+        player_laps=MappingProxyType({}),
     )
 
 

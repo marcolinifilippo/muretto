@@ -197,3 +197,21 @@ def test_the_context_remembers_when_each_game_event_was_first_seen():
     e.reset()
     e.on_state(race_state(t=11))
     assert dict(contexts[-1].seen) == {}
+
+
+def test_the_player_of_the_last_laps_is_kept():
+    contexts: list[RuleContext] = []
+    e = engine(Rule(name="spy", on_state=lambda ctx: contexts.append(ctx) or []))
+    t = 0
+    for lap in (1, 2, 3, 4, 5):
+        for _ in range(3):
+            e.on_state(race_state(t=t, lap=lap))
+            t += 1
+    laps = contexts[-1].player_laps
+    assert sorted(laps) == [2, 3, 4]  # the last three completed
+    assert [car.current_lap for car in laps[4]] == [4, 4, 4]
+    # A flashback to lap 3 forgets laps 3 and 4 and the lap in progress.
+    e.on_state(race_state(t=t, lap=3))
+    e.on_state(race_state(t=t + 1, lap=4))
+    assert sorted(contexts[-1].player_laps) == [2, 3]
+    assert len(contexts[-1].player_laps[3]) == 1

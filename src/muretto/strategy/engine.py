@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 
 from muretto.core.types import (
+    CarState,
     EngineerEvent,
     GameEvent,
     GameEventType,
@@ -35,6 +36,7 @@ from muretto.strategy.events import EventSpec, index_specs
 logger = logging.getLogger(__name__)
 
 RACE_SESSIONS = frozenset({SessionType.RACE, SessionType.SPRINT})
+KEPT_LAPS = 3  # completed laps kept in RuleContext.player_laps
 ALL_SESSIONS = frozenset(SessionType)
 
 
@@ -50,6 +52,9 @@ class RuleContext:
     lap_starts: Mapping[int, RaceState]
     # When each kind of game event was first seen in the session.
     seen: Mapping[GameEventType, float]
+    # The player as seen in every state of the last few completed laps, by lap
+    # number: for what needs the whole lap, not just the line (temperatures).
+    player_laps: Mapping[int, tuple[CarState, ...]]
 
 
 StateRule = Callable[[RuleContext], Iterable[EngineerEvent]]
@@ -79,15 +84,28 @@ class _Memory:
         self.new_lap = False
         self.lap_starts: dict[int, RaceState] = {}
         self.seen: dict[GameEventType, float] = {}
+        self.player_laps: dict[int, tuple[CarState, ...]] = {}
+        self._this_lap: list[CarState] = []
 
     def update(self, state: RaceState) -> None:
         self.previous, self.current = self.current, state
         lap = state.player.current_lap
         before = self.previous.player.current_lap if self.previous is not None else None
         self.new_lap = lap is not None and before is not None and lap > before
+        if self.new_lap:
+            assert before is not None
+            self.player_laps[before] = tuple(self._this_lap)
+            for old in [n for n in self.player_laps if n < before - KEPT_LAPS + 1]:
+                del self.player_laps[old]
+            self._this_lap = []
+        if lap is not None and before is not None and lap < before:  # a flashback
+            self._this_lap = []
+            for undone in [n for n in self.player_laps if n >= lap]:
+                del self.player_laps[undone]
+        self._this_lap.append(state.player)
         if lap is None:
             return
-        for undone in [n for n in self.lap_starts if n > lap]:  # a flashback
+        for undone in [n for n in self.lap_starts if n > lap]:
             del self.lap_starts[undone]
         self.lap_starts.setdefault(lap, state)
 
@@ -99,6 +117,7 @@ class _Memory:
             new_lap=self.new_lap,
             lap_starts=MappingProxyType(self.lap_starts),
             seen=MappingProxyType(self.seen),
+            player_laps=MappingProxyType(self.player_laps),
         )
 
 

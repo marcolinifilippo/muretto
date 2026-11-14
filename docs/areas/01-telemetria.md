@@ -75,7 +75,7 @@ Aggiornato il 14 novembre 2026, ramo `area/01-telemetria` (non ancora pubblicato
 - README: sezione "Recording a session" con le impostazioni del gioco.
 - Registrazione vera del 14 novembre 2026: Silverstone, qualifica breve più sette giri di gara con una sosta, 131040 pacchetti in 15 minuti, formato 2025, gioco 1.26. Il file intero (36 MB) resta in `recordings/` sul Mac di Filippo, fuori da git. La versione ridotta è `tests/telemetry/data/silverstone_quali_race.murec.gz` (1,4 MB, 8870 pacchetti), fatta con `make_sample.py` nella stessa cartella; il `README.md` lì accanto dice cosa contiene.
 - `telemetry/packets.py`: parser del formato 2025. `Parser().parse(dati)` restituisce un pacchetto oppure `None` e conta gli scarti (`ParserStats`). Legge Session, LapData, Event, Participants, CarTelemetry, CarStatus, CarDamage, SessionHistory, FinalClassification; gli altri sono contati come ignorati. I record tengono i numeri del gioco così come sono: la traduzione nei tipi di `core` è del passo 4. Ogni record dichiara la sua disposizione binaria accanto ai campi, e la stessa dichiarazione serve a scrivere i pacchetti (servirà al simulatore).
-- Verifica sulla gara vera: tutte le dimensioni dei pacchetti corrispondono, nessuno scarto su 131040 pacchetti, e i valori tornano con quello che Filippo ha fatto (pole in 1:29.905, partenza con le morbide, sosta a fine giro 5, due giri con le medie).
+- Verifica sulla gara vera: tutte le dimensioni dei pacchetti corrispondono, nessuno scarto su 131040 pacchetti, e i valori tornano con quello che Filippo ha fatto (secondo in qualifica in 1:29.905, partenza dalla seconda casella con le morbide, sosta a fine giro 5, due giri con le medie).
 
 Per verificare:
 
@@ -108,6 +108,8 @@ uv run muretto record         # poi Ctrl+C
   - In SessionHistory il tratto di gomme concluso aveva `end_lap` 4 mentre la sosta è stata a fine giro 5: non fidarsi di quel campo senza confrontarlo con i giri.
   - Il tempo della sosta finisce nel primo settore del giro di uscita.
   - In qualifica `grid_position` è 255 e i distacchi sono 0.
+  - `grid_position` in LapData parte da 0 (la pole è 0), mentre `car_position` parte da 1: nel passo 4 va sommato 1. Scoperto perché Filippo ha fatto notare che era partito secondo e non primo. Da controllare lo stesso campo in FinalClassification quando ci sarà una gara finita.
+  - Dopo una sosta anticipata la posizione crolla (qui da 2 a 20) e risale da sola quando si fermano gli altri: è la posizione vera in pista, non quella "a parità di soste".
   - SessionHistory manda un'auto per pacchetto, a turno: ogni auto circa una volta al secondo.
 - Leggere l'intera registrazione (131040 pacchetti) richiede circa 4 secondi.
 

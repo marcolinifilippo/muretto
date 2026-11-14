@@ -268,7 +268,7 @@ class LapData:
     corner_cutting_warnings: U8
     num_unserved_drive_through: U8
     num_unserved_stop_go: U8
-    grid_position: U8
+    grid_position: U8  # counted from 0 (pole is 0), unlike car_position; 255 if unknown
     driver_status: U8
     result_status: U8
     pit_lane_timer_active: U8

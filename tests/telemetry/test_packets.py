@@ -74,9 +74,12 @@ def test_lap_data(parsed):
     player = laps[-1].cars[PLAYER]
     assert player.car_position == 7
     assert player.current_lap_num == 8
-    assert player.grid_position == 1
+    assert player.grid_position == 1  # started second: the grid is counted from 0
     assert player.last_lap_time_ms == 91844
     assert player.num_pit_stops == 1
+    assert sorted(car.grid_position for car in laps[0].cars[:20]) == list(range(20))
+    assert (laps[0].cars[15].grid_position, laps[0].cars[15].car_position) == (0, 1)  # Norris
+    assert laps[0].cars[PLAYER].car_position == 2
     assert player.result_status == 2  # active
     assert 0 < player.delta_to_car_in_front_ms < player.delta_to_race_leader_ms
     # The two unused slots have status 0 (invalid). A retired car keeps its position.
@@ -184,8 +187,8 @@ def test_events(parsed):
     assert set(codes) <= set(p.EVENT_DETAILS)
     by_code = {event.code: event.detail for event in events}  # the last of each kind
     assert [e.detail.num_lights for e in events if e.code == "STLG"] == [1, 2, 3, 4, 5]
-    pole = [e.detail for e in events if e.code == "FTLP" and e.detail.vehicle_index == PLAYER]
-    assert pole[0].lap_time_s == pytest.approx(89.905)
+    best = [e.detail for e in events if e.code == "FTLP" and e.detail.vehicle_index == PLAYER]
+    assert best[0].lap_time_s == pytest.approx(89.905)
     assert by_code["PENA"] == p.Penalty(16, 41, 3, 255, 255, 7, 255)
     assert by_code["RTMT"].vehicle_index == 3
     assert by_code["TMPT"] == p.Vehicle(7)  # Hamilton, the team mate

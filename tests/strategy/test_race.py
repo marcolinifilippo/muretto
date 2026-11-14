@@ -57,13 +57,18 @@ def kinds(events) -> list[str]:
 def test_briefing_with_rain_forecast_during_the_race():
     (event,) = race.start_briefing(ctx(on_grid()))  # rain at 30 minutes, race ~40
     assert event.type == "race.start_rain"
-    assert dict(event.data) == {"position": 6, "total_laps": 27, "minutes": 30}
+    assert dict(event.data) == {
+        "position": 6,
+        "total_laps": 27,
+        "compound": "medium",
+        "minutes": 30,
+    }
 
 
 def test_briefing_dry_when_the_rain_comes_after_the_finish():
     (event,) = race.start_briefing(ctx(on_grid(total_laps=10)))  # ~15 minutes of race
     assert event.type == "race.start_dry"
-    assert dict(event.data) == {"position": 6, "total_laps": 10}
+    assert dict(event.data) == {"position": 6, "total_laps": 10, "compound": "medium"}
 
 
 def test_briefing_wet_when_it_already_rains():
@@ -94,7 +99,8 @@ def test_no_briefing_after_the_start_or_when_joining_late():
     assert list(race.start_briefing(ctx(race_state(lap=None)))) == []
 
 
-def test_no_briefing_without_position_or_race_length():
+def test_no_briefing_without_position_race_length_or_compound():
+    assert list(race.start_briefing(ctx(with_player(on_grid(), compound_visual=None)))) == []
     assert list(race.start_briefing(ctx(with_player(on_grid(), grid_position=None,
                                                     position=None)))) == []  # fmt: skip
     assert list(race.start_briefing(ctx(with_session(on_grid(), total_laps=None)))) == []

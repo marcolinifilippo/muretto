@@ -3,30 +3,38 @@
 # declared in src/muretto/strategy/rules/, and the placeholders are the keys of
 # its data (the "example" of its EventSpec).
 
+# Words for the values in the data, see "Termini" in docs/CONTRACTS.md.
+[terms.compound]
+soft = "softs"
+medium = "mediums"
+hard = "hards"
+intermediate = "inters"
+wet = "full wets"
+
 # --- Start and finish (strategy/rules/race.py)
 
 [race.start]
 variants = [
-    "Starting from P{position}, {total_laps} laps. Focus on the start.",
-    "Grid slot {position}, {total_laps} laps to go. Good luck.",
+    "Starting from P{position} on {compound}, {total_laps} laps. Focus on the start.",
+    "Grid slot {position}, {compound} on, {total_laps} laps to go. Good luck.",
 ]
 
 [race.start_dry]
 variants = [
-    "Starting from P{position}, {total_laps} laps. It should stay dry to the end.",
-    "P{position} on the grid, {total_laps} laps. No rain expected.",
+    "Starting from P{position} on {compound}, {total_laps} laps. It should stay dry to the end.",
+    "P{position} on the grid, {compound} on, {total_laps} laps. No rain expected.",
 ]
 
 [race.start_rain]
 variants = [
-    "Starting from P{position}, {total_laps} laps. Rain possible in about {minutes} minutes.",
-    "P{position} on the grid, {total_laps} laps. Radar shows rain in {minutes} minutes, I'll keep you posted.",
+    "Starting from P{position} on {compound}, {total_laps} laps. Rain possible in about {minutes} minutes.",
+    "P{position} on the grid, {compound} on, {total_laps} laps. Radar shows rain in {minutes} minutes, I'll keep you posted.",
 ]
 
 [race.start_wet]
 variants = [
-    "Starting from P{position} in the wet, {total_laps} laps. Careful into turn one.",
-    "Wet track, {total_laps} laps, starting P{position}. Easy at the start.",
+    "Starting from P{position} in the wet on {compound}, {total_laps} laps. Careful into turn one.",
+    "Wet track, {total_laps} laps, starting P{position} on {compound}. Easy at the start.",
 ]
 
 [race.laps_to_go]

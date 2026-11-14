@@ -5,6 +5,7 @@ import tomllib
 import pytest
 
 from muretto.core.catalog import DEFAULT_ROOT, Catalog
+from muretto.core.types import VisualCompound
 from muretto.strategy.rules import all_specs
 
 LANGUAGES = ("it", "en")
@@ -15,6 +16,7 @@ def strategy_types(lang: str) -> set[str]:
     """The tables of the strategy phrase file (nested names joined with dots)."""
     with (DEFAULT_ROOT / lang / "strategy.toml").open("rb") as handle:
         data = tomllib.load(handle)
+    data.pop("terms", None)  # words for the data values, not phrases
     found: set[str] = set()
 
     def walk(prefix: str, node: dict) -> None:
@@ -43,6 +45,16 @@ def test_every_variant_renders_with_the_example_data(spec, lang):
     variants = len(strategy_variants(spec.type, lang))
     for _ in range(variants * 4):  # render() picks at random: go round them all
         assert catalog.render(spec.type, spec.example, lang).strip()
+
+
+# Data keys whose values are game words, with every value they can take.
+TERMS = {"compound": {compound.value for compound in VisualCompound}}
+
+
+@pytest.mark.parametrize("lang", LANGUAGES)
+@pytest.mark.parametrize("table", sorted(TERMS))
+def test_every_game_word_has_its_term(table, lang):
+    assert set(Catalog.load().terms(lang, table)) == TERMS[table]
 
 
 @pytest.mark.parametrize("spec", SPECS, ids=lambda spec: spec.type)

@@ -15,7 +15,7 @@ from muretto.strategy.rules.common import (
     rain_expected_in,
 )
 
-_GRID = {"position": 6, "total_laps": 27}
+_GRID = {"position": 6, "total_laps": 27, "compound": "soft"}
 
 # Before the start. Without a formation lap the start comes a few seconds after
 # the first state (6 s in the race at Silverstone), so these do not last long.
@@ -77,18 +77,20 @@ POINTS_POSITIONS = 10
 
 
 def start_briefing(ctx: RuleContext) -> Iterator[EngineerEvent]:
-    """Before the lights go out: grid slot, race length and the weather to expect.
+    """Before the lights go out: grid slot, tyres, race length and the weather to expect.
 
-    Only if muretto saw the start coming: on lap 1 and before the lights out.
+    Only if muretto saw the start coming: on lap 1 and before the lights out. If the
+    compound is not known yet the briefing waits for a state that has it.
     """
     state = ctx.state
     player, session = state.player, state.session
     if GameEventType.LIGHTS_OUT in ctx.seen or player.current_lap != 1:
         return
     position = player.grid_position or player.position
-    if position is None or session.total_laps is None:
+    compound = player.compound_visual
+    if position is None or session.total_laps is None or compound is None:
         return
-    grid = {"position": position, "total_laps": session.total_laps}
+    grid = {"position": position, "total_laps": session.total_laps, "compound": compound.value}
     if session.weather_now in RAIN:
         yield START_WET.make(state, grid)
     elif not session.forecast:

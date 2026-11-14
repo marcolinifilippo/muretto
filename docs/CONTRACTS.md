@@ -61,6 +61,22 @@ Tipi minimi: `session_started`, `session_ended`, `lights_out`, `chequered_flag`,
 
 `udp_action` porta `action` (numero da 1 a 12) e `pressed` (vero alla pressione, falso al rilascio).
 
+Contenuto di `data` per tipo, come lo riempie `telemetry`. I campi `*_code` sono i numeri del gioco, non tradotti; un indice d'auto assente è `None`.
+
+| Tipo | `car_index` | `data` |
+|---|---|---|
+| `session_started`, `session_ended`, `lights_out`, `chequered_flag`, `red_flag`, `drs_enabled` | no | vuoto |
+| `fastest_lap` | chi l'ha fatto | `lap_time_ms` |
+| `retirement` | chi si ritira | `reason_code`. Il gioco lo manda anche per il pilota quando esce da una sessione |
+| `penalty_issued` | chi è punito | `penalty_code`, `infringement_code`, `other_car_index`, `time_s`, `lap`, `places_gained` (gli ultimi quattro `None` se non si applicano) |
+| `safety_car` | no | `status` (`SafetyCarStatus` o `None`), `phase` (`deployed`, `returning`, `returned`, `resume_race` o `None`) |
+| `overtake` | chi sorpassa | `overtaken_car_index` |
+| `collision` | la prima auto | `other_car_index` |
+| `drs_disabled` | no | `reason_code` |
+| `udp_action` | no | `action`, `pressed` |
+
+Il gioco manda lo stato dei tasti solo quando cambia: se il pacchetto del rilascio si perde in rete, il tasto resta "premuto" fino al cambio successivo. Chi usa `ptt.pressed` deve darsi una durata massima.
+
 ## 3. EngineerEvent
 
 Fatto derivato dalle regole di `strategy`. **Contiene dati, non frasi.**
@@ -175,4 +191,5 @@ In `core/testing.py`, senza gioco, audio o rete, e sempre uguali a parità di ar
 
 - 2026-11-14: prima stesura.
 - 2026-11-14 (area 0): allineamento al codice di `core`. Novità rispetto alla prima stesura: `Wheels` per i valori per ruota, enum per i valori a scelta chiusa, nomi dei campi dei danni, `Stint` e `LapRecord`, significato di `sector_times_ms`, `Priority` ordinabile, `AudioClip`, comportamento del bus, catalogo a cartelle per lingua in TOML (prima: un file per lingua), sezione `[logging]`, `config.section`, regola sui nomi dei segreti, sezioni 11 e 12.
+- 2026-11-14 (area 1): sezione 2, aggiunta la tabella del contenuto di `data` per ogni tipo di `GameEvent` e l'avviso sul rilascio del tasto. Nessun tipo cambia.
 - 2026-11-14 (area 1): `[telemetry]` ha tre chiavi nuove: `publish_hz` (frequenza di `state.updated`, predefinita 5), `ptt_action` (UDP Action del tasto "parla", predefinita 1), `recordings_directory` (predefinita `recordings`). Nessun campo esistente cambia significato.

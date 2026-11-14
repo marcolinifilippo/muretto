@@ -58,7 +58,7 @@ Approvato da Filippo il 14 novembre 2026.
 4. Costruttore dello stato: `RaceState` su `state.updated`, tratti e soste per ogni auto, storia dei giri del pilota, età delle gomme quando il gioco non la manda. **Fatto.**
 5. Eventi di gioco e tasto: `GameEvent`, `udp_action`, `ptt.pressed` e `ptt.released`. **Fatto.**
 6. Cambio di sessione: inizio, fine, riavvio, flashback, pacchetti di un'altra sessione, buchi di rete. **Fatto.**
-7. `muretto replay <file> --speed N`.
+7. `muretto replay <file> --speed N`. **Fatto.**
 8. `muretto sim` con veri pacchetti UDP e uno scenario con safety car, pioggia, soste e tasto.
 9. Chiusura: `create_module`, vista a schermo durante `muretto run`, pagina del README, prova con una gara vera, file di prova in `tests/data/`.
 
@@ -86,17 +86,20 @@ Aggiornato il 14 novembre 2026, ramo `area/01-telemetria` (non ancora pubblicato
   - i pacchetti con `session_uid` 0 (menu) non appartengono a nessuna sessione, tranne i tasti, che funzionano sempre;
   - i pacchetti di una sessione già lasciata vengono scartati e contati (`stale_packets`);
   - flashback e riavvio: se l'orologio di sessione torna indietro di più di un secondo, lo stato dimentica i giri e i tratti di gomme annullati. Un evento di inizio sessione per la sessione già in corso è un riavvio: stato azzerato, `session.ended` e di nuovo `session.started`.
+- `telemetry/replay.py`: comando `muretto replay FILE [--speed N] [--start SECONDI] [--host H] [--port P]`. Rimanda i pacchetti via UDP con le pause originali, senza accumulare ritardo. Provato davvero: `muretto run` in un terminale e la gara di prova rimandata a 50x nell'altro, 8870 pacchetti spediti e 8870 ricevuti, nessuno scartato.
 - Verifica sulla gara vera: tutte le dimensioni dei pacchetti corrispondono, nessuno scarto su 131040 pacchetti, e i valori tornano con quello che Filippo ha fatto (secondo in qualifica in 1:29.905, partenza dalla seconda casella con le morbide, sosta a fine giro 5, due giri con le medie).
 
 Per verificare:
 
 ```
-uv run pytest                 # 166 test
+uv run pytest                 # 177 test
 uv run ruff check . && uv run ruff format --check .
 uv run muretto record         # poi Ctrl+C
+uv run muretto run            # in un terminale...
+uv run muretto replay tests/telemetry/data/silverstone_quali_race.murec.gz --speed 20   # ...e questo in un altro
 ```
 
-**Da fare**, in ordine: i passi da 7 a 9 del piano qui sopra. Il prossimo è `muretto replay`.
+**Da fare**, in ordine: i passi 8 e 9 del piano qui sopra. Il prossimo è il simulatore.
 
 **Dubbi aperti**:
 
@@ -120,6 +123,7 @@ uv run muretto record         # poi Ctrl+C
 **Richieste ad altre aree**:
 
 - Area 0: ho toccato `tests/test_cli.py` con un commit a parte. Il test "`run` senza moduli esce subito" dava per scontato che nessuna area avesse un modulo; ora che la telemetria ne ha uno restava in ascolto per sempre. Adesso finge che non ci siano moduli.
+- Area 0: ho toccato una seconda volta `tests/test_cli.py`, sempre con un commit a parte. Il test dei comandi "non ancora disponibili" elencava `sim` e `replay` per nome; ora usa un comando inventato, così non si rompe ogni volta che un'area ne consegna uno.
 - Area 0: se la porta UDP è occupata, `muretto run` scrive un errore chiaro nel log ma poi mostra anche la traccia Python, perché `cmd_run` non intercetta l'errore di avvio di un modulo. Sarebbe meglio un messaggio e un codice d'uscita 1.
 
 **Note per chi riparte**:

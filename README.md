@@ -25,7 +25,7 @@ To change the defaults, copy `config.example.toml` to `config.toml` and edit it.
 | `muretto run` | Starts the engineer with every module that exists |
 | `muretto record` | Saves the game's raw telemetry to a file in `recordings/` |
 | `muretto sim` | Simulated race (not available yet) |
-| `muretto replay` | Replay of a recorded session (not available yet) |
+| `muretto replay FILE` | Sends a recorded session again over UDP, as if the game were running |
 
 ## Recording a session
 
@@ -38,6 +38,16 @@ uv run muretto record
 ```
 
 Drive, then press Ctrl+C. The first time, the system firewall may ask whether to allow incoming connections: allow them. The command prints how many packets of each kind arrived and where the file was saved.
+
+## Replaying a session
+
+With `muretto run` waiting in one terminal, send a recording from another:
+
+```
+uv run muretto replay recordings/20261114-192801.murec.gz --speed 4
+```
+
+`--speed 4` goes four times faster, `--start 300` skips the first five minutes. A small real session ships with the repository in `tests/telemetry/data/`.
 
 ## Development
 

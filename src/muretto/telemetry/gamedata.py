@@ -1,0 +1,136 @@
+"""The game's numeric ids (format 2025) translated to the shared types.
+
+An id that is not in a table becomes ``None``: never guess.
+"""
+
+from __future__ import annotations
+
+from muretto.core.types import (
+    ActualCompound,
+    ErsMode,
+    Flag,
+    PitStatus,
+    ResultStatus,
+    SafetyCarStatus,
+    SessionType,
+    VisualCompound,
+    Weather,
+    Wheels,
+)
+
+ERS_STORE_MAX_J = 4_000_000.0
+
+
+def session_type(value: int) -> SessionType:
+    if 1 <= value <= 4:
+        return SessionType.PRACTICE
+    if 5 <= value <= 14:  # 5-9 qualifying, 10-14 sprint shootout
+        return SessionType.QUALIFYING
+    if 15 <= value <= 17:
+        return SessionType.RACE
+    if value == 18:
+        return SessionType.TIME_TRIAL
+    return SessionType.UNKNOWN
+
+
+WEATHER = {
+    0: Weather.CLEAR,
+    1: Weather.LIGHT_CLOUD,
+    2: Weather.OVERCAST,
+    3: Weather.LIGHT_RAIN,
+    4: Weather.HEAVY_RAIN,
+    5: Weather.STORM,
+}
+
+SAFETY_CAR = {
+    0: SafetyCarStatus.NONE,
+    1: SafetyCarStatus.FULL,
+    2: SafetyCarStatus.VIRTUAL,
+    3: SafetyCarStatus.FORMATION,
+}
+
+# The flag shown to one car. -1 (unknown) is not in the table on purpose.
+FLAG = {0: Flag.NONE, 1: Flag.GREEN, 2: Flag.BLUE, 3: Flag.YELLOW}
+
+PIT_STATUS = {0: PitStatus.NONE, 1: PitStatus.PITTING, 2: PitStatus.IN_PIT_AREA}
+
+RESULT_STATUS = {
+    0: ResultStatus.INVALID,
+    1: ResultStatus.INACTIVE,
+    2: ResultStatus.ACTIVE,
+    3: ResultStatus.FINISHED,
+    4: ResultStatus.DNF,
+    5: ResultStatus.DSQ,
+    6: ResultStatus.NOT_CLASSIFIED,
+    7: ResultStatus.RETIRED,
+}
+
+VISUAL_COMPOUND = {
+    16: VisualCompound.SOFT,
+    17: VisualCompound.MEDIUM,
+    18: VisualCompound.HARD,
+    7: VisualCompound.INTERMEDIATE,
+    8: VisualCompound.WET,
+}
+
+# The game also has 21 (C0), which the shared types do not know: it becomes None.
+ACTUAL_COMPOUND = {
+    16: ActualCompound.C5,
+    17: ActualCompound.C4,
+    18: ActualCompound.C3,
+    19: ActualCompound.C2,
+    20: ActualCompound.C1,
+    22: ActualCompound.C6,
+    7: ActualCompound.INTERMEDIATE,
+    8: ActualCompound.WET,
+}
+
+ERS_MODE = {0: ErsMode.NONE, 1: ErsMode.MEDIUM, 2: ErsMode.HOTLAP, 3: ErsMode.OVERTAKE}
+
+TEAMS = {
+    0: "Mercedes",
+    1: "Ferrari",
+    2: "Red Bull Racing",
+    3: "Williams",
+    4: "Aston Martin",
+    5: "Alpine",
+    6: "Racing Bulls",
+    7: "Haas",
+    8: "McLaren",
+    9: "Sauber",
+}
+
+TRACKS = {
+    0: "Melbourne",
+    2: "Shanghai",
+    3: "Sakhir",
+    4: "Catalunya",
+    5: "Monaco",
+    6: "Montreal",
+    7: "Silverstone",
+    9: "Hungaroring",
+    10: "Spa",
+    11: "Monza",
+    12: "Singapore",
+    13: "Suzuka",
+    14: "Abu Dhabi",
+    15: "Texas",
+    16: "Brazil",
+    17: "Austria",
+    19: "Mexico",
+    20: "Baku",
+    26: "Zandvoort",
+    27: "Imola",
+    29: "Jeddah",
+    30: "Miami",
+    31: "Las Vegas",
+    32: "Losail",
+}
+
+
+def wheels(values: tuple[float, ...]) -> Wheels:
+    """From the game's order (rear left, rear right, front left, front right)."""
+    rear_left, rear_right, front_left, front_right = values
+    return Wheels(
+        front_left=front_left, front_right=front_right, rear_left=rear_left, rear_right=rear_right
+    )

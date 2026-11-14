@@ -1,0 +1,4 @@
+# Phrases for the events of the strategy rules. Owned by the strategy area.
+# Format: see src/muretto/core/catalog.py. Each table name is an event type
+# declared in src/muretto/strategy/rules/, and the placeholders are the keys of
+# its data (the "example" of its EventSpec).

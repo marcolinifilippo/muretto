@@ -32,6 +32,14 @@ level = "INFO"
 # Folder for log files, relative to where muretto is started.
 directory = "logs"
 
+[strategy]
+# Most warnings the engineer gives in one lap, critical ones aside (those always
+# get through). Lower it if the engineer talks too much.
+max_events_per_lap = 4
+# Minor remarks (pace, small talk) only while at least this many of the lap's
+# warnings are still unused, so they never crowd out something important.
+low_priority_reserve = 2
+
 # The sections below belong to the other areas. Each area adds and documents
 # its own keys here when it lands.
 # [radio]

@@ -87,6 +87,29 @@ ACTUAL_COMPOUND = {
 
 ERS_MODE = {0: ErsMode.NONE, 1: ErsMode.MEDIUM, 2: ErsMode.HOTLAP, 3: ErsMode.OVERTAKE}
 
+# What the stewards decided, by the game's penalty type. From the specification;
+# only "retired" has been seen in a real recording so far.
+PENALTY = {
+    0: "drive_through",
+    1: "stop_go",
+    2: "grid_penalty",
+    3: "penalty_reminder",
+    4: "time_penalty",
+    5: "warning",
+    6: "disqualified",
+    7: "removed_from_formation_lap",
+    8: "parked_too_long_timer",
+    9: "tyre_regulations",
+    10: "lap_invalidated",
+    11: "this_and_next_lap_invalidated",
+    12: "lap_invalidated",
+    13: "this_and_next_lap_invalidated",
+    14: "this_and_previous_lap_invalidated",
+    15: "this_and_previous_lap_invalidated",
+    16: "retired",
+    17: "black_flag_timer",
+}
+
 TEAMS = {
     0: "Mercedes",
     1: "Ferrari",

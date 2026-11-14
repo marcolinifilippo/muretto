@@ -15,7 +15,7 @@ from muretto.core.bus import (
     SESSION_STARTED,
     STATE_UPDATED,
 )
-from muretto.core.types import GameEventType, RaceState, SessionInfo
+from muretto.core.types import GameEventType, RaceState, SessionInfo, SessionType
 from muretto.telemetry import monitor
 from muretto.telemetry.events import EventTranslator
 from muretto.telemetry.packets import PacketEvent, PacketSession, Parser
@@ -112,9 +112,15 @@ class TelemetryModule:
                 self.builder.restart()
                 self._announced_uid = None
         for event in self.events.translate(packet, timestamp):
+            if event.type is GameEventType.OVERTAKE and not self._racing():
+                continue  # in qualifying the game calls every change in the times an overtake
             self._pending.put_nowait((GAME_EVENT, event))
         if packet.code == "SEND" and uid == self._open_uid:
             self._close_session(timestamp)
+
+    def _racing(self) -> bool:
+        info = self.builder.session_info()
+        return info is not None and info.session_type is SessionType.RACE
 
     def _close_session(self, timestamp: float) -> None:
         """Publish session.ended once, and let go of any button still held."""

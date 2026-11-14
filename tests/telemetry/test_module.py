@@ -207,6 +207,27 @@ def test_the_same_session_starting_again_is_a_restart(sample_datagrams):
     assert len(state.player.stints) == 1
 
 
+def test_overtakes_are_only_published_in_a_race(sample_datagrams):
+    """Seen online: a qualifying session floods "overtakes" as lap times change."""
+    module, _ = make_module()
+    race_uid = sample_datagrams[-1][7:15]
+    before_race = [d for d in sample_datagrams if d[7:15] != race_uid]
+
+    def overtakes(published) -> int:
+        return sum(
+            1
+            for topic, payload in published
+            if topic == GAME_EVENT and payload.type is GameEventType.OVERTAKE
+        )
+
+    feed_all(module, before_race)
+    fake = event_datagram(sample_datagrams, b"OVTK", before_race[-1], bytes([3, 4]))
+    assert overtakes(feed_all(module, [fake])) == 0
+    published = feed_all(module, [d for d in sample_datagrams if d[7:15] == race_uid])
+    # 289 in the whole recording: the other 88 were "overtakes" of the qualifying.
+    assert overtakes(published) == 201
+
+
 def test_events_of_finished_sessions_are_dropped(sample_datagrams):
     module, _ = make_module()
     feed_all(module, sample_datagrams)

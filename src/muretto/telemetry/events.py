@@ -89,6 +89,7 @@ class EventTranslator:
             return event(
                 GameEventType.PENALTY_ISSUED,
                 _car(detail.vehicle_index),
+                penalty=gamedata.PENALTY.get(detail.penalty_type),
                 penalty_code=detail.penalty_type,
                 infringement_code=detail.infringement_type,
                 other_car_index=_car(detail.other_vehicle_index),

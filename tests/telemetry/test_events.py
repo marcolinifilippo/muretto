@@ -92,6 +92,7 @@ def test_real_race_events(sample_datagrams):
     penalty = next(e for e in events if e.type is GameEventType.PENALTY_ISSUED)
     assert penalty.car_index == 3
     assert penalty.data == {
+        "penalty": "retired",  # the game's way of recording Tsunoda's retirement
         "penalty_code": 16,
         "infringement_code": 41,
         "other_car_index": None,
@@ -141,6 +142,7 @@ def test_drs_disabled_and_time_penalty():
     assert (drs.type, drs.data) == (GameEventType.DRS_DISABLED, {"reason_code": 2})
     (penalty,) = translator.translate(event("PENA", p.Penalty(4, 7, 19, 3, 5, 9, 255)), 1.0)
     assert penalty.car_index == 19
+    assert penalty.data["penalty"] == "time_penalty"
     assert penalty.data["other_car_index"] == 3
     assert penalty.data["time_s"] == 5
     assert penalty.data["places_gained"] is None

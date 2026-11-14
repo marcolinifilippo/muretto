@@ -81,9 +81,10 @@ def describe_event(event: GameEvent, state: RaceState | None) -> str | None:
     if kind is GameEventType.RETIREMENT:
         return f"retirement: {name(event.car_index)}"
     if kind is GameEventType.PENALTY_ISSUED:
-        time_s = data.get("time_s")
-        what = f"{time_s}s penalty" if time_s else "penalty"
-        return f"{what} for {name(event.car_index)}"
+        what = (data.get("penalty") or "penalty").replace("_", " ")
+        if data.get("time_s"):
+            what += f" ({data['time_s']}s)"
+        return f"stewards: {what} for {name(event.car_index)}"
     if kind is GameEventType.SAFETY_CAR:
         status = data["status"].value if data.get("status") else "-"
         return f"safety car ({status}): {data.get('phase') or '-'}"

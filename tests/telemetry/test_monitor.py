@@ -65,12 +65,12 @@ def test_event_lines(sample_datagrams):
         "retirement: TSUNODA"
     )
     assert (
-        describe(event(GameEventType.PENALTY_ISSUED, 3, time_s=5), state)
-        == "5s penalty for TSUNODA"
+        describe(event(GameEventType.PENALTY_ISSUED, 3, penalty="time_penalty", time_s=5), state)
+        == "stewards: time penalty (5s) for TSUNODA"
     )
     assert (
-        describe(event(GameEventType.PENALTY_ISSUED, 3, time_s=None), state)
-        == "penalty for TSUNODA"
+        describe(event(GameEventType.PENALTY_ISSUED, 3, penalty="warning", time_s=None), state)
+        == "stewards: warning for TSUNODA"
     )
     assert (
         describe(

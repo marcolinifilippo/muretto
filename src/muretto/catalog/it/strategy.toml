@@ -74,3 +74,56 @@ variants = [
     "Bandiera a scacchi, chiudiamo in P{position}.",
     "Arriviamo P{position}. Ne parliamo dopo.",
 ]
+
+# --- Distacchi e sorpassi (strategy/rules/gaps.py)
+
+[gap.ahead_close]
+variants = [
+    "{driver} è a {gap_s:.1f}, sei sotto il secondo.",
+    "Sei a {gap_s:.1f} da {driver}. Puoi attaccare.",
+    "{driver} davanti a {gap_s:.1f}.",
+]
+
+[gap.behind_close]
+variants = [
+    "{driver} è a {gap_s:.1f} dietro di te. Difendi.",
+    "Attenzione, {driver} a {gap_s:.1f}.",
+    "{driver} sotto il secondo, {gap_s:.1f}. Copri l'interno.",
+]
+
+[gap.ahead_closing]
+variants = [
+    "Stai recuperando su {driver}: {gap_s:.1f}, guadagni {rate_s:.1f} al giro.",
+    "{driver} a {gap_s:.1f}. Guadagni {rate_s:.1f} al giro, continua così.",
+]
+
+[gap.ahead_pulling_away]
+variants = [
+    "{driver} si allontana, ora a {gap_s:.1f}. Perdiamo {rate_s:.1f} al giro.",
+    "{driver} a {gap_s:.1f}, ci prende {rate_s:.1f} al giro.",
+]
+
+[gap.behind_closing]
+variants = [
+    "{driver} ti sta riprendendo: è a {gap_s:.1f}, recupera {rate_s:.1f} al giro.",
+    "Occhio a {driver}, {gap_s:.1f} dietro e guadagna {rate_s:.1f} al giro.",
+]
+
+[gap.behind_dropping]
+variants = [
+    "Stai staccando {driver}, ora a {gap_s:.1f}.",
+    "Bene, {driver} perde {rate_s:.1f} al giro. È a {gap_s:.1f}.",
+]
+
+[overtake.made]
+variants = [
+    "Bel sorpasso su {driver}, sei P{position}.",
+    "Fatta su {driver}. Ora P{position}.",
+    "P{position}, {driver} è dietro.",
+]
+
+[overtake.lost]
+variants = [
+    "{driver} ti ha passato, sei P{position}.",
+    "Persa la posizione con {driver}. Ora P{position}.",
+]

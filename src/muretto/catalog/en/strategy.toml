@@ -72,3 +72,53 @@ variants = [
     "Chequered flag, we finish P{position}.",
     "P{position} at the line. We'll talk it through later.",
 ]
+
+# --- Gaps and overtakes (strategy/rules/gaps.py)
+
+[gap.ahead_close]
+variants = [
+    "{driver} is {gap_s:.1f} ahead, you're within a second.",
+    "{gap_s:.1f} to {driver}. You can attack.",
+]
+
+[gap.behind_close]
+variants = [
+    "{driver} is {gap_s:.1f} behind. Defend.",
+    "Careful, {driver} at {gap_s:.1f}.",
+]
+
+[gap.ahead_closing]
+variants = [
+    "You're catching {driver}: {gap_s:.1f}, gaining {rate_s:.1f} a lap.",
+    "{driver} at {gap_s:.1f}. Taking {rate_s:.1f} a lap out of them, keep going.",
+]
+
+[gap.ahead_pulling_away]
+variants = [
+    "{driver} is pulling away, now {gap_s:.1f}. Losing {rate_s:.1f} a lap.",
+    "{driver} at {gap_s:.1f}, gaining {rate_s:.1f} a lap on us.",
+]
+
+[gap.behind_closing]
+variants = [
+    "{driver} is catching you: {gap_s:.1f} behind, {rate_s:.1f} a lap quicker.",
+    "Watch {driver}, {gap_s:.1f} behind and gaining {rate_s:.1f} a lap.",
+]
+
+[gap.behind_dropping]
+variants = [
+    "You're pulling away from {driver}, now {gap_s:.1f}.",
+    "Good, {driver} is losing {rate_s:.1f} a lap. Gap {gap_s:.1f}.",
+]
+
+[overtake.made]
+variants = [
+    "Nice move on {driver}, P{position}.",
+    "Done, {driver} is behind. P{position}.",
+]
+
+[overtake.lost]
+variants = [
+    "{driver} got past, you're P{position}.",
+    "Lost the place to {driver}. P{position} now.",
+]

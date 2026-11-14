@@ -2,7 +2,15 @@
 
 from __future__ import annotations
 
-from muretto.core.types import CarState, ResultStatus, SessionInfo, Weather
+from muretto.core.types import (
+    CarState,
+    PitStatus,
+    RaceState,
+    ResultStatus,
+    SafetyCarStatus,
+    SessionInfo,
+    Weather,
+)
 
 RAIN = frozenset({Weather.LIGHT_RAIN, Weather.HEAVY_RAIN, Weather.STORM})
 
@@ -51,3 +59,33 @@ def rain_expected_in(session: SessionInfo, within_min: float | None = None) -> i
         if sample.weather in RAIN:
             return sample.minutes_ahead
     return None
+
+
+def car_by_index(state: RaceState, index: int | None) -> CarState | None:
+    if index is None:
+        return None
+    for car in state.cars:
+        if car.index == index:
+            return car
+    return None
+
+
+def display_name(state: RaceState, car: CarState) -> str | None:
+    """How to call a car: the driver's name, or the team when the name is hidden.
+
+    Online the game gives the same generic name to the players who hide it, so a
+    name shared by two cars is treated as hidden.
+    """
+    name = car.driver_name
+    if name and sum(other.driver_name == name for other in state.cars) == 1:
+        return name
+    return car.team
+
+
+def in_pits(car: CarState) -> bool:
+    return car.pit_status not in (None, PitStatus.NONE)
+
+
+def green_flag(session: SessionInfo) -> bool:
+    """No safety car of any kind. Unknown counts as green."""
+    return session.safety_car in (None, SafetyCarStatus.NONE)

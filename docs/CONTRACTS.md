@@ -68,9 +68,9 @@ Contenuto di `data` per tipo, come lo riempie `telemetry`. I campi `*_code` sono
 | `session_started`, `session_ended`, `lights_out`, `chequered_flag`, `red_flag`, `drs_enabled` | no | vuoto |
 | `fastest_lap` | chi l'ha fatto | `lap_time_ms` |
 | `retirement` | chi si ritira | `reason_code`. Il gioco lo manda anche per il pilota quando esce da una sessione |
-| `penalty_issued` | chi è punito | `penalty_code`, `infringement_code`, `other_car_index`, `time_s`, `lap`, `places_gained` (gli ultimi quattro `None` se non si applicano) |
-| `safety_car` | no | `status` (`SafetyCarStatus` o `None`), `phase` (`deployed`, `returning`, `returned`, `resume_race` o `None`) |
-| `overtake` | chi sorpassa | `overtaken_car_index` |
+| `penalty_issued` | chi è punito | `penalty` (in chiaro: `time_penalty`, `warning`, `lap_invalidated`, `drive_through`, `retired`… oppure `None` se il codice è sconosciuto), `penalty_code`, `infringement_code`, `other_car_index`, `time_s`, `lap`, `places_gained` (gli ultimi quattro `None` se non si applicano). Online la gran parte sono avvisi e giri annullati, non penalità vere: guardare `penalty` |
+| `safety_car` | no | `status` (`SafetyCarStatus` o `None`), `phase` (`deployed`, `returning`, `returned`, `resume_race` o `None`). Il gioco manda anche `status` `none` con `phase` `resume_race` all'inizio delle sessioni e dopo le partenze: non è una safety car |
+| `overtake` | chi sorpassa | `overtaken_car_index`. Pubblicato solo in gara: in qualifica il gioco chiama sorpasso ogni cambio nella classifica dei tempi |
 | `collision` | la prima auto | `other_car_index` |
 | `drs_disabled` | no | `reason_code` |
 | `udp_action` | no | `action`, `pressed` |
@@ -191,5 +191,6 @@ In `core/testing.py`, senza gioco, audio o rete, e sempre uguali a parità di ar
 
 - 2026-11-14: prima stesura.
 - 2026-11-14 (area 0): allineamento al codice di `core`. Novità rispetto alla prima stesura: `Wheels` per i valori per ruota, enum per i valori a scelta chiusa, nomi dei campi dei danni, `Stint` e `LapRecord`, significato di `sector_times_ms`, `Priority` ordinabile, `AudioClip`, comportamento del bus, catalogo a cartelle per lingua in TOML (prima: un file per lingua), sezione `[logging]`, `config.section`, regola sui nomi dei segreti, sezioni 11 e 12.
+- 2026-11-14 (area 1): dopo la prima gara online, `penalty_issued` ha in più `penalty` in chiaro, e `overtake` non viene pubblicato fuori dalla gara.
 - 2026-11-14 (area 1): sezione 2, aggiunta la tabella del contenuto di `data` per ogni tipo di `GameEvent` e l'avviso sul rilascio del tasto. Nessun tipo cambia.
 - 2026-11-14 (area 1): `[telemetry]` ha tre chiavi nuove: `publish_hz` (frequenza di `state.updated`, predefinita 5), `ptt_action` (UDP Action del tasto "parla", predefinita 1), `recordings_directory` (predefinita `recordings`). Nessun campo esistente cambia significato.

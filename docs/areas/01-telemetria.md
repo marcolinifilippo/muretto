@@ -120,7 +120,10 @@ uv run muretto replay tests/telemetry/data/silverstone_quali_race.murec.gz --spe
 - **Sorpassi in qualifica**: il gioco mandava decine di eventi di sorpasso mentre cambiava la classifica dei tempi. Ora `overtake` viene pubblicato solo in gara.
 - **Penalità**: decine di eventi a pilota, quasi tutti senza tempo: sono avvisi e giri annullati. Ora `data` ha `penalty` in chiaro per distinguerli. La tabella viene dalla specifica; su dati veri è confermato solo `retired`.
 - **Safety car "none"**: il gioco manda un evento safety car con stato `none` e fase `resume_race` all'inizio delle sessioni e poco dopo la partenza. Passa così com'è; è scritto nei contratti che non è una safety car.
-- Non verificabile dal log: se la posizione e i distacchi a schermo coincidevano con il gioco (lo deve dire Filippo), e i dati limitati degli altri piloti.
+- Filippo conferma che posizione e distacchi nelle righe corrispondevano a quelli del gioco.
+- Non verificabile dal log: i dati limitati degli altri piloti.
+
+**Criteri "Fatto quando"**: tutti soddisfatti. `sim` più `run` mostrano lo stato per tutta la gara simulata; ogni tipo di pacchetto usato ha test su pacchetti registrati; il tasto simulato (e quello vero) produce `ptt.pressed` e `ptt.released`; la gara vera registrata è nei dati di prova e una gara online è stata seguita dal vivo con valori corrispondenti; pacchetti di altre sessioni e pacchetti persi non danno errori. Nota: la gara registrata nei dati di prova è quella di Silverstone contro l'IA, non quella online seguita dal vivo, di cui esiste solo il log.
 
 **Dubbi aperti**:
 

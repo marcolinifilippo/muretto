@@ -33,6 +33,12 @@ class RadioConfig:
     state_stale_s: float = 2.0
     # A talk button held longer than this counts as released (the release may be lost).
     ptt_max_s: float = 30.0
+    # System voice per language, by name ("Eddy" on macOS, "Microsoft Cosimo" on
+    # Windows). Empty: the first voice installed for that language.
+    voice_it: str = ""
+    voice_en: str = ""
+    # How many synthesized phrases are kept in memory to be replayed instantly.
+    cached_phrases: int = 64
 
     def __post_init__(self) -> None:
         if self.verbosity not in VERBOSITY_LEVELS:
@@ -45,6 +51,8 @@ class RadioConfig:
         for name in ("quiet_throttle_min", "quiet_steer_max", "quiet_brake_max"):
             if not 0.0 <= getattr(self, name) <= 1.0:
                 raise ValueError(f"{name} must be between 0 and 1")
+        if self.cached_phrases < 0:
+            raise ValueError("cached_phrases must not be negative")
         for name in ("quiet_hold_s", "state_stale_s", "ptt_max_s"):
             if getattr(self, name) < 0:
                 raise ValueError(f"{name} must not be negative")
@@ -52,3 +60,7 @@ class RadioConfig:
     @property
     def least_urgent_spoken(self) -> Priority:
         return VERBOSITY_LEVELS[self.verbosity]
+
+    @property
+    def voices(self) -> dict[str, str]:
+        return {"it": self.voice_it, "en": self.voice_en}

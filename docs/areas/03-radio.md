@@ -29,7 +29,7 @@ Microfono e domande (area 4). Uscita su Discord (area 8): l'interfaccia `AudioOu
 
 ## Decisioni aperte
 
-- ~~Motore vocale predefinito~~: deciso, Kokoro `im_nicola` (vedi Registro).
+- ~~Motore vocale predefinito~~: deciso, voci di sistema (vedi Registro).
 - ~~Voce maschile o femminile~~: maschile. Resta da decidere se dare un nome all'ingegnere.
 
 ## Registro
@@ -41,14 +41,15 @@ Microfono e domande (area 4). Uscita su Discord (area 8): l'interfaccia `AudioOu
   - Kokoro `if_sara` e `im_nicola`: 1,1 s sul processore, più 1,5 s di caricamento;
   - edge-tts Diego, Elsa, Isabella: 0,8–0,9 s al primo suono; Giuseppe multilingue: 2,1 s;
   - Piper `paola` medium: 1,3 s; `riccardo` x_low: 0,4 s (tutti e due compreso l'avvio).
-- **Scelta di Filippo: Kokoro `im_nicola`** (locale, Apache-2.0). Scartate: edge-tts Diego, piaciuta ma online, con un servizio non ufficiale e in contrasto con "sintesi locale" di PLAN.md; edge-tts Giuseppe, accento francese su "medie"; Piper, GPL e qualità inferiore; voci di macOS, meno naturali ma tenute come riserva. Le voci "Avanzate" di macOS (Federica, Luca) non sono state provate.
+- Prima scelta di Filippo: Kokoro `im_nicola`. **Poi scartata**: per l'italiano Kokoro passa da `misaki`, che importa `phonemizer-fork` (GPL-3.0 o successiva) e carica la libreria espeak-ng (GPL-3.0), tutte e due dentro il processo. La strada alternativa (modello con `onnxruntime` ed espeak-ng come programma esterno) non è stata provata.
+- **Scelta finale di Filippo: voci di sistema** (`say` su macOS, SAPI su Windows): nessuna dipendenza, offline, nessun problema di licenza. Altre scartate: edge-tts Diego, piaciuta ma online, con un servizio non ufficiale e in contrasto con "sintesi locale" di PLAN.md; edge-tts Giuseppe, accento francese su "medie"; Piper, GPL e qualità inferiore; edge-tts, anche per la licenza LGPL e la rete. Le voci "Avanzate" di macOS (Federica, Luca) non sono state provate.
 - Kokoro su Mac: l'italiano passa da espeak-ng (`espeakng-loader`), che fallisce con `phontab: No such file or directory` se il percorso dei dati è troppo lungo (per esempio dentro una cartella temporanea profonda). Con i dati copiati in un percorso corto funziona.
 - Passo 1: `RadioConfig` (`[radio]`: `verbosity`, `repeat_window_s`, `max_queued`) in `radio/config.py`, coda dei messaggi in `radio/queue.py`. La coda gestisce priorità, ordine d'arrivo, scadenza (calcolata da `created_at`, e da ricontrollare dopo la sintesi con `is_expired`), interruzione dei `CRITICAL` con `interrupts`, anti-ripetizione per `dedupe_key` (il testo, se la chiave manca), sostituzione di un messaggio in attesa con uno più fresco, filtro di loquacità, limite di lunghezza. Verifica: `uv run pytest tests/radio`.
+- Passo 3: `radio/speech.py`. `MacSay` usa `say`, che scrive un WAV a 16 bit e 22050 Hz; `WindowsSapi` usa PowerShell e `System.Speech`, con lo script passato come `-EncodedCommand` e voce e percorso in variabili d'ambiente. Il testo entra sempre dallo standard input, mai sulla riga di comando. La voce si sceglie per lingua con `voice_it` e `voice_en`: basta il nome corto ("Eddy"), mentre un nome vuoto prende la prima voce installata per quella lingua. `CachedSpeech` tiene in memoria le ultime `cached_phrases` frasi (predefinito 64) e ha `prewarm` per prepararle all'avvio. Misure sul Mac per "Box, box questo giro. Montiamo le medie.", 3,6 s di audio: Eddy 638 ms, Reed 689 ms, Rocko 705 ms; frase già in memoria: meno di 0,1 ms. **Windows non è provato**: i test controllano solo il comando costruito. Verifica: `uv run pytest tests/radio` (su Mac gira anche una sintesi vera).
 - Passo 2: `TalkGate` in `radio/gate.py`. Col tasto "parla" premuto non si parla mai, nemmeno per un critico; dopo `ptt_max_s` (30 s) la pressione si considera rilasciata, nel caso il pacchetto del rilascio sia andato perso. I messaggi non critici aspettano un tratto tranquillo: gas almeno 0,9, sterzo entro 0,15, freno al massimo 0,05, il tutto per 0,5 s. Contano come tranquilli anche la corsia box, l'auto ferma, gli input di guida sconosciuti e lo stato fermo da più di 2 s (pausa, menu), così la radio non resta muta per mancanza di dati. Soglie in `[radio]`. Verifica: `uv run pytest tests/radio`.
 
 **Da fare**
 
-3. `TextToSpeech` con Kokoro `im_nicola`, modello caricato all'avvio, memoria delle frasi fisse, riserva sulla voce di sistema (`say` su Mac, SAPI su Windows). Risolvere il percorso dei dati di espeak-ng in modo valido su Mac e su Windows.
 4. Uscita audio locale con `sounddevice`, più i comandi `muretto audio devices` e `muretto audio test`.
 5. `create_module`: bus, catalogo (`system.toml`), coda, sintesi, uscita; pubblicazione di `radio.spoken`.
 6. Controlli: UDP Action 2 e 4, loquacità.
@@ -58,8 +59,9 @@ Microfono e domande (area 4). Uscita su Discord (area 8): l'interfaccia `AudioOu
 **Dubbi aperti**
 
 - Nome dell'ingegnere (non urgente).
+- Quale voce italiana maschile mettere come predefinita su Mac (Eddy, Reed o Rocko). Ora `voice_it` è vuoto e prende la prima installata, che è Alice (femminile).
 - Le soglie del tratto tranquillo sono stime: vanno provate in una gara vera. Se un messaggio NORMAL resta troppo a lungo in attesa scade e non viene detto; per ora va bene così.
 
 **Richieste ad altre aree**
 
-- Area 7: Kokoro porta con sé PyTorch e un modello da circa 330 MB; il peso sul PC dell'amico durante il gioco va misurato.
+- Area 7: provare `WindowsSapi` su Windows vero e verificare che sia installata una voce italiana (Microsoft Cosimo o Elsa); se manca, scrivere nella guida come aggiungerla.

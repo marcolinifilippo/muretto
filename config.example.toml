@@ -54,6 +54,14 @@ quiet_hold_s = 0.5
 state_stale_s = 2.0
 # The radio stays silent while you hold the talk button, for at most this many seconds.
 ptt_max_s = 30.0
+# The engineer speaks with a voice of the operating system. Set it by name:
+# on macOS "say -v '?'" lists them (Italian: Eddy, Reed, Rocko, Alice...), on
+# Windows see Settings > Time & language > Speech (Italian: Microsoft Cosimo,
+# Microsoft Elsa). Empty: the first voice installed for the language.
+voice_it = ""
+voice_en = ""
+# How many phrases already spoken are kept in memory to be repeated instantly.
+cached_phrases = 64
 
 # [audio]
 # [conversation]

@@ -33,9 +33,9 @@ Riscrivere un'idea va bene. Tradurre un file riga per riga no.
 
 | Libreria | Licenza | Nota |
 |---|---|---|
-| Kokoro (sintesi vocale) | Apache-2.0 | Ha voci italiane. Candidata principale |
+| Kokoro (sintesi vocale) | Apache-2.0, ma per l'italiano richiede `phonemizer-fork` (GPL-3.0+) ed espeak-ng (GPL-3.0) | Scartata dall'area 3 il 14/11/2026 per le dipendenze GPL |
 | Piper (sintesi vocale) | GPL-3.0 nella versione mantenuta | **Non importarla come libreria** in un progetto MIT. Al massimo programma esterno facoltativo |
-| Voci di sistema (macOS, Windows) | del sistema operativo | Riserva senza installazione |
+| Voci di sistema (macOS, Windows) | del sistema operativo | Scelte dall'area 3: `say` e SAPI, chiamati come programmi esterni |
 | edge-tts | da verificare | Gratis ma richiede internet e usa un servizio non pensato per questo |
 | faster-whisper (riconoscimento vocale) | MIT (da verificare) | Gira bene sul processore |
 | sounddevice (audio) | MIT (da verificare) | Ingresso e uscita audio multipiattaforma |

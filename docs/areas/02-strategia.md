@@ -51,10 +51,63 @@ Decidere quando parlare e con che voce (area 3). Consigli sull'assetto. Coaching
 
 ## Registro
 
-**Fatto**: niente ancora.
+Aggiornato il 14 novembre 2026, ramo `area/02-strategia` (non ancora pubblicato su GitHub).
 
-**Da fare**: tutto.
+**Piano a passi** (approvato da Filippo il 14 novembre 2026):
 
-**Dubbi aperti**: nessuno.
+1. Impianto: motore, memoria, attese, anti-ripetizione, limite per giro, modulo, `[strategy]`, catalogo, banco di prova con la gara simulata. **Fatto.**
+2. Inizio e fine: riepilogo alla partenza, ultimi giri, bandiera a scacchi.
+3. Distacchi: davanti e dietro entro 1 s, tendenza su 3 giri, sorpassi.
+4. Gomme: soglie di usura, vita stimata, temperature, foratura (se si riesce a riconoscerla).
+5. Carburante: giri di margine, risparmio, via libera a spingere.
+6. Meteo: cambio previsto, inizio pioggia, passaggio tra slick, intermedie e full wet.
+7. Safety car, virtual safety car, bandiera rossa: ingresso, sosta economica, rientro.
+8. Penalità e danni.
+9. Soste: una o due soste a confronto, finestra, undercut, traffico all'uscita. Prima leggere `estrategia.py` di engenheiro e verificare la licenza di TracingInsights.
+10. Passo a fine giro e settore peggiore.
+11. Qualifica e prove libere: solo l'essenziale.
+12. Collaudo: cronologia di riferimento, registrazione di Silverstone, test con safety car e pioggia insieme, README e Registro.
 
-**Richieste ad altre aree**: nessuna.
+**Fatto** (provato su macOS, Python 3.12.13; non su Windows, non con la Xbox):
+
+- `core`: `[strategy]` aggiunta all'elenco delle sezioni in `CONTRACTS.md` (commit `core:` a parte).
+- `strategy/config.py`: `StrategyConfig` con `max_events_per_lap` (predefinito 4) e `low_priority_reserve` (predefinito 2), documentate in `config.example.toml`.
+- `strategy/events.py`: `EventSpec` dichiara un tipo di evento (priorità, `valid_for_s`, `cooldown_s`, `example`). `spec.make(state, data, key=..., priority=..., timestamp=...)` costruisce l'`EngineerEvent` e rifiuta dati con chiavi diverse dall'esempio o con valori `None`, così una frase non riceve mai un segnaposto mancante o la parola "None". `ONCE` è l'attesa infinita (una volta per sessione).
+- `strategy/engine.py`: `StrategyEngine(rules, specs, config)`. `on_state(state)` e `on_game_event(event)` restituiscono gli eventi che passano i filtri. Una regola (`Rule`) è una funzione su `RuleContext` (stato attuale, stato precedente, `new_lap`, primo stato di ogni giro del pilota), con le sessioni in cui è attiva (predefinito: gara). I filtri sono uguali per tutti: stessa `dedupe_key` entro `cooldown_s` scartata; al massimo `max_events_per_lap` eventi non critici per giro, i più urgenti per primi; LOW solo se restano almeno `low_priority_reserve` posti; CRITICAL sempre. Un evento scartato non fa partire la sua attesa. Il tempo è quello degli stati e degli eventi, mai l'orologio, quindi a parità di ingresso l'uscita è sempre la stessa. Il motore si azzera da solo a un `session_uid` nuovo; dopo un flashback dimentica i giri annullati. Una regola che solleva un'eccezione viene registrata nel log una volta sola e non ferma le altre; gli eventi di gioco che arrivano prima di qualsiasi stato vengono ignorati.
+- `strategy/rules/`: un modulo per famiglia, con `SPECS` e `RULES`, elencato in `FAMILIES`. **Per ora è vuoto**: nessuna regola.
+- `strategy/module.py`: `StrategyModule` (via `create_module`) ascolta `state.updated`, `game.event` e `session.started`, e pubblica su `engineer.event`. Nel log scrive una riga `Engineer: tipo [PRIORITÀ] dati` per ogni evento e, alla chiusura, i contatori (`EngineStats`).
+- Catalogo: `catalog/it/strategy.toml` e `catalog/en/strategy.toml`, ancora senza frasi. `tests/strategy/test_catalog.py` controlla che per ogni `EventSpec` esistano frasi in it e in en, che usino solo chiavi dell'esempio, che ogni variante si renda e che in italiano ci siano almeno due varianti. Finché non ci sono regole, questi test risultano "skipped".
+- Banco di prova: `tests/strategy/timeline.py` fa passare la gara simulata (12 giri, seme 1) per parser, stato e traduttore veri, senza rete, e la dà al motore. La cronologia di riferimento è `tests/strategy/data/sim_timeline.json` (oggi vuota). Gli ingressi si calcolano una volta per sessione di test (circa 3 secondi), poi ogni motore li rilegge in pochi millisecondi.
+- Prova insieme: `muretto run` più `muretto sim --laps 8 --speed 50`, il modulo parte, riceve tutta la gara e si ferma pulito (`EngineStats(emitted=0, ...)`, nessun errore).
+
+Per verificare:
+
+```
+uv run pytest                 # 234 test più 3 skipped, circa 16 secondi
+uv run ruff check . && uv run ruff format --check .
+uv run python -m tests.strategy.timeline   # riscrive la cronologia di riferimento
+uv run muretto run            # in un terminale...
+uv run muretto sim --speed 10 # ...e questo nell'altro: righe "Engineer:" nel log
+```
+
+**Da fare**, in ordine: passi da 2 a 12 del piano qui sopra. Ogni passo aggiunge un modulo in `strategy/rules/`, le sue frasi in it e en, i test con stati costruiti a mano (anche con dati mancanti), e rigenera la cronologia di riferimento guardandone il diff.
+
+**Dubbi aperti** (proposti a Filippo, in attesa di risposta):
+
+- Limite per giro: 4 eventi non critici, LOW solo con almeno 2 posti liberi. È già il valore predefinito, si cambia da configurazione.
+- Elenco dei tipi di evento: da documentare in `CONTRACTS.md` sezione 3 (commit `core:`) oppure solo qui? Le `EventSpec` nel codice restano comunque la fonte di verità.
+- Frasi in inglese: le scrivo subito insieme a quelle italiane, perché `check_languages()` (e quindi `muretto doctor`) segnala ogni frase mancante.
+- Nomi nascosti online ("Utente"): negli eventi sui piloti metto `driver` e `team`. Il riconoscimento del nome generico spetta all'area 1.
+- La gara simulata è campionata a 2 stati al secondo, contro i 5 dal vivo, per tenere i test veloci. Le regole non devono dipendere dalla frequenza; se una ne avesse bisogno, va scritto qui.
+
+**Richieste ad altre aree**:
+
+- Area 0: in `core/testing.py`, `fake_game_events()` usa chiavi di `data` diverse dai contratti (`overtaken_index` invece di `overtaken_car_index`, `other_index` invece di `other_car_index`, `penalty_s` invece di `time_s` e `penalty`, `status` della safety car come stringa senza `phase`). Le regole di strategia non lo usano per questo motivo; sarebbe da allineare.
+- Area 1: quando si capisce quale campo segnala i nomi nascosti, mettere `driver_name = None` in quel caso (come proposto nel Registro dell'area 1).
+- Area 1 (eventuale): copioni del simulatore con virtual safety car, bandiera rossa e doppiati. Per ora le relative regole si provano con stati costruiti a mano.
+
+**Note per chi riparte**:
+
+- Una regola nuova: dichiara le `EventSpec` e le `Rule` in un modulo di `strategy/rules/`, aggiungilo a `FAMILIES`, scrivi le frasi in `catalog/it/strategy.toml` e `catalog/en/strategy.toml` con gli stessi segnaposto dell'`example`.
+- Gli eventi causati da un evento di gioco vanno costruiti con `timestamp=event.timestamp`: l'attesa e il limite per giro usano quel tempo.
+- I test usano `tests/strategy/helpers.race_state(t, lap, ...)`, che parte da `sample_race_state()` di `core`.

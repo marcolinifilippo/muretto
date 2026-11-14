@@ -78,7 +78,9 @@ def test_planned_commands_explain_themselves(command, capsys):
     assert "not available yet" in capsys.readouterr().out
 
 
-def test_run_without_modules_exits_cleanly(config_file, restore_logging, caplog):
+def test_run_without_modules_exits_cleanly(config_file, restore_logging, caplog, monkeypatch):
+    # Pretend no area has a module yet, whatever the real areas provide by now.
+    monkeypatch.setattr(cli, "discover_modules", lambda ctx: ({}, ["telemetry"]))
     with caplog.at_level(logging.WARNING):
         assert cli.main(["--config", str(config_file), "run"]) == cli.EXIT_OK
     assert "Area 'telemetry' is not available yet" in caplog.text

@@ -72,9 +72,12 @@ class Encoder:
             packets.append(self.session())
         if frame % 100 == 0:
             packets.append(self.participants())
-        packets.append(self.session_history(frame % len(self.race.cars)))
         if self.race.finished:
+            # The last word on everybody, whatever the turn was.
+            packets += [self.session_history(car.index) for car in self.race.cars]
             packets.append(self.final_classification())
+        else:
+            packets.append(self.session_history(frame % len(self.race.cars)))
         self.frame += 1
         return [p.encode(packet) for packet in packets]
 

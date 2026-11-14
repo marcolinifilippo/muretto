@@ -1,0 +1,358 @@
+"""Shared data types exchanged between modules.
+
+This file is the source of truth for docs/CONTRACTS.md: change both together.
+
+Rules:
+- Every type is immutable. Receivers never modify what they get.
+- A missing value is ``None``, never a made-up zero. Consumers must handle ``None``.
+- Units are part of the field name: ``_s`` seconds, ``_ms`` milliseconds, ``_m`` metres,
+  ``_kph`` km/h, ``_kg`` kilograms, ``_pct`` percent (0-100), ``_c`` degrees Celsius,
+  ``_laps`` laps.
+- ``timestamp`` fields are Unix time in seconds, taken when the data was received.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from enum import IntEnum, StrEnum
+from typing import Any
+
+# --------------------------------------------------------------------------- enums
+
+
+class SessionType(StrEnum):
+    PRACTICE = "practice"
+    QUALIFYING = "qualifying"
+    SPRINT = "sprint"
+    RACE = "race"
+    TIME_TRIAL = "time_trial"
+    UNKNOWN = "unknown"
+
+
+class Weather(StrEnum):
+    CLEAR = "clear"
+    LIGHT_CLOUD = "light_cloud"
+    OVERCAST = "overcast"
+    LIGHT_RAIN = "light_rain"
+    HEAVY_RAIN = "heavy_rain"
+    STORM = "storm"
+
+
+class SafetyCarStatus(StrEnum):
+    NONE = "none"
+    FULL = "full"
+    VIRTUAL = "virtual"
+    FORMATION = "formation"
+
+
+class Flag(StrEnum):
+    NONE = "none"
+    GREEN = "green"
+    BLUE = "blue"
+    YELLOW = "yellow"
+    RED = "red"
+
+
+class PitStatus(StrEnum):
+    NONE = "none"
+    PITTING = "pitting"
+    IN_PIT_AREA = "in_pit_area"
+
+
+class ResultStatus(StrEnum):
+    INVALID = "invalid"
+    INACTIVE = "inactive"
+    ACTIVE = "active"
+    FINISHED = "finished"
+    DNF = "dnf"
+    DSQ = "dsq"
+    NOT_CLASSIFIED = "not_classified"
+    RETIRED = "retired"
+
+
+class VisualCompound(StrEnum):
+    """The compound as shown on screen (the colour of the tyre)."""
+
+    SOFT = "soft"
+    MEDIUM = "medium"
+    HARD = "hard"
+    INTERMEDIATE = "intermediate"
+    WET = "wet"
+
+
+class ActualCompound(StrEnum):
+    """The real compound behind the colour. C1 is the hardest."""
+
+    C1 = "c1"
+    C2 = "c2"
+    C3 = "c3"
+    C4 = "c4"
+    C5 = "c5"
+    C6 = "c6"
+    INTERMEDIATE = "intermediate"
+    WET = "wet"
+
+
+class ErsMode(StrEnum):
+    NONE = "none"
+    MEDIUM = "medium"
+    HOTLAP = "hotlap"
+    OVERTAKE = "overtake"
+
+
+class Priority(IntEnum):
+    """Lower value is more urgent, so sorting ascending puts CRITICAL first."""
+
+    CRITICAL = 0
+    HIGH = 1
+    NORMAL = 2
+    LOW = 3
+
+
+class MessageSource(StrEnum):
+    RULE = "rule"
+    LLM = "llm"
+    SYSTEM = "system"
+
+
+class GameEventType(StrEnum):
+    SESSION_STARTED = "session_started"
+    SESSION_ENDED = "session_ended"
+    LIGHTS_OUT = "lights_out"
+    CHEQUERED_FLAG = "chequered_flag"
+    FASTEST_LAP = "fastest_lap"
+    RETIREMENT = "retirement"
+    PENALTY_ISSUED = "penalty_issued"
+    SAFETY_CAR = "safety_car"
+    RED_FLAG = "red_flag"
+    OVERTAKE = "overtake"
+    COLLISION = "collision"
+    DRS_ENABLED = "drs_enabled"
+    DRS_DISABLED = "drs_disabled"
+    # data: {"action": int 1-12, "pressed": bool (True on press, False on release)}
+    UDP_ACTION = "udp_action"
+
+
+# ----------------------------------------------------------------------- RaceState
+
+
+@dataclass(frozen=True, slots=True)
+class Wheels:
+    """One value per wheel, named so nobody has to remember the game's ordering."""
+
+    front_left: float
+    front_right: float
+    rear_left: float
+    rear_right: float
+
+    @property
+    def max(self) -> float:
+        return max(self.front_left, self.front_right, self.rear_left, self.rear_right)
+
+    @property
+    def min(self) -> float:
+        return min(self.front_left, self.front_right, self.rear_left, self.rear_right)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ForecastSample:
+    minutes_ahead: int
+    weather: Weather | None = None
+    rain_probability_pct: float | None = None
+    track_temp_c: float | None = None
+    air_temp_c: float | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class SessionInfo:
+    session_uid: int | None = None
+    session_type: SessionType = SessionType.UNKNOWN
+    track_id: int | None = None
+    track_name: str | None = None
+    track_length_m: float | None = None
+    total_laps: int | None = None
+    time_left_s: float | None = None
+    weather_now: Weather | None = None
+    track_temp_c: float | None = None
+    air_temp_c: float | None = None
+    forecast: tuple[ForecastSample, ...] = ()
+    # None means "not known yet"; SafetyCarStatus.NONE / Flag.NONE mean "known, none out".
+    safety_car: SafetyCarStatus | None = None
+    flag: Flag | None = None
+    pit_speed_limit_kph: float | None = None
+    is_online: bool | None = None
+    packet_format: int | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Stint:
+    """One stretch on a set of tyres. ``end_lap`` is None while the stint is running."""
+
+    compound_visual: VisualCompound | None = None
+    compound_actual: ActualCompound | None = None
+    start_lap: int | None = None
+    end_lap: int | None = None
+
+    @property
+    def laps(self) -> int | None:
+        if self.start_lap is None or self.end_lap is None:
+            return None
+        return self.end_lap - self.start_lap + 1
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CarState:
+    # identity
+    index: int
+    is_player: bool = False
+    driver_name: str | None = None
+    team: str | None = None
+    is_ai: bool | None = None
+
+    # race
+    position: int | None = None
+    grid_position: int | None = None
+    current_lap: int | None = None
+    sector: int | None = None  # 1, 2 or 3
+    lap_distance_m: float | None = None
+    result_status: ResultStatus | None = None
+
+    # times
+    last_lap_ms: int | None = None
+    best_lap_ms: int | None = None
+    current_lap_ms: int | None = None
+    # Sectors already completed in the current lap (zero, one or two values).
+    sector_times_ms: tuple[int, ...] = ()
+
+    # gaps
+    gap_to_leader_ms: int | None = None
+    gap_to_ahead_ms: int | None = None
+
+    # tyres
+    compound_visual: VisualCompound | None = None
+    compound_actual: ActualCompound | None = None
+    tyre_age_laps: int | None = None
+    wear_pct: Wheels | None = None
+    surface_temp_c: Wheels | None = None
+    inner_temp_c: Wheels | None = None
+
+    # pit
+    pit_status: PitStatus | None = None
+    pit_stops: int | None = None
+    stints: tuple[Stint, ...] = ()
+
+    # fuel
+    fuel_kg: float | None = None
+    fuel_remaining_laps: float | None = None
+
+    # energy
+    ers_store_pct: float | None = None
+    ers_mode: ErsMode | None = None
+    drs_allowed: bool | None = None
+
+    # damage (0 = intact, 100 = destroyed)
+    front_left_wing_damage_pct: float | None = None
+    front_right_wing_damage_pct: float | None = None
+    rear_wing_damage_pct: float | None = None
+    floor_damage_pct: float | None = None
+    engine_damage_pct: float | None = None
+    gearbox_damage_pct: float | None = None
+
+    # penalties
+    penalties_s: int | None = None
+    warnings: int | None = None
+    unserved_drive_through: int | None = None
+    unserved_stop_go: int | None = None
+
+    # driving inputs (player only)
+    speed_kph: float | None = None
+    throttle: float | None = None  # 0.0 to 1.0
+    brake: float | None = None  # 0.0 to 1.0
+    steer: float | None = None  # -1.0 full left to 1.0 full right
+    gear: int | None = None  # -1 reverse, 0 neutral, 1-8
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class LapRecord:
+    """One completed lap of the player. Wear, fuel and position are taken at the line."""
+
+    lap: int
+    lap_time_ms: int | None = None
+    sector_times_ms: tuple[int, ...] = ()
+    compound_visual: VisualCompound | None = None
+    compound_actual: ActualCompound | None = None
+    wear_pct: Wheels | None = None
+    fuel_kg: float | None = None
+    position: int | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RaceState:
+    """A consistent snapshot of the session. Only ``telemetry`` builds it."""
+
+    timestamp: float
+    session: SessionInfo
+    player: CarState
+    cars: tuple[CarState, ...]  # sorted by position, cars without a position last
+    lap_history: tuple[LapRecord, ...] = ()
+
+    def car_at(self, position: int) -> CarState | None:
+        for car in self.cars:
+            if car.position == position:
+                return car
+        return None
+
+    @property
+    def car_ahead(self) -> CarState | None:
+        if self.player.position is None or self.player.position <= 1:
+            return None
+        return self.car_at(self.player.position - 1)
+
+    @property
+    def car_behind(self) -> CarState | None:
+        if self.player.position is None:
+            return None
+        return self.car_at(self.player.position + 1)
+
+
+# -------------------------------------------------------------------------- events
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class GameEvent:
+    """A raw event from the game, emitted by ``telemetry``."""
+
+    type: GameEventType
+    timestamp: float
+    car_index: int | None = None
+    data: Mapping[str, Any] = field(default_factory=dict)  # read-only by convention
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class EngineerEvent:
+    """A fact derived by the ``strategy`` rules. It carries data, never sentences."""
+
+    type: str  # stable identifier such as "tyre.wear_high"; also the phrase catalog key
+    priority: Priority
+    timestamp: float
+    valid_for_s: float
+    dedupe_key: str
+    data: Mapping[str, Any] = field(default_factory=dict)  # read-only by convention
+    lap: int | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RadioMessage:
+    """Something the radio has to say."""
+
+    text: str
+    lang: str
+    priority: Priority
+    valid_for_s: float
+    source: MessageSource
+    interrupts: bool = False  # may cut off the message being spoken; CRITICAL only
+
+    def __post_init__(self) -> None:
+        if self.interrupts and self.priority is not Priority.CRITICAL:
+            raise ValueError("only CRITICAL messages may interrupt")

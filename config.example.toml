@@ -1,0 +1,36 @@
+# muretto configuration.
+#
+# Copy this file to config.toml (same folder) and edit it. config.toml is ignored
+# by git: it is the only place where API keys and tokens may live.
+# Every value shown here is the default, so you only need the lines you change.
+# To use a file somewhere else: muretto --config path/to/file.toml
+# or set the MURETTO_CONFIG environment variable.
+
+[driver]
+# How the engineer calls you.
+name = "Driver"
+# Language the engineer speaks: "it" or "en".
+language = "it"
+
+[telemetry]
+# Address to listen on. "0.0.0.0" accepts both a console on the local network
+# and a game running on this same computer (which sends to 127.0.0.1).
+host = "0.0.0.0"
+# Must match the UDP port set in the game: Settings > Telemetry Settings.
+port = 20777
+
+[logging]
+# DEBUG, INFO, WARNING or ERROR.
+level = "INFO"
+# Folder for log files, relative to where muretto is started.
+directory = "logs"
+
+# The sections below belong to the other areas. Each area adds and documents
+# its own keys here when it lands.
+# [radio]
+# [audio]
+# [conversation]
+# [llm]
+# [dashboard]
+# [report]
+# [discord]

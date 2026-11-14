@@ -1,0 +1,8 @@
+# System messages (not produced by strategy rules). Owned by the radio area.
+# Format: see src/muretto/core/catalog.py.
+
+[system.radio_check]
+variants = [
+    "Prova radio. {driver}, mi senti?",
+    "Prova radio, {driver}. Ti ricevo forte e chiaro.",
+]

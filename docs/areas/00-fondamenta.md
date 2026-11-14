@@ -31,15 +31,46 @@ Il parser dei pacchetti e il simulatore (area 1), qualunque regola, audio o chia
 
 ## Decisioni aperte
 
-- Dataclass semplici o pydantic per la configurazione.
-- Formato del catalogo frasi (TOML o YAML).
+Nessuna. Chiuse il 14 novembre 2026 e riportate in `docs/PLAN.md`, sezione 2: dataclass semplici per la configurazione, TOML per il catalogo frasi.
 
 ## Registro
 
-**Fatto**: niente ancora.
+Aggiornato il 14 novembre 2026, ramo `area/00-fondamenta`.
 
-**Da fare**: tutto.
+**Fatto** (tutto provato su macOS, Python 3.12.13):
 
-**Dubbi aperti**: nessuno.
+- Repo git locale, `pyproject.toml` per `uv`, `ruff`, `pytest` con `pytest-asyncio`, `LICENSE`, `THIRD_PARTY_NOTICES.md`, `.gitignore`, cartelle delle aree. `core` non ha dipendenze di esecuzione.
+- `core/types.py`: tutti i tipi dei contratti. `core/interfaces.py`: i cinque `Protocol` e `AudioClip`. `core/bus.py`: bus e nomi degli argomenti. `core/config.py`: caricamento e `config.section` per le altre aree. `core/log.py`: log su file con segreti oscurati. `core/catalog.py`: catalogo frasi con controllo delle lingue. `core/testing.py`: stato di esempio ed eventi finti.
+- `cli.py` e `app.py`: comando `muretto` con `run`, `doctor` e i segnaposto `sim` e `replay`; agganci `create_module` e `register_cli` per le aree.
+- `docs/CONTRACTS.md` allineato al codice (vedi il registro delle modifiche in fondo a quel file).
+- Repo privata su GitHub: `https://github.com/marcolinifilippo/muretto`. Il ramo è nella pull request numero 1 verso `main`.
+- `.github/workflows/ci.yml`: parte a ogni pull request e a ogni push su `main`. Il primo giro, il 14 novembre 2026, è passato su macOS e su Windows.
+
+Per verificare:
+
+```
+uv sync
+uv run pytest                 # 64 test
+uv run ruff check . && uv run ruff format --check .
+uv run muretto doctor         # esito leggibile, codice d'uscita 0
+uv run muretto run            # avvisa che le aree mancano ed esce
+```
+
+Criteri "Fatto quando": i primi quattro sono soddisfatti (la "macchina pulita" è stata provata con un clone in una cartella temporanea sullo stesso Mac). Anche il quinto: la repo è su GitHub, privata.
+
+**Da fare**, in ordine:
+
+1. Unire la pull request numero 1 in `main` (lo fa Filippo). Da quel momento può partire l'area 1.
+
+**Dubbi aperti**:
+
+- Finché la repo è privata i minuti gratuiti di GitHub Actions sono 2000 al mese, e macOS ne consuma dieci per ogni minuto reale. La CI gira a ogni pull request e a ogni push su `main`: dovrebbe bastare largamente, ma se si avvicina al limite si può togliere macOS dalla matrice fino alla pubblicazione.
+- In `pyproject.toml` e in `LICENSE` l'autore è "Filippo Marcolini", ricavato dal nome di git. Da correggere se va scritto diversamente.
+- `RaceState.player` è obbligatorio, come nei contratti. Se l'area 1 scopre che in certi momenti (spettatore, menu) il pilota non c'è, va deciso se renderlo facoltativo.
 
 **Richieste ad altre aree**: nessuna.
+
+**Note per chi riparte**:
+
+- Su questo Mac il Python 3.12.6 di pyenv è difettoso (`unsupported hash type blake2s`). L'ambiente `.venv` è stato creato con quello di Homebrew: `uv venv --python /opt/homebrew/bin/python3.12`. Non riguarda la repo.
+- `cli.py`, `app.py` e `src/muretto/catalog/` stanno fuori da `core/` ma sono dell'area 0. Le altre aree aggiungono solo il proprio file di frasi e i propri agganci.

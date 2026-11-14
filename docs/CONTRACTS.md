@@ -1,12 +1,25 @@
 # Contratti tra i moduli
 
-Questo file descrive i tipi e le interfacce che i moduli si scambiano. È l'intenzione di progetto: l'area 0 li realizza in `src/muretto/core/` e da quel momento **il codice è la fonte di verità**. Chi cambia il codice aggiorna anche questo file, nella stessa modifica.
+Questo file descrive i tipi e le interfacce che i moduli si scambiano. L'area 0 li ha realizzati in `src/muretto/core/`: **il codice è la fonte di verità**, questo file ne è il riassunto. Chi cambia il codice aggiorna anche questo file, nella stessa modifica.
+
+| Cosa | Dove |
+|---|---|
+| Tipi (sezioni 1-4) | `core/types.py` |
+| Interfacce (sezione 7) | `core/interfaces.py` |
+| Bus (sezione 8) | `core/bus.py` |
+| Configurazione (sezione 10) | `core/config.py` |
+| Catalogo frasi (sezione 6) | `core/catalog.py`, frasi in `src/muretto/catalog/` |
+| Agganci per le aree (sezione 11) | `app.py`, `cli.py` |
+| Oggetti finti per i test (sezione 12) | `core/testing.py` |
 
 Regole generali:
 
 - I tipi sono immutabili (dataclass `frozen`). Chi riceve uno stato non lo modifica.
 - Un dato mancante è `None`, mai uno zero inventato. Le regole devono reggere i `None`.
-- Unità sempre nel nome o nel commento: secondi, millisecondi, giri, percentuale, gradi Celsius.
+- Unità sempre nel nome o nel commento: `_s` secondi, `_ms` millisecondi, `_m` metri, `_kph` km/h, `_kg` chili, `_pct` percentuale da 0 a 100, `_c` gradi Celsius, `_laps` giri.
+- Ogni `timestamp` è tempo Unix in secondi, preso alla ricezione del dato.
+- I valori per ruota usano il tipo `Wheels` (`front_left`, `front_right`, `rear_left`, `rear_right`, più `max` e `min`), così nessuno deve ricordare l'ordine del gioco.
+- I valori a scelta chiusa sono enum (`SessionType`, `Weather`, `SafetyCarStatus`, `Flag`, `PitStatus`, `ResultStatus`, `VisualCompound`, `ActualCompound`, `ErsMode`). Per `safety_car` e `flag`, `None` vuol dire "non ancora noto", il valore `none` vuol dire "noto, nessuna".
 - Nomi in inglese nel codice.
 
 ## 1. RaceState
@@ -25,20 +38,20 @@ Fotografia coerente della sessione, prodotta solo da `telemetry`.
 **CarState** (uno per vettura; `player` è la vettura del pilota)
 - identità: `index`, `driver_name`, `team`, `is_player`, `is_ai`
 - gara: `position`, `grid_position`, `current_lap`, `sector`, `lap_distance_m`, `result_status`
-- tempi: `last_lap_ms`, `best_lap_ms`, `current_lap_ms`, `sector_times_ms`
+- tempi: `last_lap_ms`, `best_lap_ms`, `current_lap_ms`, `sector_times_ms` (i settori già conclusi del giro in corso: zero, uno o due valori)
 - distacchi: `gap_to_leader_ms`, `gap_to_ahead_ms`
-- gomme: `compound_visual`, `compound_actual`, `tyre_age_laps`, `wear_pct` (4 ruote), `surface_temp_c`, `inner_temp_c`
-- box: `pit_status` (none, pitting, in_pit_area), `pit_stops`, `stints` (mescola e giri per ogni tratto)
+- gomme: `compound_visual`, `compound_actual`, `tyre_age_laps`, `wear_pct`, `surface_temp_c`, `inner_temp_c` (gli ultimi tre sono `Wheels`)
+- box: `pit_status` (none, pitting, in_pit_area), `pit_stops`, `stints` (per ogni tratto un `Stint`: mescola, `start_lap`, `end_lap`, che è `None` finché il tratto è in corso)
 - carburante: `fuel_kg`, `fuel_remaining_laps`
 - energia: `ers_store_pct`, `ers_mode`, `drs_allowed`
-- danni: ali, fondo, motore, cambio, in percentuale
+- danni, in percentuale: `front_left_wing_damage_pct`, `front_right_wing_damage_pct`, `rear_wing_damage_pct`, `floor_damage_pct`, `engine_damage_pct`, `gearbox_damage_pct`
 - penalità: `penalties_s`, `warnings`, `unserved_drive_through`, `unserved_stop_go`
-- guida (solo `player`): `speed_kph`, `throttle`, `brake`, `steer`, `gear`
+- guida (solo `player`): `speed_kph`, `throttle` e `brake` (da 0 a 1), `steer` (da -1 a 1), `gear` (-1 retromarcia, 0 folle)
 
 **RaceState**
-- `timestamp`, `session: SessionInfo`, `player: CarState`, `cars: tuple[CarState, ...]` ordinati per posizione
-- `lap_history`: per il pilota, una riga per giro concluso (tempo, settori, mescola, usura e carburante a fine giro, posizione)
-- comodità: `car_ahead`, `car_behind`
+- `timestamp`, `session: SessionInfo`, `player: CarState`, `cars: tuple[CarState, ...]` ordinati per posizione (chi non ha posizione in fondo)
+- `lap_history`: per il pilota, un `LapRecord` per giro concluso (tempo, settori, mescola, usura e carburante a fine giro, posizione)
+- comodità: `car_ahead`, `car_behind`, `car_at(position)`
 
 ## 2. GameEvent
 
@@ -53,7 +66,7 @@ Tipi minimi: `session_started`, `session_ended`, `lights_out`, `chequered_flag`,
 Fatto derivato dalle regole di `strategy`. **Contiene dati, non frasi.**
 
 - `type`: identificatore stabile, ad esempio `tyre.wear_high`, `gap.ahead_closing`, `weather.rain_soon`, `pit.window_open`
-- `priority`: `CRITICAL`, `HIGH`, `NORMAL`, `LOW`
+- `priority`: `CRITICAL`, `HIGH`, `NORMAL`, `LOW`. È un enum ordinabile: il valore più basso è il più urgente, quindi ordinando in senso crescente `CRITICAL` viene per primo
 - `data`: valori strutturati (numeri, nomi, mescole)
 - `valid_for_s`: dopo quanto il messaggio non ha più senso
 - `dedupe_key`: due eventi con la stessa chiave non si ripetono a breve distanza
@@ -68,7 +81,7 @@ Quello che la radio deve pronunciare.
 - `text`, `lang`
 - `priority`, `valid_for_s`
 - `source`: `rule`, `llm`, `system`
-- `interrupts`: se può interrompere un messaggio in corso (solo `CRITICAL`)
+- `interrupts`: se può interrompere un messaggio in corso. Solo `CRITICAL`: con un'altra priorità la creazione del messaggio dà errore
 
 ## 5. RaceBrief
 
@@ -76,13 +89,23 @@ Riassunto testuale compatto di `RaceState` per il modello linguistico, al massim
 
 ## 6. Catalogo delle frasi
 
-- Un file per lingua. Ogni `EngineerEvent.type` ha più varianti di frase con segnaposto, per non ripetersi.
-- Le frasi delle regole le scrive l'area 2. I messaggi di sistema li scrive l'area 3.
-- `it` è completa, `en` segue. Una frase mancante in una lingua è un errore nei test.
+- Una cartella per lingua in `src/muretto/catalog/` (`it/`, `en/`), con dentro quanti file TOML si vuole: ogni area che scrive frasi ha il suo file, così due aree in parallelo non toccano lo stesso file. Lo stesso `type` definito in due file è un errore.
+- Nel file il nome della tabella è il `type` e `variants` elenca le frasi. I segnaposto usano la sintassi di formato di Python e si riempiono con `data`:
+
+  ```toml
+  [gap.ahead_closing]
+  variants = ["Sei a {gap_s:.1f} da {driver}.", "{driver} a {gap_s:.1f}."]
+  ```
+
+- `Catalog.load()` carica tutto, `catalog.render(type, data, lang)` sceglie una variante diversa dall'ultima usata. Un segnaposto senza valore in `data` è un `CatalogError`.
+- Le frasi delle regole le scrive l'area 2 (`strategy.toml`). I messaggi di sistema li scrive l'area 3 (`system.toml`, che oggi contiene solo `system.radio_check` come esempio).
+- `it` è la lingua di riferimento. `catalog.check_languages()` restituisce l'elenco dei problemi: frase mancante in una lingua, frase presente solo fuori da `it`, segnaposto che `it` non usa. Deve essere vuoto: lo controllano un test di `core` e `muretto doctor`.
 
 ## 7. Interfacce a moduli
 
-Definite come `Protocol` in `core`. Ogni implementazione si sceglie dalla configurazione.
+Definite come `Protocol` in `core`. Ogni implementazione si sceglie dalla configurazione. I metodi sono sincroni e possono bloccare: chi li chiama li esegue fuori dal ciclo principale con `asyncio.to_thread`.
+
+L'audio viaggia come `AudioClip`: `pcm` (bytes, PCM a 16 bit con segno, little-endian, canali alternati), `sample_rate_hz`, `channels`, più `duration_s`.
 
 | Interfaccia | Metodo essenziale | Implementazioni previste |
 |---|---|---|
@@ -90,11 +113,16 @@ Definite come `Protocol` in `core`. Ogni implementazione si sceglie dalla config
 | `AudioOutput` | `play(audio)`, `stop()` | `local` (area 3), `discord` (area 8) |
 | `MicInput` | `start()`, `stop() -> audio` | dispositivo locale (area 4) |
 | `SpeechToText` | `transcribe(audio, lang) -> text` | Whisper locale, API (area 4) |
-| `LLMClient` | `complete(messages, max_tokens) -> text` | compatibile OpenAI con catena di riserva (area 4) |
+| `LLMClient` | `complete(messages, max_tokens) -> text`, con `messages` nella forma `{"role", "content"}` | compatibile OpenAI con catena di riserva (area 4) |
 
 ## 8. Bus degli eventi
 
-Bus interno pubblica/sottoscrivi su `asyncio`. I lavori lenti (sintesi, trascrizione, chiamate di rete) girano fuori dal ciclo principale.
+Bus interno pubblica/sottoscrivi su `asyncio` (`EventBus`). I lavori lenti (sintesi, trascrizione, chiamate di rete) girano fuori dal ciclo principale.
+
+- `unsubscribe = bus.subscribe(topic, handler)`: l'handler può essere una funzione normale o `async` e riceve il contenuto.
+- `await bus.publish(topic, payload)`: chiama gli handler uno dopo l'altro, nell'ordine di sottoscrizione, e torna quando hanno finito. Per questo un handler deve essere rapido: il lavoro lento lo sposta in `asyncio.to_thread` o in un proprio task.
+- Un handler che solleva un'eccezione viene registrato nel log e non ferma gli altri.
+- I nomi degli argomenti sono costanti in `core/bus.py` (`STATE_UPDATED`, `GAME_EVENT`, …): usare quelle, non le stringhe.
 
 | Argomento | Chi pubblica | Contenuto |
 |---|---|---|
@@ -103,8 +131,8 @@ Bus interno pubblica/sottoscrivi su `asyncio`. I lavori lenti (sintesi, trascriz
 | `engineer.event` | strategy | `EngineerEvent` |
 | `radio.message` | radio, conversation | `RadioMessage` da mettere in coda |
 | `radio.spoken` | radio | messaggio effettivamente pronunciato |
-| `ptt.pressed`, `ptt.released` | telemetry | tasto "parla" |
-| `session.started`, `session.ended` | telemetry | cambio di sessione |
+| `ptt.pressed`, `ptt.released` | telemetry | tasto "parla", nessun contenuto (`None`) |
+| `session.started`, `session.ended` | telemetry | cambio di sessione, con `SessionInfo` |
 
 ## 9. Tasti (UDP Action)
 
@@ -119,8 +147,31 @@ Assegnazione predefinita, modificabile da configurazione:
 
 ## 10. Configurazione
 
-Un solo file `config.toml` locale, escluso da git. Nella repo c'è `config.example.toml`. Sezioni previste: `[driver]`, `[telemetry]`, `[radio]`, `[audio]`, `[conversation]`, `[llm]`, `[dashboard]`, `[report]`, `[discord]`. Ogni area aggiunge e documenta le proprie chiavi.
+Un solo file `config.toml` locale, escluso da git. Nella repo c'è `config.example.toml`. Sezioni previste: `[driver]`, `[telemetry]`, `[logging]`, `[radio]`, `[audio]`, `[conversation]`, `[llm]`, `[dashboard]`, `[report]`, `[discord]`. Ogni area aggiunge e documenta le proprie chiavi in `config.example.toml`.
+
+- Il file si cerca in quest'ordine: opzione `--config`, variabile d'ambiente `MURETTO_CONFIG`, `./config.toml`. Se manca valgono i valori predefiniti.
+- `core` conosce solo le proprie sezioni: `config.driver` (`name`, `language`), `config.telemetry` (`host`, `port`), `config.logging` (`level`, `directory`).
+- Ogni altra area dichiara una dataclass `frozen` nella propria cartella e la legge con `config.section("radio", RadioConfig)`. I valori predefiniti dei campi sono i predefiniti della configurazione, i tipi vengono controllati, una chiave sconosciuta è un errore (di solito è un refuso), e un `__post_init__` che solleva `ValueError` serve per i controlli sugli intervalli. Gli errori sono `ConfigError` con file, sezione e chiave nel messaggio.
+- **Segreti**: una chiave il cui nome contiene `key`, `token`, `secret` o `password` è un segreto. `config.secrets()` li raccoglie e il log li sostituisce con `[REDACTED]`. Chiamare le chiavi di conseguenza (`api_key`, `bot_token`). Resta vietato scriverli nel log di proposito.
+
+## 11. Agganci per le aree
+
+Un'area si collega al programma definendo, nel proprio `src/muretto/<area>/__init__.py`, una o entrambe queste funzioni. Non serve toccare `app.py` o `cli.py`.
+
+- `create_module(ctx) -> Module`: restituisce la parte dell'area che gira durante `muretto run`. `ctx` è un `AppContext` con `config`, `bus` e `catalog`. Il modulo ha due metodi: `async start()` (si sottoscrive al bus e avvia i propri task, deve tornare subito) e `async stop()` (li ferma e rilascia dispositivi e porte). I moduli partono nell'ordine telemetry, strategy, radio, conversation, dashboard, report e si fermano al contrario. Un'area senza `create_module`, o che non si riesce a importare, viene saltata con un avviso.
+- `register_cli(subparsers)`: aggiunge sottocomandi a `muretto` con `argparse`. Ogni sottocomando imposta `func` a una funzione che riceve gli argomenti e restituisce il codice d'uscita. `sim` e `replay` hanno un segnaposto che sparisce quando l'area 1 li registra.
+
+L'`__init__.py` di un'area deve restare leggero: le librerie pesanti si importano dentro `create_module` o dentro il comando, non in cima al file, perché ogni avvio di `muretto` importa tutte le aree.
+
+## 12. Oggetti finti per i test
+
+In `core/testing.py`, senza gioco, audio o rete, e sempre uguali a parità di argomenti:
+
+- `sample_race_state(player_position=6, current_lap=12, total_laps=27)`: gara asciutta a Monza con 20 vetture, nessuna sosta ancora. Il pilota ha tutti i dati; gli avversari non hanno i dati di guida e gli ultimi quattro non hanno usura, carburante ed energia, come succede online. Per le varianti usare `dataclasses.replace`.
+- `fake_game_events()`: una gara breve raccontata in `GameEvent`, con una pressione e un rilascio del tasto "parla".
+- `fake_engineer_events()`: `EngineerEvent` di tutte le priorità, con una `dedupe_key` ripetuta. I `type` e le chiavi di `data` sono esempi: quelli veri li definisce l'area 2.
 
 ## Registro delle modifiche ai contratti
 
 - 2026-11-14: prima stesura.
+- 2026-11-14 (area 0): allineamento al codice di `core`. Novità rispetto alla prima stesura: `Wheels` per i valori per ruota, enum per i valori a scelta chiusa, nomi dei campi dei danni, `Stint` e `LapRecord`, significato di `sector_times_ms`, `Priority` ordinabile, `AudioClip`, comportamento del bus, catalogo a cartelle per lingua in TOML (prima: un file per lingua), sezione `[logging]`, `config.section`, regola sui nomi dei segreti, sezioni 11 e 12.

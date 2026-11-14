@@ -6,6 +6,15 @@ an immutable ``RaceState``. It describes, it never judges: no advice in here.
 
 Packets may be lost or arrive after a gap: everything is derived from differences
 between "what I saw last" and "what I see now", never from counting packets.
+
+Sessions, as seen on a real console:
+- a new ``session_uid`` starts a new session and everything is forgotten;
+- in the menus the game sends packets with uid 0, which belong to no session;
+- after a session ends the game keeps sending its results under the old uid for a
+  while. To be safe against one arriving late, a uid that was left is never taken
+  back;
+- the session clock going backwards means a flashback or a restart: laps and tyre
+  stints that have been undone are dropped.
 """
 
 from __future__ import annotations
@@ -41,6 +50,9 @@ from muretto.telemetry.packets import (
 _INVALID = 0  # LapData.result_status of an empty slot
 _GRID_UNKNOWN = 255
 _STINT_RUNNING = 255
+# The session clock going back by more than this is a flashback or a restart.
+# Packets of the same frame carry the same time, so reordering cannot trigger it.
+_REWIND_S = 1.0
 
 
 @dataclass(slots=True)
@@ -78,19 +90,54 @@ class _StintTracker:
                 # box before the line, they start with the next one.
                 before_line = track_length_m > 0 and lap_distance_m > track_length_m / 2
                 last_lap = lap if before_line else lap - 1
-                self.stints[-1] = replace(current, end_lap=last_lap)
-                self.stints.append(
-                    Stint(compound_visual=visual, compound_actual=actual, start_lap=last_lap + 1)
+                fresh = Stint(
+                    compound_visual=visual, compound_actual=actual, start_lap=last_lap + 1
                 )
+                if current.start_lap is not None and last_lap < current.start_lap:
+                    # The old set never completed a lap (tyres swapped on the grid
+                    # or after a restart): it was not a stint.
+                    self.stints[-1] = fresh
+                else:
+                    self.stints[-1] = replace(current, end_lap=last_lap)
+                    self.stints.append(fresh)
         self._age = age
+
+    def rewind(self, lap: int) -> None:
+        """The car is back on ``lap`` (flashback, restart): undo what came after.
+
+        A stint that began on this very lap is dropped too: if its tyres are still
+        on the car, the next update sees the change and adds it again.
+        """
+        while len(self.stints) > 1 and (self.stints[-1].start_lap or 0) >= lap:
+            self.stints.pop()
+        if self.stints and self.stints[-1].end_lap is not None:
+            self.stints[-1] = replace(self.stints[-1], end_lap=None)
+        self._age = None  # the age going down is not a tyre change this time
 
 
 class StateBuilder:
     def __init__(self) -> None:
         self.session_uid: int | None = None
+        self.stale_packets = 0  # packets of a session that was already left
+        self._left: set[int] = set()
         self._reset()
 
+    def restart(self) -> None:
+        """Forget everything about the current session: the game has restarted it."""
+        self._reset()
+
+    def has_left(self, session_uid: int) -> bool:
+        """True for a session that was current once and is not any more."""
+        return session_uid in self._left
+
+    @property
+    def session_time_s(self) -> float:
+        """The game's session clock in the latest packet."""
+        return self._session_time
+
     def _reset(self) -> None:
+        self._session_time = 0.0
+        self._rewound = False
         self._timestamp: float | None = None
         self._player_index: int | None = None
         self._session: PacketSession | None = None
@@ -107,14 +154,28 @@ class StateBuilder:
 
     # ------------------------------------------------------------------- feeding
 
-    def feed(self, packet: Packet, timestamp: float) -> None:
-        """Take in one packet, received at ``timestamp`` (Unix seconds)."""
+    def feed(self, packet: Packet, timestamp: float) -> bool:
+        """Take in one packet, received at ``timestamp`` (Unix seconds).
+
+        Returns False for a packet that belongs to no session or to one already left.
+        """
         header = packet.header
-        if header.session_uid == 0:
-            return  # sent between sessions, belongs to none
-        if header.session_uid != self.session_uid:
-            self.session_uid = header.session_uid
+        uid = header.session_uid
+        if uid == 0:
+            return False
+        if uid != self.session_uid:
+            if uid in self._left:
+                self.stale_packets += 1
+                return False
+            if self.session_uid is not None:
+                self._left.add(self.session_uid)
+            self.session_uid = uid
             self._reset()
+        elif header.session_time_s < self._session_time - _REWIND_S:
+            self._rewound = True
+            # The game's history still describes the undone laps for a moment.
+            self._history.clear()
+        self._session_time = header.session_time_s
         self._timestamp = timestamp
         self._player_index = header.player_car_index
 
@@ -136,13 +197,21 @@ class StateBuilder:
                 self._history[packet.car_index] = packet
         elif isinstance(packet, PacketFinalClassification):
             self.final_classification = packet
+        return True
 
     def _on_lap_data(self, packet: PacketLapData) -> None:
         self._lap_data = packet
         index = self._player_index
         if index is None or index >= NUM_CARS:
+            self._rewound = False
             return
         now = packet.cars[index]
+        if self._rewound:
+            self._rewound = False
+            for car_index, tracker in self._stints.items():
+                tracker.rewind(packet.cars[car_index].current_lap_num)
+            self._laps = {n: r for n, r in self._laps.items() if n < now.current_lap_num}
+            self._player_lap = None
         before = self._player_lap
         if before is not None:
             if now.current_lap_num == before.current_lap_num + 1:
@@ -227,9 +296,16 @@ class StateBuilder:
             lap_history=self._lap_history(index),
         )
 
-    def _session_info(self, session: PacketSession, player_index: int) -> SessionInfo:
+    def session_info(self) -> SessionInfo | None:
+        """What is known about the session, also before there is a full state."""
+        if self._session is None:
+            return None
+        return self._session_info(self._session, self._player_index)
+
+    def _session_info(self, session: PacketSession, player_index: int | None) -> SessionInfo:
         kind = gamedata.session_type(session.session_type)
-        status = self._status.cars[player_index] if self._status else None
+        has_player = player_index is not None and player_index < NUM_CARS
+        status = self._status.cars[player_index] if self._status and has_player else None
         return SessionInfo(
             session_uid=session.header.session_uid,
             session_type=kind,

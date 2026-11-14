@@ -3,7 +3,15 @@ import socket
 from dataclasses import replace
 
 from muretto.app import AppContext
-from muretto.core.bus import GAME_EVENT, PTT_PRESSED, PTT_RELEASED, STATE_UPDATED, EventBus
+from muretto.core.bus import (
+    GAME_EVENT,
+    PTT_PRESSED,
+    PTT_RELEASED,
+    SESSION_ENDED,
+    SESSION_STARTED,
+    STATE_UPDATED,
+    EventBus,
+)
 from muretto.core.catalog import Catalog
 from muretto.core.config import Config, TelemetryConfig
 from muretto.core.types import GameEventType, RaceState, SessionType
@@ -119,3 +127,92 @@ async def test_the_talk_button_follows_the_config(button_datagrams):
     log = await run_button_sample(button_datagrams, ptt_action=2)
     assert [entry for entry in log if not entry.startswith("action")] == ["pressed", "released"]
     assert log.count("action1") == 12
+
+
+# --------------------------------------------------------------------- sessions
+
+
+def drain(module) -> list[tuple[str, object]]:
+    out = []
+    while not module._pending.empty():
+        out.append(module._pending.get_nowait())
+    return out
+
+
+def feed_all(module, datagrams, start: float = 0.0) -> list[tuple[str, object]]:
+    for number, data in enumerate(datagrams):
+        module._on_packet(data, start + number)
+    return drain(module)
+
+
+def session_log(published) -> list[tuple[str, str]]:
+    return [
+        (topic, payload.session_type.value)
+        for topic, payload in published
+        if topic in (SESSION_STARTED, SESSION_ENDED)
+    ]
+
+
+def test_sessions_of_the_real_recording_start_and_end_once(sample_datagrams):
+    module, _ = make_module()
+    published = feed_all(module, sample_datagrams)
+    assert session_log(published) == [
+        (SESSION_STARTED, "practice"),
+        (SESSION_ENDED, "practice"),  # no goodbye from the game: closed by the next one
+        (SESSION_STARTED, "qualifying"),
+        (SESSION_ENDED, "qualifying"),  # the game's own "session ended"
+        (SESSION_STARTED, "race"),
+    ]
+    started = [payload for topic, payload in published if topic == SESSION_STARTED]
+    assert started[-1].track_name == "Silverstone"
+    assert started[-1].total_laps == 13
+    assert module.builder.snapshot().session.session_type is SessionType.RACE
+
+
+def event_datagram(sample_datagrams, code: bytes, like: bytes, detail: bytes = b"") -> bytes:
+    """An event packet with the header (session, clock) of the packet ``like``."""
+    template = next(d for d in sample_datagrams if d[6] == 3)
+    body = code + detail.ljust(len(template) - 33, b"\x00")
+    return like[:6] + bytes([3]) + like[7:29] + body
+
+
+def test_session_end_releases_a_held_talk_button(sample_datagrams):
+    module, _ = make_module()
+    feed_all(module, sample_datagrams)
+    last = sample_datagrams[-1]
+    held = (0x00100000).to_bytes(4, "little")
+    published = feed_all(module, [event_datagram(sample_datagrams, b"BUTN", last, held)])
+    assert [(t, p_.data["pressed"]) for t, p_ in published] == [(GAME_EVENT, True)]
+    published = feed_all(module, [event_datagram(sample_datagrams, b"SEND", last)])
+    topics = [topic for topic, _ in published]
+    assert topics == [GAME_EVENT, GAME_EVENT, SESSION_ENDED]
+    assert published[0][1].type is GameEventType.SESSION_ENDED
+    assert published[1][1].data == {"action": 1, "pressed": False}
+    # A second goodbye changes nothing.
+    assert session_log(feed_all(module, [event_datagram(sample_datagrams, b"SEND", last)])) == []
+
+
+def test_the_same_session_starting_again_is_a_restart(sample_datagrams):
+    module, _ = make_module()
+    feed_all(module, sample_datagrams)
+    assert len(module.builder.snapshot().lap_history) == 7
+    race_uid = sample_datagrams[-1][7:15]
+    race = [d for d in sample_datagrams if d[7:15] == race_uid]
+    # "Restart session" from the pause menu: the race begins again under the same id.
+    published = feed_all(module, race[:300])
+    assert session_log(published) == [(SESSION_ENDED, "race"), (SESSION_STARTED, "race")]
+    state = module.builder.snapshot()
+    assert state.player.current_lap == 1
+    assert state.lap_history == ()
+    assert len(state.player.stints) == 1
+
+
+def test_events_of_finished_sessions_are_dropped(sample_datagrams):
+    module, _ = make_module()
+    feed_all(module, sample_datagrams)
+    first = sample_datagrams[0]  # belongs to the practice session, long gone
+    assert feed_all(module, [event_datagram(sample_datagrams, b"CHQF", first)]) == []
+    # Buttons are the exception: they also arrive from the menus.
+    held = (0x00100000).to_bytes(4, "little")
+    published = feed_all(module, [event_datagram(sample_datagrams, b"BUTN", first, held)])
+    assert len(published) == 1

@@ -310,3 +310,143 @@ def test_going_back_a_lap_forgets_the_undone_laps(sample_packets):
     earlier = next(x for x in lap_packets if x.cars[PLAYER].current_lap_num == 4)
     builder.feed(earlier, 1.0)
     assert sorted(builder._laps) == [1, 2, 3]
+
+
+# ------------------------------------------------- sessions, flashback, restart
+
+
+def test_packets_of_a_session_already_left_are_dropped(sample_packets, final):
+    builder = StateBuilder()
+    build(sample_packets, builder)
+    race_uid = sample_packets[-1].header.session_uid
+    old = [x for x in sample_packets if x.header.session_uid not in (0, race_uid)]
+    assert old
+    assert not any(builder.feed(packet, 5.0) for packet in old)
+    assert builder.stale_packets == len(old)
+    assert builder.session_uid == race_uid
+    assert builder.snapshot() == final
+
+
+def stints_of_everyone(state):
+    return {
+        car.driver_name: [(s.compound_visual, s.start_lap, s.end_lap) for s in car.stints]
+        for car in state.cars
+    }
+
+
+@pytest.mark.parametrize(
+    ("from_lap", "back_to_lap"),
+    [
+        (4, 3),  # an ordinary flashback
+        (7, 5),  # back to before the pit stop
+        (7, 6),  # back into the lap of the stop
+        (6, 6),  # a few seconds back within the same lap
+        (8, 1),  # all the way to the start
+    ],
+)
+def test_flashback_then_driving_on_gives_the_same_race(
+    sample_packets, final, from_lap, back_to_lap
+):
+    """Drive to ``from_lap``, jump back to ``back_to_lap``, drive to the end again."""
+    packets = race_only(sample_packets)
+    laps = [
+        (i, x.cars[PLAYER].current_lap_num)
+        for i, x in enumerate(packets)
+        if isinstance(x, p.PacketLapData)
+    ]
+    reached = [i for i, lap in laps if lap == from_lap][-1]
+    back = [i for i, lap in laps if lap == back_to_lap][3]
+    assert packets[back].header.session_time_s < packets[reached].header.session_time_s - 1
+    state = build(packets[: reached + 1] + packets[back:])
+    assert [lap.lap_time_ms for lap in state.lap_history] == LAP_TIMES
+    assert [lap.position for lap in state.lap_history] == [
+        lap.position for lap in final.lap_history
+    ]
+    assert stints_of_everyone(state) == stints_of_everyone(final)
+    assert state.player == final.player
+
+
+def test_right_after_a_flashback_the_undone_laps_are_gone(sample_packets):
+    packets = race_only(sample_packets)
+    lap_packets = [(i, x) for i, x in enumerate(packets) if isinstance(x, p.PacketLapData)]
+    back = next(i for i, x in lap_packets if x.cars[PLAYER].current_lap_num == 5)
+    builder = StateBuilder()
+    build(packets, builder)
+    # Enough packets after the jump for every kind to have arrived again.
+    state = build(packets[back : back + 120], builder)
+    assert state.player.current_lap == 5
+    assert [lap.lap for lap in state.lap_history] == [1, 2, 3, 4]
+    assert [(s.compound_visual, s.end_lap) for s in state.player.stints] == [
+        (VisualCompound.SOFT, None)
+    ]
+    assert state.player.pit_stops == 0
+
+
+def test_restart_forgets_the_session_but_not_which_one(sample_packets):
+    builder = StateBuilder()
+    build(sample_packets, builder)
+    uid = builder.session_uid
+    builder.restart()
+    assert builder.snapshot() is None
+    assert builder.session_uid == uid
+    state = build(race_only(sample_packets)[:200], builder)
+    assert state.player.current_lap == 1
+    assert state.lap_history == ()
+
+
+def test_session_info_is_available_before_the_full_state(sample_packets):
+    builder = StateBuilder()
+    assert builder.session_info() is None
+    builder.feed(next(x for x in sample_packets if isinstance(x, p.PacketSession)), 1.0)
+    assert builder.snapshot() is None
+    info = builder.session_info()
+    assert info.session_type is SessionType.PRACTICE
+    assert info.flag is None  # no car status yet
+
+
+# ----------------------------------------------------------------- tyre stints
+
+
+def stint_log(tracker):
+    return [(s.compound_visual, s.start_lap, s.end_lap) for s in tracker.stints]
+
+
+SOFT, MEDIUM, HARD = VisualCompound.SOFT, VisualCompound.MEDIUM, VisualCompound.HARD
+
+
+def test_stint_changes_after_and_before_the_line():
+    from muretto.telemetry.state import _StintTracker
+
+    tracker = _StintTracker()
+    tracker.update(SOFT, None, 0, lap=1, lap_distance_m=100, track_length_m=5000)
+    tracker.update(SOFT, None, 9, lap=10, lap_distance_m=4000, track_length_m=5000)
+    # Pit box after the line: the new tyres go on at the start of lap 11.
+    tracker.update(MEDIUM, None, 0, lap=11, lap_distance_m=80, track_length_m=5000)
+    assert stint_log(tracker) == [(SOFT, 1, 10), (MEDIUM, 11, None)]
+    # Pit box before the line: fitted at the end of lap 20, they start with lap 21.
+    tracker.update(HARD, None, 0, lap=20, lap_distance_m=4900, track_length_m=5000)
+    assert stint_log(tracker) == [(SOFT, 1, 10), (MEDIUM, 11, 20), (HARD, 21, None)]
+    # A new set of the same compound shows as the age going down.
+    tracker.update(HARD, None, 9, lap=30, lap_distance_m=2000, track_length_m=5000)
+    tracker.update(HARD, None, 0, lap=31, lap_distance_m=80, track_length_m=5000)
+    assert stint_log(tracker)[-2:] == [(HARD, 21, 30), (HARD, 31, None)]
+
+
+def test_tyres_swapped_before_completing_a_lap_are_not_a_stint():
+    from muretto.telemetry.state import _StintTracker
+
+    tracker = _StintTracker()
+    tracker.update(SOFT, None, 0, lap=1, lap_distance_m=-50, track_length_m=5000)
+    tracker.update(MEDIUM, None, 0, lap=1, lap_distance_m=-50, track_length_m=5000)
+    assert stint_log(tracker) == [(MEDIUM, 1, None)]
+
+
+def test_used_tyres_and_missing_data():
+    from muretto.telemetry.state import _StintTracker
+
+    tracker = _StintTracker()
+    tracker.update(None, None, 0, lap=3, lap_distance_m=0, track_length_m=5000)
+    assert tracker.stints == []  # no tyre data: nothing to follow
+    # A used set in qualifying: it started before lap 1, so the start is unknown.
+    tracker.update(SOFT, None, 4, lap=1, lap_distance_m=0, track_length_m=5000)
+    assert stint_log(tracker) == [(SOFT, None, None)]

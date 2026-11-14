@@ -55,7 +55,7 @@ Approvato da Filippo il 14 novembre 2026.
 1. Ricevitore UDP e registratore, comando `muretto record`. **Fatto.**
 2. Prima registrazione vera dalla Xbox (la fa Filippo). Anticipata rispetto alla scheda perché il parser nasca su dati veri. **Fatto.**
 3. Parser del formato 2025: intestazione, Session, LapData, Event, Participants, CarTelemetry, CarStatus, CarDamage, SessionHistory, FinalClassification. Gli altri pacchetti riconosciuti e ignorati. **Fatto.**
-4. Costruttore dello stato: `RaceState` su `state.updated`, tratti e soste per ogni auto, storia dei giri del pilota, età delle gomme quando il gioco non la manda.
+4. Costruttore dello stato: `RaceState` su `state.updated`, tratti e soste per ogni auto, storia dei giri del pilota, età delle gomme quando il gioco non la manda. **Fatto.**
 5. Eventi di gioco e tasto: `GameEvent`, `udp_action`, `ptt.pressed` e `ptt.released`.
 6. Cambio di sessione: inizio, fine, riavvio, flashback, pacchetti di un'altra sessione, buchi di rete.
 7. `muretto replay <file> --speed N`.
@@ -75,33 +75,46 @@ Aggiornato il 14 novembre 2026, ramo `area/01-telemetria` (non ancora pubblicato
 - README: sezione "Recording a session" con le impostazioni del gioco.
 - Registrazione vera del 14 novembre 2026: Silverstone, qualifica breve più sette giri di gara con una sosta, 131040 pacchetti in 15 minuti, formato 2025, gioco 1.26. Il file intero (36 MB) resta in `recordings/` sul Mac di Filippo, fuori da git. La versione ridotta è `tests/telemetry/data/silverstone_quali_race.murec.gz` (1,4 MB, 8870 pacchetti), fatta con `make_sample.py` nella stessa cartella; il `README.md` lì accanto dice cosa contiene.
 - `telemetry/packets.py`: parser del formato 2025. `Parser().parse(dati)` restituisce un pacchetto oppure `None` e conta gli scarti (`ParserStats`). Legge Session, LapData, Event, Participants, CarTelemetry, CarStatus, CarDamage, SessionHistory, FinalClassification; gli altri sono contati come ignorati. I record tengono i numeri del gioco così come sono: la traduzione nei tipi di `core` è del passo 4. Ogni record dichiara la sua disposizione binaria accanto ai campi, e la stessa dichiarazione serve a scrivere i pacchetti (servirà al simulatore).
+- `telemetry/gamedata.py`: tabelle che traducono i numeri del gioco nei tipi di `core` (meteo, mescole, stati, squadre, piste). Un numero che non è in tabella diventa `None`.
+- `telemetry/state.py`: `StateBuilder`. `feed(pacchetto, tempo)` lo aggiorna, `snapshot()` restituisce un `RaceState` oppure `None` se non c'è abbastanza da descrivere (nessuna sessione, nessuna auto del pilota, spettatore). Ricava da solo i tratti di gomme di ogni auto e la storia dei giri del pilota; se muretto parte a gara iniziata recupera giri e tratti precedenti dalla storia che manda il gioco, lasciando `None` usura e carburante che non ha visto. A ogni `session_uid` nuovo riparte da zero.
+- `telemetry/module.py`: `TelemetryModule`, collegato con `create_module`. Riceve, interpreta, aggiorna lo stato e lo pubblica su `state.updated` a `publish_hz`, solo se è arrivato qualcosa di nuovo. `muretto run` ora lo avvia e resta in ascolto (a schermo non mostra ancora nulla: è il passo 9).
 - Verifica sulla gara vera: tutte le dimensioni dei pacchetti corrispondono, nessuno scarto su 131040 pacchetti, e i valori tornano con quello che Filippo ha fatto (secondo in qualifica in 1:29.905, partenza dalla seconda casella con le morbide, sosta a fine giro 5, due giri con le medie).
 
 Per verificare:
 
 ```
-uv run pytest                 # 112 test
+uv run pytest                 # 134 test
 uv run ruff check . && uv run ruff format --check .
 uv run muretto record         # poi Ctrl+C
 ```
 
-**Da fare**, in ordine: i passi da 4 a 9 del piano qui sopra. Il prossimo è il costruttore dello stato.
+**Da fare**, in ordine: i passi da 5 a 9 del piano qui sopra. Il prossimo sono gli eventi di gioco e il tasto.
 
 **Dubbi aperti**:
 
 - Nella registrazione non c'è nessuna pressione di UDP Action. Per il passo 5 serve una registrazione breve in cui Filippo assegna UDP Action 1 a un tasto e lo preme: la posizione dei bit dei tasti viene dalla specifica ma non è ancora verificata su dati veri.
 - Sessione sprint: nel formato 2025 non ho trovato un tipo di sessione che distingua la gara sprint dalla gara. Finché non si chiarisce, `SessionType.SPRINT` non viene mai prodotto.
-- La mescola vera "C0" del gioco non esiste in `ActualCompound`. Nel passo 4 diventerà `None`, salvo aggiungerla ai contratti.
+- La mescola vera "C0" del gioco non esiste in `ActualCompound`: oggi diventa `None`. Da aggiungere ai contratti solo se serve.
+- Dati limitati online ("Your Telemetry" su Restricted): per le auto degli altri con quel segno lo stato mette `None` su gomme, carburante, energia, danni e temperature, e tiene posizione, tempi, distacchi e soste. La regola viene dalla specifica; non è verificata su una gara online vera.
+- Distacchi: fuori dalla gara sono `None`. In gara, uno zero del gioco per un'auto che non è in testa diventa `None` (succede mentre l'auto è ai box). Per i doppiati non ho ancora dati veri.
+- Fuori dalla gara `total_laps` e `grid_position` sono `None`, perché il gioco manda valori senza significato (1 e 255).
+- Tratti di gomme: se il cambio avviene dopo il traguardo (come a Silverstone) il tratto nuovo comincia dal giro in corso; se avviene prima del traguardo comincia dal giro dopo. Il secondo caso è scritto ma non verificato su una pista vera con i box prima della linea.
+- Nomi delle piste e delle squadre: solo Silverstone e le dieci squadre di F1 sono verificate sui dati veri; il resto della tabella delle piste viene dalla specifica.
 
 - `RaceState.player` è obbligatorio. Per ora l'idea è non pubblicare lo stato finché il pilota non c'è (menu, spettatore). Da confermare guardando la registrazione vera.
 - `SessionInfo.flag`: il gioco non dà una bandiera unica di pista. L'idea è usare la bandiera mostrata al pilota più l'evento di bandiera rossa.
 - La gara vera che entra nei dati di prova va tagliata e compressa per restare sotto qualche MB (`recordings/` è escluso da git, il file andrà in `tests/data/`).
 
-**Richieste ad altre aree**: nessuna.
+**Richieste ad altre aree**:
+
+- Area 0: ho toccato `tests/test_cli.py` con un commit a parte. Il test "`run` senza moduli esce subito" dava per scontato che nessuna area avesse un modulo; ora che la telemetria ne ha uno restava in ascolto per sempre. Adesso finge che non ci siano moduli.
+- Area 0: se la porta UDP è occupata, `muretto run` scrive un errore chiaro nel log ma poi mostra anche la traccia Python, perché `cmd_run` non intercetta l'errore di avvio di un modulo. Sarebbe meglio un messaggio e un codice d'uscita 1.
 
 **Note per chi riparte**:
 
-- Cose viste nei dati veri, da tenere presenti nel passo 4:
+- Il `flag` di `SessionInfo` è la bandiera mostrata al pilota. La bandiera rossa arriva come evento (passo 5).
+- Flashback e riavvio: lo stato dimentica i giri annullati se il giro del pilota torna indietro, ma i tratti di gomme non vengono ancora corretti. È lavoro del passo 6.
+- Cose viste nei dati veri:
   - `num_active_cars` non dice quali posti sono in uso: dopo un ritiro scende a 19 ma il pilota resta all'indice 19. I posti vuoti si riconoscono da `result_status` 0 in LapData.
   - Un'auto ritirata (`result_status` 7) conserva la sua posizione.
   - Tra una sessione e l'altra arrivano pacchetti con `session_uid` 0, e FinalClassification viene mandato più volte.

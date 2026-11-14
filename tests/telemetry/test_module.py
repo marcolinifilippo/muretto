@@ -3,10 +3,10 @@ import socket
 from dataclasses import replace
 
 from muretto.app import AppContext
-from muretto.core.bus import STATE_UPDATED, EventBus
+from muretto.core.bus import GAME_EVENT, PTT_PRESSED, PTT_RELEASED, STATE_UPDATED, EventBus
 from muretto.core.catalog import Catalog
 from muretto.core.config import Config, TelemetryConfig
-from muretto.core.types import RaceState, SessionType
+from muretto.core.types import GameEventType, RaceState, SessionType
 from muretto.telemetry import create_module
 
 
@@ -16,10 +16,12 @@ def free_port() -> int:
         return sock.getsockname()[1]
 
 
-def make_module():
+def make_module(ptt_action: int = 1):
     config = Config(
         path=None,
-        telemetry=TelemetryConfig(host="127.0.0.1", port=free_port(), publish_hz=50.0),
+        telemetry=TelemetryConfig(
+            host="127.0.0.1", port=free_port(), publish_hz=50.0, ptt_action=ptt_action
+        ),
     )
     ctx = AppContext(config=config, bus=EventBus(), catalog=Catalog.load())
     states: list[RaceState] = []
@@ -80,3 +82,40 @@ async def test_stop_frees_the_port_and_can_be_called_twice():
 
 def test_publish_rate_comes_from_the_config():
     assert replace(TelemetryConfig(), publish_hz=10.0).publish_hz == 10.0
+
+
+async def run_button_sample(button_datagrams, ptt_action: int) -> list[str]:
+    module, _ = make_module(ptt_action)
+    log: list[str] = []
+    bus = module._bus
+    bus.subscribe(PTT_PRESSED, lambda _: log.append("pressed"))
+    bus.subscribe(PTT_RELEASED, lambda _: log.append("released"))
+    bus.subscribe(
+        GAME_EVENT,
+        lambda e: (
+            log.append(f"action{e.data['action']}") if e.type is GameEventType.UDP_ACTION else None
+        ),
+    )
+    await module.start()
+    try:
+        await send(module.receiver.port, button_datagrams)
+        async with asyncio.timeout(5):
+            while module.receiver.stats.packets < len(button_datagrams):
+                await asyncio.sleep(0.02)
+        await asyncio.sleep(0.05)
+    finally:
+        await module.stop()
+    return log
+
+
+async def test_the_talk_button_becomes_ptt_pressed_and_released(button_datagrams):
+    log = await run_button_sample(button_datagrams, ptt_action=1)
+    # Six presses of action 1 with one of action 2 in between, see data/README.md.
+    press = ["action1", "pressed", "action1", "released"]
+    assert log == press * 4 + ["action2", "action2"] + press * 2
+
+
+async def test_the_talk_button_follows_the_config(button_datagrams):
+    log = await run_button_sample(button_datagrams, ptt_action=2)
+    assert [entry for entry in log if not entry.startswith("action")] == ["pressed", "released"]
+    assert log.count("action1") == 12

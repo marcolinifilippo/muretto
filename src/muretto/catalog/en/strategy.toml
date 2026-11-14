@@ -11,6 +11,12 @@ hard = "hards"
 intermediate = "inters"
 wet = "full wets"
 
+[terms.wheel]
+front_left = "front left"
+front_right = "front right"
+rear_left = "rear left"
+rear_right = "rear right"
+
 # --- Start and finish (strategy/rules/race.py)
 
 [race.start]
@@ -121,4 +127,42 @@ variants = [
 variants = [
     "{driver} got past, you're P{position}.",
     "Lost the place to {driver}. P{position} now.",
+]
+
+# --- Tyres (strategy/rules/tyres.py)
+
+[tyre.wear]
+variants = [
+    "Tyres at {wear_pct} percent wear, the {wheel} is the worst.",
+    "Wear at {wear_pct} percent, most of it on the {wheel}.",
+]
+
+[tyre.wear_to_finish]
+variants = [
+    "Tyres at {wear_pct} percent, worst is the {wheel}. At this rate we finish at about {finish_pct} percent.",
+    "Wear at {wear_pct} percent on the {wheel}. They will make the end, around {finish_pct} percent.",
+]
+
+[tyre.wear_limit_in]
+variants = [
+    "Tyres at {wear_pct} percent, worst is the {wheel}. At this rate {limit_pct} percent in about {laps} laps.",
+    "Wear at {wear_pct} percent on the {wheel}. We hit {limit_pct} percent in {laps} laps or so.",
+]
+
+[tyre.at_limit]
+variants = [
+    "Tyres are done, {wear_pct} percent. Box, box this lap.",
+    "Wear at {wear_pct} percent, we can't go on like this. Box this lap.",
+]
+
+[tyre.overheating_front]
+variants = [
+    "Overheating on the {wheel} tyre. Less steering, cleaner entries.",
+    "The {wheel} is too hot. Look after the front in the corners.",
+]
+
+[tyre.overheating_rear]
+variants = [
+    "Overheating on the {wheel} tyre. Smoother on the throttle on exit.",
+    "The {wheel} is too hot. Gentle with the throttle in the slow corners.",
 ]

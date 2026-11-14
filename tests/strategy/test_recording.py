@@ -16,10 +16,20 @@ def test_the_real_session_gives_the_expected_calls():
         (3, "overtake.lost", {"driver": "PIASTRI", "position": 3}),
         (4, "gap.ahead_close", {"driver": "PIASTRI", "gap_s": 0.6}),
         (4, "gap.behind_close", {"driver": "HAMILTON", "gap_s": 0.3}),
+        # the front left, the most loaded tyre here, above 125 C for 9.5% of lap 3
+        (4, "tyre.overheating_front", {"wheel": "front_left"}),
+        # softs wearing 11-13 points a lap: the limit is two laps away (he stopped after one)
+        (
+            5,
+            "tyre.wear_limit_in",
+            {"wheel": "front_left", "wear_pct": 44, "limit_pct": 75, "laps": 2},
+        ),
         # the game reports a pass on Piastri seconds before the pit stop...
         (5, "overtake.made", {"driver": "PIASTRI", "position": 2}),
         # ...and again on track on fresh mediums, while Piastri has not stopped yet.
         # The twenty moves through the pit stops are not said.
         (7, "overtake.made", {"driver": "PIASTRI", "position": 11}),
+        # the front left again on lap 7, on the mediums (lap 4 fell within the cooldown)
+        (8, "tyre.overheating_front", {"wheel": "front_left"}),
     ]
     assert engine.stats.rule_failures == 0

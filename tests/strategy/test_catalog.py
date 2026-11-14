@@ -48,7 +48,10 @@ def test_every_variant_renders_with_the_example_data(spec, lang):
 
 
 # Data keys whose values are game words, with every value they can take.
-TERMS = {"compound": {compound.value for compound in VisualCompound}}
+TERMS = {
+    "compound": {compound.value for compound in VisualCompound},
+    "wheel": {"front_left", "front_right", "rear_left", "rear_right"},
+}
 
 
 @pytest.mark.parametrize("lang", LANGUAGES)

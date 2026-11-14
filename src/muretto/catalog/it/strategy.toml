@@ -11,6 +11,12 @@ hard = "dure"
 intermediate = "intermedie"
 wet = "full wet"
 
+[terms.wheel]
+front_left = "anteriore sinistra"
+front_right = "anteriore destra"
+rear_left = "posteriore sinistra"
+rear_right = "posteriore destra"
+
 # --- Partenza e arrivo (strategy/rules/race.py)
 
 [race.start]
@@ -126,4 +132,42 @@ variants = [
 variants = [
     "{driver} ti ha passato, sei P{position}.",
     "Persa la posizione con {driver}. Ora P{position}.",
+]
+
+# --- Gomme (strategy/rules/tyres.py)
+
+[tyre.wear]
+variants = [
+    "Usura al {wear_pct} per cento, la più consumata è la gomma {wheel}.",
+    "Gomme al {wear_pct} per cento di usura. La peggiore è la {wheel}.",
+]
+
+[tyre.wear_to_finish]
+variants = [
+    "Usura al {wear_pct} per cento sulla gomma {wheel}. Di questo passo arriviamo in fondo con circa il {finish_pct}.",
+    "Gomme al {wear_pct} per cento, peggiore la {wheel}. Arrivano alla fine, intorno al {finish_pct} per cento.",
+]
+
+[tyre.wear_limit_in]
+variants = [
+    "Usura al {wear_pct} per cento sulla gomma {wheel}. Di questo passo arriviamo al {limit_pct} per cento tra circa {laps} giri.",
+    "Gomme al {wear_pct} per cento, peggiore la {wheel}. Al {limit_pct} per cento tra {laps} giri circa.",
+]
+
+[tyre.at_limit]
+variants = [
+    "Gomme al limite, {wear_pct} per cento. Box, box in questo giro.",
+    "Usura al {wear_pct} per cento, non possiamo andare avanti così. Box in questo giro.",
+]
+
+[tyre.overheating_front]
+variants = [
+    "Gomma {wheel} in surriscaldamento. Meno sterzo e ingressi più puliti.",
+    "La {wheel} è troppo calda. Risparmia l'anteriore in curva.",
+]
+
+[tyre.overheating_rear]
+variants = [
+    "Gomma {wheel} in surriscaldamento. Gas più progressivo in uscita di curva.",
+    "La {wheel} è troppo calda. Dolce con l'acceleratore nelle curve lente.",
 ]

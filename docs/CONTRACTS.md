@@ -61,6 +61,22 @@ Tipi minimi: `session_started`, `session_ended`, `lights_out`, `chequered_flag`,
 
 `udp_action` porta `action` (numero da 1 a 12) e `pressed` (vero alla pressione, falso al rilascio).
 
+Contenuto di `data` per tipo, come lo riempie `telemetry`. I campi `*_code` sono i numeri del gioco, non tradotti; un indice d'auto assente è `None`.
+
+| Tipo | `car_index` | `data` |
+|---|---|---|
+| `session_started`, `session_ended`, `lights_out`, `chequered_flag`, `red_flag`, `drs_enabled` | no | vuoto |
+| `fastest_lap` | chi l'ha fatto | `lap_time_ms` |
+| `retirement` | chi si ritira | `reason_code`. Il gioco lo manda anche per il pilota quando esce da una sessione |
+| `penalty_issued` | chi è punito | `penalty` (in chiaro: `time_penalty`, `warning`, `lap_invalidated`, `drive_through`, `retired`… oppure `None` se il codice è sconosciuto), `penalty_code`, `infringement_code`, `other_car_index`, `time_s`, `lap`, `places_gained` (gli ultimi quattro `None` se non si applicano). Online la gran parte sono avvisi e giri annullati, non penalità vere: guardare `penalty` |
+| `safety_car` | no | `status` (`SafetyCarStatus` o `None`), `phase` (`deployed`, `returning`, `returned`, `resume_race` o `None`). Il gioco manda anche `status` `none` con `phase` `resume_race` all'inizio delle sessioni e dopo le partenze: non è una safety car |
+| `overtake` | chi sorpassa | `overtaken_car_index`. Pubblicato solo in gara: in qualifica il gioco chiama sorpasso ogni cambio nella classifica dei tempi |
+| `collision` | la prima auto | `other_car_index` |
+| `drs_disabled` | no | `reason_code` |
+| `udp_action` | no | `action`, `pressed` |
+
+Il gioco manda lo stato dei tasti solo quando cambia: se il pacchetto del rilascio si perde in rete, il tasto resta "premuto" fino al cambio successivo. Chi usa `ptt.pressed` deve darsi una durata massima.
+
 ## 3. EngineerEvent
 
 Fatto derivato dalle regole di `strategy`. **Contiene dati, non frasi.**
@@ -136,7 +152,7 @@ Bus interno pubblica/sottoscrivi su `asyncio` (`EventBus`). I lavori lenti (sint
 
 ## 9. Tasti (UDP Action)
 
-Assegnazione predefinita, modificabile da configurazione:
+Assegnazione predefinita, modificabile da configurazione. L'azione 1 è `telemetry.ptt_action`; le altre le configura l'area che le usa.
 
 | Azione | Funzione |
 |---|---|
@@ -150,7 +166,7 @@ Assegnazione predefinita, modificabile da configurazione:
 Un solo file `config.toml` locale, escluso da git. Nella repo c'è `config.example.toml`. Sezioni previste: `[driver]`, `[telemetry]`, `[logging]`, `[radio]`, `[audio]`, `[conversation]`, `[llm]`, `[dashboard]`, `[report]`, `[discord]`. Ogni area aggiunge e documenta le proprie chiavi in `config.example.toml`.
 
 - Il file si cerca in quest'ordine: opzione `--config`, variabile d'ambiente `MURETTO_CONFIG`, `./config.toml`. Se manca valgono i valori predefiniti.
-- `core` conosce solo le proprie sezioni: `config.driver` (`name`, `language`), `config.telemetry` (`host`, `port`), `config.logging` (`level`, `directory`).
+- `core` conosce solo le proprie sezioni: `config.driver` (`name`, `language`), `config.telemetry` (`host`, `port`, `publish_hz`, `ptt_action`, `recordings_directory`), `config.logging` (`level`, `directory`).
 - Ogni altra area dichiara una dataclass `frozen` nella propria cartella e la legge con `config.section("radio", RadioConfig)`. I valori predefiniti dei campi sono i predefiniti della configurazione, i tipi vengono controllati, una chiave sconosciuta è un errore (di solito è un refuso), e un `__post_init__` che solleva `ValueError` serve per i controlli sugli intervalli. Gli errori sono `ConfigError` con file, sezione e chiave nel messaggio.
 - **Segreti**: una chiave il cui nome contiene `key`, `token`, `secret` o `password` è un segreto. `config.secrets()` li raccoglie e il log li sostituisce con `[REDACTED]`. Chiamare le chiavi di conseguenza (`api_key`, `bot_token`). Resta vietato scriverli nel log di proposito.
 
@@ -175,3 +191,6 @@ In `core/testing.py`, senza gioco, audio o rete, e sempre uguali a parità di ar
 
 - 2026-11-14: prima stesura.
 - 2026-11-14 (area 0): allineamento al codice di `core`. Novità rispetto alla prima stesura: `Wheels` per i valori per ruota, enum per i valori a scelta chiusa, nomi dei campi dei danni, `Stint` e `LapRecord`, significato di `sector_times_ms`, `Priority` ordinabile, `AudioClip`, comportamento del bus, catalogo a cartelle per lingua in TOML (prima: un file per lingua), sezione `[logging]`, `config.section`, regola sui nomi dei segreti, sezioni 11 e 12.
+- 2026-11-14 (area 1): dopo la prima gara online, `penalty_issued` ha in più `penalty` in chiaro, e `overtake` non viene pubblicato fuori dalla gara.
+- 2026-11-14 (area 1): sezione 2, aggiunta la tabella del contenuto di `data` per ogni tipo di `GameEvent` e l'avviso sul rilascio del tasto. Nessun tipo cambia.
+- 2026-11-14 (area 1): `[telemetry]` ha tre chiavi nuove: `publish_hz` (frequenza di `state.updated`, predefinita 5), `ptt_action` (UDP Action del tasto "parla", predefinita 1), `recordings_directory` (predefinita `recordings`). Nessun campo esistente cambia significato.

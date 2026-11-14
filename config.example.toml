@@ -18,6 +18,13 @@ language = "it"
 host = "0.0.0.0"
 # Must match the UDP port set in the game: Settings > Telemetry Settings.
 port = 20777
+# How many times per second the race state is published to the other modules.
+publish_hz = 5
+# The UDP Action (1 to 12) you hold to talk to the engineer. Assign it to a
+# controller button in the game: Settings > Controls > UDP Action 1.
+ptt_action = 1
+# Folder for sessions saved by "muretto record", relative to where muretto is started.
+recordings_directory = "recordings"
 
 [logging]
 # DEBUG, INFO, WARNING or ERROR.

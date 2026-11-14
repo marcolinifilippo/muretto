@@ -57,7 +57,7 @@ Aggiornato il 14 novembre 2026, ramo `area/02-strategia` (non ancora pubblicato 
 
 1. Impianto: motore, memoria, attese, anti-ripetizione, limite per giro, modulo, `[strategy]`, catalogo, banco di prova con la gara simulata. **Fatto.**
 2. Inizio e fine: riepilogo alla partenza, ultimi giri, bandiera a scacchi. **Fatto.**
-3. Distacchi: davanti e dietro entro 1 s, tendenza su 3 giri, sorpassi.
+3. Distacchi: davanti e dietro entro 1 s, tendenza su 3 giri, sorpassi. **Fatto.**
 4. Gomme: soglie di usura, vita stimata, temperature, foratura (se si riesce a riconoscerla).
 5. Carburante: giri di margine, risparmio, via libera a spingere.
 6. Meteo: cambio previsto, inizio pioggia, passaggio tra slick, intermedie e full wet.
@@ -79,8 +79,13 @@ Aggiornato il 14 novembre 2026, ramo `area/02-strategia` (non ancora pubblicato 
   - `race.start`, `race.start_dry`, `race.start_rain` (con `minutes`), `race.start_wet`: riepilogo prima del via con `position` (casella in griglia), `compound` (mescola visiva) e `total_laps`. Se la mescola non è ancora nota aspetta lo stato successivo. Parte al primo stato di gara se il pilota è al giro 1 e lo spegnimento dei semafori non è ancora arrivato; se muretto si accende a gara iniziata non dice nulla. La pioggia conta solo se prevista prima della fine stimata della gara. Una volta per sessione, valido 20 secondi.
   - `race.laps_to_go` (`laps`): a 5 giri dalla fine se la gara ne ha almeno 10, a 3 se ne ha almeno 6. `race.last_lap` (HIGH) all'inizio dell'ultimo giro. Niente se il pilota si è ritirato.
   - `race.won`, `race.finished_podium`, `race.finished_points`, `race.finished` (`position`, HIGH): quando lo stato del pilota passa a `finished`. Non uso l'evento della bandiera a scacchi, perché online non è verificato cosa voglia dire (forse arriva quando taglia il traguardo il primo).
-- Gara simulata: la cronologia di riferimento ha 5 eventi, coerenti col copione: pioggia prevista tra 15 minuti al via (nel simulatore comincia verso il decimo minuto), 5 e 3 giri alla fine, ultimo giro, arrivo in P8.
-- Gara vera di Silverstone (`tests/strategy/test_recording.py`): un solo evento, `race.start_dry` con P2, morbide e 13 giri, corretto. Arriva 6,7 secondi prima dello spegnimento dei semafori (partenza senza giro di formazione).
+- `strategy/rules/gaps.py`, distacchi e sorpassi. I distacchi si leggono sul traguardo (primo stato di ogni giro), mai sotto safety car o virtual safety car, mai se il pilota o l'altra auto sono in corsia box o fuori gara:
+  - `gap.ahead_close`, `gap.behind_close` (`driver`, `gap_s`): un'auto entra sotto il secondo. Detto quando succede, non a ogni giro; di nuovo solo se cambia l'auto o se si era allontanata. Sotto il decimo le auto sono affiancate e non si dice nulla (ci pensa il sorpasso). Dal traguardo del primo giro in poi.
+  - `gap.ahead_closing`, `gap.ahead_pulling_away`, `gap.behind_closing`, `gap.behind_dropping` (`driver`, `gap_s`, `rate_s` al giro): stessa auto per 3 giri, nessuna sosta in mezzo, almeno 0,6 s in tutto, nessun giro in senso opposto oltre 0,1 s, distacco attuale tra 1 e 8 s. Le due "buone notizie" (si allontana davanti, si stacca chi è dietro) hanno priorità LOW. Al massimo una volta ogni 5 minuti per auto.
+  - `overtake.made` (LOW), `overtake.lost` (NORMAL) (`driver`, `position`): dall'evento di gioco, solo se il pilota è coinvolto, nessuna delle due auto è in corsia box ed entrambe sono nello stesso giro (niente doppiaggi). La posizione è la migliore o la peggiore delle due, così è giusta anche se lo stato è di un attimo prima dello scambio.
+  - Nomi: `common.display_name` usa il nome del pilota, oppure la squadra se il nome è nascosto. Un nome uguale per due auto conta come nascosto (è quello che succede online con "Utente").
+- Gara simulata: la cronologia di riferimento ha 20 eventi. Con le auto molto vicine del simulatore escono avvisi di distacco quasi a ogni giro; dopo la safety car i sorpassi sono sette e ne passano tre, perché il limite per giro trattiene gli altri (sono LOW).
+- Gara vera di Silverstone (`tests/strategy/test_recording.py`): 7 eventi. Al via `race.start_dry` con P2, morbide e 13 giri, 6,7 secondi prima dello spegnimento dei semafori (partenza senza giro di formazione). Poi: Piastri dietro a 0,3, Piastri che passa (P3), Piastri davanti a 0,6 e Hamilton dietro a 0,3, un sorpasso su Piastri segnalato pochi secondi prima della sosta, e il sorpasso vero su Piastri al giro 7 con le medie nuove (P11). I circa venti sorpassi durante le soste, del pilota e degli altri, sono scartati.
 - `strategy/module.py`: `StrategyModule` (via `create_module`) ascolta `state.updated`, `game.event` e `session.started`, e pubblica su `engineer.event`. Nel log scrive una riga `Engineer: tipo [PRIORITÀ] dati` per ogni evento e, alla chiusura, i contatori (`EngineStats`).
 - `core`, approvato da Filippo: tabelle di termini nel catalogo (`[terms.<nome>]`, commit `core:` a parte, `CONTRACTS.md` sezione 6). Traducono i valori di `data` che sono parole del gioco: la tabella si sceglie dal nome della chiave (`compound`, ma anche `new_compound`). Un valore senza parola è un `CatalogError`, e `check_languages()` segnala le parole mancanti in una lingua. Le parole vanno senza articolo.
 - Catalogo: `catalog/it/strategy.toml` e `catalog/en/strategy.toml`, con `[terms.compound]` per le cinque mescole visive. `tests/strategy/test_catalog.py` controlla che per ogni `EventSpec` esistano frasi in it e in en, che usino solo chiavi dell'esempio, che ogni variante si renda, che in italiano ci siano almeno due varianti, e che ogni valore possibile di una chiave con termini (oggi `compound`) abbia la sua parola in it e in en.
@@ -90,14 +95,14 @@ Aggiornato il 14 novembre 2026, ramo `area/02-strategia` (non ancora pubblicato 
 Per verificare:
 
 ```
-uv run pytest                 # 297 test, circa 18 secondi
+uv run pytest                 # 356 test, circa 18 secondi
 uv run ruff check . && uv run ruff format --check .
 uv run python -m tests.strategy.timeline   # riscrive la cronologia di riferimento
 uv run muretto run            # in un terminale...
 uv run muretto sim --speed 10 # ...e questo nell'altro: righe "Engineer:" nel log
 ```
 
-**Da fare**, in ordine: passi da 3 a 12 del piano qui sopra. Ogni passo aggiunge un modulo in `strategy/rules/`, le sue frasi in it e en, i test con stati costruiti a mano (anche con dati mancanti), e rigenera la cronologia di riferimento guardandone il diff.
+**Da fare**, in ordine: passi da 4 a 12 del piano qui sopra. Ogni passo aggiunge un modulo in `strategy/rules/`, le sue frasi in it e en, i test con stati costruiti a mano (anche con dati mancanti), e rigenera la cronologia di riferimento guardandone il diff.
 
 **Dubbi aperti** (proposti a Filippo, in attesa di risposta):
 
@@ -107,6 +112,8 @@ uv run muretto sim --speed 10 # ...e questo nell'altro: righe "Engineer:" nel lo
 - Elenco dei tipi di evento: da documentare in `CONTRACTS.md` sezione 3 (commit `core:`) oppure solo qui? Le `EventSpec` nel codice restano comunque la fonte di verità.
 - Frasi in inglese: le scrivo subito insieme a quelle italiane, perché `check_languages()` (e quindi `muretto doctor`) segnala ogni frase mancante.
 - Nomi nascosti online ("Utente"): negli eventi sui piloti metto `driver` e `team`. Il riconoscimento del nome generico spetta all'area 1.
+- Il sorpasso del giro 5 nella gara vera: il gioco lo segnala pochi secondi prima che Piastri ripassi in corsia box, e l'ingegnere dice "P2". Non so se in pista sia successo davvero o se sia un effetto dell'ingresso ai box. Filippo se lo ricorda?
+- I distacchi nelle frasi escono come "0.8" (punto, non virgola). Da sentire con la sintesi vocale: in italiano potrebbe servire "otto decimi".
 - La gara simulata è campionata a 2 stati al secondo, contro i 5 dal vivo, per tenere i test veloci. Le regole non devono dipendere dalla frequenza; se una ne avesse bisogno, va scritto qui.
 
 **Richieste ad altre aree**:
@@ -121,7 +128,9 @@ uv run muretto sim --speed 10 # ...e questo nell'altro: righe "Engineer:" nel lo
 
 - Una regola nuova: dichiara le `EventSpec` e le `Rule` in un modulo di `strategy/rules/`, aggiungilo a `FAMILIES`, scrivi le frasi in `catalog/it/strategy.toml` e `catalog/en/strategy.toml` con gli stessi segnaposto dell'`example`.
 - Gli eventi causati da un evento di gioco vanno costruiti con `timestamp=event.timestamp`: l'attesa e il limite per giro usano quel tempo.
+- I test dei distacchi (`test_gaps.py`) usano `lap_start(giro, davanti_s, dietro_s, cars=...)`; `run()` fa vedere al motore un giro prima del primo stato dato, altrimenti il primo stato non è un inizio giro e i test "non dice nulla" passerebbero senza provare niente.
 - I test usano `tests/strategy/helpers.race_state(t, lap, ...)`, che parte da `sample_race_state()` di `core`. In `test_race.py` c'è `ctx(...)`, che costruisce un `RuleContext` a mano per provare una regola da sola.
 - Una chiave nuova con valori del gioco (ruota, meteo, penalità): aggiungi `[terms.<chiave>]` in it e en e la riga corrispondente in `TERMS` di `tests/strategy/test_catalog.py`, che controlla che ci siano tutti i valori.
 - Le frasi dicono le posizioni come "P6". Da verificare con la sintesi vocale dell'area 3 come le legge; in alternativa "posizione 6".
+- Al posto del nome può arrivare il nome della squadra ("Ferrari"): nelle frasi niente pronomi riferiti all'altro pilota ("lo prendi", "gli prendi").
 - Frasi senza genere grammaticale per il pilota ("Concentrazione", non "Concentrato"): i piloti sono due e non è detto che siano entrambi uomini.

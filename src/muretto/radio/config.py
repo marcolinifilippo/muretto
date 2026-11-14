@@ -22,6 +22,17 @@ class RadioConfig:
     repeat_window_s: float = 60.0
     # Most messages waiting at once; beyond this the least urgent, oldest one is dropped.
     max_queued: int = 20
+    # A quiet stretch, when non-critical messages may be spoken: throttle at least
+    # this open (0-1), steering within this much of straight (0-1), brake at most
+    # this much (0-1), all held for quiet_hold_s seconds.
+    quiet_throttle_min: float = 0.9
+    quiet_steer_max: float = 0.15
+    quiet_brake_max: float = 0.05
+    quiet_hold_s: float = 0.5
+    # Without a race state for this long (game paused, menus) any moment is quiet.
+    state_stale_s: float = 2.0
+    # A talk button held longer than this counts as released (the release may be lost).
+    ptt_max_s: float = 30.0
 
     def __post_init__(self) -> None:
         if self.verbosity not in VERBOSITY_LEVELS:
@@ -31,6 +42,12 @@ class RadioConfig:
             raise ValueError("repeat_window_s must not be negative")
         if self.max_queued < 1:
             raise ValueError("max_queued must be at least 1")
+        for name in ("quiet_throttle_min", "quiet_steer_max", "quiet_brake_max"):
+            if not 0.0 <= getattr(self, name) <= 1.0:
+                raise ValueError(f"{name} must be between 0 and 1")
+        for name in ("quiet_hold_s", "state_stale_s", "ptt_max_s"):
+            if getattr(self, name) < 0:
+                raise ValueError(f"{name} must not be negative")
 
     @property
     def least_urgent_spoken(self) -> Priority:

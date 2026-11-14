@@ -44,10 +44,10 @@ Microfono e domande (area 4). Uscita su Discord (area 8): l'interfaccia `AudioOu
 - **Scelta di Filippo: Kokoro `im_nicola`** (locale, Apache-2.0). Scartate: edge-tts Diego, piaciuta ma online, con un servizio non ufficiale e in contrasto con "sintesi locale" di PLAN.md; edge-tts Giuseppe, accento francese su "medie"; Piper, GPL e qualità inferiore; voci di macOS, meno naturali ma tenute come riserva. Le voci "Avanzate" di macOS (Federica, Luca) non sono state provate.
 - Kokoro su Mac: l'italiano passa da espeak-ng (`espeakng-loader`), che fallisce con `phontab: No such file or directory` se il percorso dei dati è troppo lungo (per esempio dentro una cartella temporanea profonda). Con i dati copiati in un percorso corto funziona.
 - Passo 1: `RadioConfig` (`[radio]`: `verbosity`, `repeat_window_s`, `max_queued`) in `radio/config.py`, coda dei messaggi in `radio/queue.py`. La coda gestisce priorità, ordine d'arrivo, scadenza (calcolata da `created_at`, e da ricontrollare dopo la sintesi con `is_expired`), interruzione dei `CRITICAL` con `interrupts`, anti-ripetizione per `dedupe_key` (il testo, se la chiave manca), sostituzione di un messaggio in attesa con uno più fresco, filtro di loquacità, limite di lunghezza. Verifica: `uv run pytest tests/radio`.
+- Passo 2: `TalkGate` in `radio/gate.py`. Col tasto "parla" premuto non si parla mai, nemmeno per un critico; dopo `ptt_max_s` (30 s) la pressione si considera rilasciata, nel caso il pacchetto del rilascio sia andato perso. I messaggi non critici aspettano un tratto tranquillo: gas almeno 0,9, sterzo entro 0,15, freno al massimo 0,05, il tutto per 0,5 s. Contano come tranquilli anche la corsia box, l'auto ferma, gli input di guida sconosciuti e lo stato fermo da più di 2 s (pausa, menu), così la radio non resta muta per mancanza di dati. Soglie in `[radio]`. Verifica: `uv run pytest tests/radio`.
 
 **Da fare**
 
-2. Quando parlare: tratto tranquillo da `RaceState` e blocco col tasto "parla", con una durata massima.
 3. `TextToSpeech` con Kokoro `im_nicola`, modello caricato all'avvio, memoria delle frasi fisse, riserva sulla voce di sistema (`say` su Mac, SAPI su Windows). Risolvere il percorso dei dati di espeak-ng in modo valido su Mac e su Windows.
 4. Uscita audio locale con `sounddevice`, più i comandi `muretto audio devices` e `muretto audio test`.
 5. `create_module`: bus, catalogo (`system.toml`), coda, sintesi, uscita; pubblicazione di `radio.spoken`.
@@ -58,6 +58,7 @@ Microfono e domande (area 4). Uscita su Discord (area 8): l'interfaccia `AudioOu
 **Dubbi aperti**
 
 - Nome dell'ingegnere (non urgente).
+- Le soglie del tratto tranquillo sono stime: vanno provate in una gara vera. Se un messaggio NORMAL resta troppo a lungo in attesa scade e non viene detto; per ora va bene così.
 
 **Richieste ad altre aree**
 

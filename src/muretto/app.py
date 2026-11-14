@@ -1,0 +1,102 @@
+"""Application startup: wires together the modules that exist.
+
+How an area plugs in (both hooks are optional and live in ``muretto/<area>/__init__.py``):
+
+- ``create_module(ctx: AppContext) -> Module`` returns the running part of the area.
+  ``muretto run`` starts every module found and warns about the areas without one.
+- ``register_cli(subparsers) -> None`` adds the area's own subcommands, see ``cli.py``.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import importlib
+import logging
+from dataclasses import dataclass
+from types import ModuleType
+from typing import Protocol
+
+from muretto.core.bus import EventBus
+from muretto.core.catalog import Catalog
+from muretto.core.config import Config
+
+logger = logging.getLogger(__name__)
+
+# Areas with a runtime module, in start order: producers of state first.
+RUNTIME_AREAS = ("telemetry", "strategy", "radio", "conversation", "dashboard", "report")
+# Areas that may add subcommands.
+CLI_AREAS = (*RUNTIME_AREAS, "sim")
+
+
+@dataclass(frozen=True, slots=True)
+class AppContext:
+    """What every module receives at creation."""
+
+    config: Config
+    bus: EventBus
+    catalog: Catalog
+
+
+class Module(Protocol):
+    async def start(self) -> None:
+        """Subscribe to the bus and start background tasks. Must return quickly."""
+        ...
+
+    async def stop(self) -> None:
+        """Cancel background tasks and release devices and sockets."""
+        ...
+
+
+def import_area(area: str, package: str = "muretto") -> ModuleType | None:
+    """Import ``<package>.<area>``. A broken or missing area is logged, never fatal."""
+    try:
+        return importlib.import_module(f"{package}.{area}")
+    except ImportError as exc:
+        logger.warning("Area '%s' cannot be imported (%s): skipped", area, exc)
+        return None
+
+
+def discover_modules(
+    ctx: AppContext, areas: tuple[str, ...] = RUNTIME_AREAS, package: str = "muretto"
+) -> tuple[dict[str, Module], list[str]]:
+    """Create the module of every area that has one. Returns (modules, missing areas)."""
+    modules: dict[str, Module] = {}
+    missing: list[str] = []
+    for area in areas:
+        imported = import_area(area, package)
+        factory = getattr(imported, "create_module", None)
+        if factory is None:
+            missing.append(area)
+            continue
+        try:
+            modules[area] = factory(ctx)
+        except Exception:
+            logger.exception("Area '%s' failed to start: skipped", area)
+            missing.append(area)
+    return modules, missing
+
+
+class App:
+    def __init__(self, ctx: AppContext, modules: dict[str, Module]) -> None:
+        self.ctx = ctx
+        self.modules = modules
+        self._stop = asyncio.Event()
+
+    def request_stop(self) -> None:
+        self._stop.set()
+
+    async def run(self) -> None:
+        """Start the modules, wait for ``request_stop`` or cancellation, stop them."""
+        started: list[tuple[str, Module]] = []
+        try:
+            for name, module in self.modules.items():
+                await module.start()
+                started.append((name, module))
+                logger.info("Module '%s' started", name)
+            await self._stop.wait()
+        finally:
+            for name, module in reversed(started):
+                try:
+                    await module.stop()
+                except Exception:
+                    logger.exception("Module '%s' failed to stop cleanly", name)

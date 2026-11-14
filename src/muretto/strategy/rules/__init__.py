@@ -10,8 +10,9 @@ from types import ModuleType
 
 from muretto.strategy.engine import Rule
 from muretto.strategy.events import EventSpec
+from muretto.strategy.rules import race
 
-FAMILIES: tuple[ModuleType, ...] = ()
+FAMILIES: tuple[ModuleType, ...] = (race,)
 
 
 def all_rules() -> tuple[Rule, ...]:

@@ -2,3 +2,67 @@
 # Format: see src/muretto/core/catalog.py. Each table name is an event type
 # declared in src/muretto/strategy/rules/, and the placeholders are the keys of
 # its data (the "example" of its EventSpec).
+
+# --- Partenza e arrivo (strategy/rules/race.py)
+
+[race.start]
+variants = [
+    "Partiamo dalla P{position}, {total_laps} giri. Concentrazione sulla partenza.",
+    "Casella numero {position}, gara di {total_laps} giri. Buona partenza.",
+]
+
+[race.start_dry]
+variants = [
+    "Partiamo dalla P{position}, {total_laps} giri. Previsto asciutto fino alla fine.",
+    "P{position} in griglia, {total_laps} giri. Niente pioggia in vista.",
+    "{total_laps} giri, si parte dalla P{position}. Il meteo dovrebbe restare asciutto.",
+]
+
+[race.start_rain]
+variants = [
+    "Partiamo dalla P{position}, {total_laps} giri. Possibile pioggia tra circa {minutes} minuti.",
+    "P{position} in griglia, {total_laps} giri. Il radar dà pioggia tra {minutes} minuti, ti aggiorno.",
+]
+
+[race.start_wet]
+variants = [
+    "Partiamo dalla P{position} sul bagnato, {total_laps} giri. Attenzione alla prima curva.",
+    "Pista bagnata, {total_laps} giri, si parte dalla P{position}. Con calma al via.",
+]
+
+[race.laps_to_go]
+variants = [
+    "Mancano {laps} giri.",
+    "{laps} giri alla fine, teniamo il ritmo.",
+    "Ancora {laps} giri.",
+]
+
+[race.last_lap]
+variants = [
+    "Ultimo giro, portala a casa.",
+    "Ultimo giro. Concentrazione fino alla bandiera.",
+]
+
+[race.won]
+variants = [
+    "Vittoria! Grandissima gara!",
+    "Abbiamo vinto! Che gara, complimenti!",
+]
+
+[race.finished_podium]
+variants = [
+    "Bandiera a scacchi, P{position}! Siamo sul podio, ottimo lavoro.",
+    "P{position} al traguardo, è podio! Grande gara.",
+]
+
+[race.finished_points]
+variants = [
+    "Bandiera a scacchi, P{position}. Punti portati a casa.",
+    "Traguardo in P{position}, sono punti. Buon lavoro.",
+]
+
+[race.finished]
+variants = [
+    "Bandiera a scacchi, chiudiamo in P{position}.",
+    "Arriviamo P{position}. Ne parliamo dopo.",
+]

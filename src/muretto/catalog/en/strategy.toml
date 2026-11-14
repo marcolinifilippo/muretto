@@ -2,3 +2,65 @@
 # Format: see src/muretto/core/catalog.py. Each table name is an event type
 # declared in src/muretto/strategy/rules/, and the placeholders are the keys of
 # its data (the "example" of its EventSpec).
+
+# --- Start and finish (strategy/rules/race.py)
+
+[race.start]
+variants = [
+    "Starting from P{position}, {total_laps} laps. Focus on the start.",
+    "Grid slot {position}, {total_laps} laps to go. Good luck.",
+]
+
+[race.start_dry]
+variants = [
+    "Starting from P{position}, {total_laps} laps. It should stay dry to the end.",
+    "P{position} on the grid, {total_laps} laps. No rain expected.",
+]
+
+[race.start_rain]
+variants = [
+    "Starting from P{position}, {total_laps} laps. Rain possible in about {minutes} minutes.",
+    "P{position} on the grid, {total_laps} laps. Radar shows rain in {minutes} minutes, I'll keep you posted.",
+]
+
+[race.start_wet]
+variants = [
+    "Starting from P{position} in the wet, {total_laps} laps. Careful into turn one.",
+    "Wet track, {total_laps} laps, starting P{position}. Easy at the start.",
+]
+
+[race.laps_to_go]
+variants = [
+    "{laps} laps to go.",
+    "{laps} laps left, keep it up.",
+]
+
+[race.last_lap]
+variants = [
+    "Last lap, bring it home.",
+    "Final lap. Stay focused to the flag.",
+]
+
+[race.won]
+variants = [
+    "You won it! Fantastic race!",
+    "Race win! What a drive!",
+]
+
+[race.finished_podium]
+variants = [
+    "Chequered flag, P{position}! That's a podium, great job.",
+    "P{position} at the line, podium! Great race.",
+]
+
+[race.finished_points]
+variants = [
+    "Chequered flag, P{position}. Good points.",
+    "P{position} at the line, in the points. Good job.",
+]
+
+[race.finished]
+variants = [
+    "Chequered flag, we finish P{position}.",
+    "P{position} at the line. We'll talk it through later.",
+]

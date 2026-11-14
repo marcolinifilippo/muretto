@@ -1,1 +1,52 @@
-[]
+[
+ {
+  "t": 0.5,
+  "lap": 1,
+  "type": "race.start_rain",
+  "priority": "NORMAL",
+  "key": "race.start_rain",
+  "data": {
+   "position": 6,
+   "total_laps": 12,
+   "minutes": 15
+  }
+ },
+ {
+  "t": 829.5,
+  "lap": 8,
+  "type": "race.laps_to_go",
+  "priority": "NORMAL",
+  "key": "race.laps_to_go:5",
+  "data": {
+   "laps": 5
+  }
+ },
+ {
+  "t": 1038.5,
+  "lap": 10,
+  "type": "race.laps_to_go",
+  "priority": "NORMAL",
+  "key": "race.laps_to_go:3",
+  "data": {
+   "laps": 3
+  }
+ },
+ {
+  "t": 1232.0,
+  "lap": 12,
+  "type": "race.last_lap",
+  "priority": "HIGH",
+  "key": "race.last_lap",
+  "data": {}
+ },
+ {
+  "t": 1329.5,
+  "lap": 12,
+  "type": "race.finished_points",
+  "priority": "HIGH",
+  "key": "race.finished_points",
+  "data": {
+   "position": 8
+  }
+ }
+]

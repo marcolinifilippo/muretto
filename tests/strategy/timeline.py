@@ -27,6 +27,7 @@ from muretto.strategy.config import StrategyConfig
 from muretto.strategy.engine import StrategyEngine
 from muretto.telemetry.events import EventTranslator
 from muretto.telemetry.packets import PacketEvent, Parser
+from muretto.telemetry.recording import read_recording
 from muretto.telemetry.state import StateBuilder
 
 REFERENCE = Path(__file__).parent / "data" / "sim_timeline.json"
@@ -61,6 +62,41 @@ def sim_inputs(laps: int = LAPS, seed: int = SEED) -> tuple[Input, ...]:
         if state is not None:
             found.append(state)
     return tuple(found)
+
+
+RECORDING = Path(__file__).parent.parent / "telemetry" / "data" / "silverstone_quali_race.murec.gz"
+
+
+@functools.cache
+def recording_inputs(path: Path = RECORDING) -> tuple[Input, ...]:
+    """What the engine receives while a recorded session is played back, in order.
+
+    A state after every packet that changes it: denser than live, never sparser.
+    """
+    parser, builder, translator = Parser(), StateBuilder(), EventTranslator()
+    found: list[Input] = []
+    for timestamp, data in read_recording(path):
+        packet = parser.parse(data)
+        if isinstance(packet, PacketEvent):
+            for game_event in translator.translate(packet, timestamp):
+                if game_event.type is GameEventType.OVERTAKE and not racing(builder):
+                    continue
+                found.append(game_event)
+        elif packet is not None and builder.feed(packet, timestamp):
+            state = builder.snapshot()
+            if state is not None:
+                found.append(state)
+    return tuple(found)
+
+
+def feed(engine: StrategyEngine, inputs: tuple[Input, ...]) -> list[EngineerEvent]:
+    found: list[EngineerEvent] = []
+    for item in inputs:
+        if isinstance(item, GameEvent):
+            found.extend(engine.on_game_event(item))
+        else:
+            found.extend(engine.on_state(item))
+    return found
 
 
 class SimRun:

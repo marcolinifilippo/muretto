@@ -97,7 +97,7 @@ Aggiornato il 14 novembre 2026, ramo `area/01-telemetria` (non ancora pubblicato
 Per verificare:
 
 ```
-uv run pytest                 # 194 test, circa 12 secondi
+uv run pytest                 # 195 test, circa 12 secondi
 uv run ruff check . && uv run ruff format --check .
 uv run muretto record         # poi Ctrl+C
 uv run muretto run            # in un terminale...
@@ -107,10 +107,20 @@ uv run muretto replay tests/telemetry/data/silverstone_quali_race.murec.gz --spe
 
 **Da fare**, in ordine:
 
-1. Prova dal vivo (ultimo criterio "Fatto quando"): Filippo lancia `muretto run` e fa una gara breve sulla Xbox, controllando che le righe a schermo corrispondano al gioco. Meglio se la gara arriva alla bandiera a scacchi e, se capita, con una safety car: toglie i dubbi sugli eventi mai visti.
+1. Registrare una gara online con `muretto record` (non `run`): serve per decidere come trattare i nomi nascosti e per verificare i dati limitati degli altri piloti. Vedi "Prova dal vivo" qui sotto.
 2. Registrazione breve con un flashback e un "riavvia sessione", per verificare il passo 6.
 3. Provare su Windows (la CI gira anche lì, ma `record`, `replay`, `sim` e `run` non sono mai stati lanciati a mano su Windows).
 4. Aprire la pull request verso `main`.
+
+**Prova dal vivo del 14 novembre 2026** (Filippo, Xbox, gara online a Baku: qualifica breve più 5 giri, `muretto run` acceso dall'inizio alla fine):
+
+- Ha retto tutta la sessione: 108935 pacchetti ricevuti, nessuno malformato o sconosciuto. Qualifica e gara riconosciute, cambio di sessione pulito, tasti UDP Action 1 e 2 visti anche nella lobby, `chequered flag` arrivato al traguardo. Dopo la bandiera il numero del giro resta fermo (5/5), come nel simulatore.
+- Esiste solo il log, non i pacchetti: quello che segue è dedotto dalle righe a schermo.
+- **Nomi nascosti**: quasi tutti gli altri piloti arrivano con lo stesso nome generico ("Utente"), quindi nelle righe non si distinguono. Va deciso cosa mettere in `driver_name` in quel caso (proposta: `None`, e chi parla usa la squadra o il numero). Serve una registrazione per vedere quale campo del gioco lo segnala.
+- **Sorpassi in qualifica**: il gioco mandava decine di eventi di sorpasso mentre cambiava la classifica dei tempi. Ora `overtake` viene pubblicato solo in gara.
+- **Penalità**: decine di eventi a pilota, quasi tutti senza tempo: sono avvisi e giri annullati. Ora `data` ha `penalty` in chiaro per distinguerli. La tabella viene dalla specifica; su dati veri è confermato solo `retired`.
+- **Safety car "none"**: il gioco manda un evento safety car con stato `none` e fase `resume_race` all'inizio delle sessioni e poco dopo la partenza. Passa così com'è; è scritto nei contratti che non è una safety car.
+- Non verificabile dal log: se la posizione e i distacchi a schermo coincidevano con il gioco (lo deve dire Filippo), e i dati limitati degli altri piloti.
 
 **Dubbi aperti**:
 

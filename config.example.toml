@@ -34,7 +34,16 @@ directory = "logs"
 
 # The sections below belong to the other areas. Each area adds and documents
 # its own keys here when it lands.
-# [radio]
+
+[radio]
+# How much the engineer talks: "essential" (only critical and important calls),
+# "normal", or "full" (also the minor remarks).
+verbosity = "normal"
+# Seconds before the same call can be repeated.
+repeat_window_s = 60.0
+# Most messages waiting at once; beyond this the least important are dropped.
+max_queued = 20
+
 # [audio]
 # [conversation]
 # [llm]

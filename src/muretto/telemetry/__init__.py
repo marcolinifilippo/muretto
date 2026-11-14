@@ -7,6 +7,16 @@ See docs/areas/01-telemetria.md for the brief. Keep this file light: every start
 from __future__ import annotations
 
 import argparse
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from muretto.app import AppContext, Module
+
+
+def create_module(ctx: AppContext) -> Module:
+    from muretto.telemetry.module import TelemetryModule
+
+    return TelemetryModule(ctx)
 
 
 def register_cli(subparsers: argparse._SubParsersAction) -> None:

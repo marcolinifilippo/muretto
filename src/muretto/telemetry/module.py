@@ -15,7 +15,8 @@ from muretto.core.bus import (
     SESSION_STARTED,
     STATE_UPDATED,
 )
-from muretto.core.types import GameEventType, SessionInfo
+from muretto.core.types import GameEventType, RaceState, SessionInfo
+from muretto.telemetry import monitor
 from muretto.telemetry.events import EventTranslator
 from muretto.telemetry.packets import PacketEvent, PacketSession, Parser
 from muretto.telemetry.receiver import UdpReceiver
@@ -25,6 +26,9 @@ if TYPE_CHECKING:
     from muretto.app import AppContext
 
 logger = logging.getLogger(__name__)
+
+# How often the state is summed up in one line of the log.
+STATUS_LINE_EVERY_S = 5.0
 
 
 class TelemetryModule:
@@ -43,6 +47,7 @@ class TelemetryModule:
         self._open_uid: int | None = None
         self._open_info: SessionInfo | None = None
         self._announced_uid: int | None = None
+        self._last_state: RaceState | None = None
 
     async def start(self) -> None:
         try:
@@ -123,6 +128,7 @@ class TelemetryModule:
     async def _event_loop(self) -> None:
         while True:
             topic, payload = await self._pending.get()
+            self._log(topic, payload)
             await self._bus.publish(topic, payload)
             if (
                 topic == GAME_EVENT
@@ -131,9 +137,21 @@ class TelemetryModule:
             ):
                 await self._bus.publish(PTT_PRESSED if payload.data["pressed"] else PTT_RELEASED)
 
+    def _log(self, topic: str, payload: Any) -> None:
+        if topic == GAME_EVENT:
+            line = monitor.describe_event(payload, self._last_state)
+            if line:
+                logger.info("Event: %s", line)
+        elif topic == SESSION_STARTED:
+            logger.info("Session started: %s", monitor.describe_session(payload))
+        elif topic == SESSION_ENDED:
+            logger.info("Session ended")
+
     async def _publish_loop(self) -> None:
         interval = 1.0 / self._config.publish_hz
         failures = 0
+        loop = asyncio.get_running_loop()
+        next_line = 0.0
         while True:
             await asyncio.sleep(interval)
             if not self._dirty:
@@ -148,4 +166,8 @@ class TelemetryModule:
                     logger.exception("Cannot build the race state (further failures not logged)")
                 continue
             if state is not None:
+                self._last_state = state
+                if loop.time() >= next_line:
+                    next_line = loop.time() + STATUS_LINE_EVERY_S
+                    logger.info("%s", monitor.describe_state(state))
                 await self._bus.publish(STATE_UPDATED, state)

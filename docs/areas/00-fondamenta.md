@@ -44,7 +44,7 @@ Aggiornato il 14 novembre 2026, ramo `area/00-fondamenta`.
 - `cli.py` e `app.py`: comando `muretto` con `run`, `doctor` e i segnaposto `sim` e `replay`; agganci `create_module` e `register_cli` per le aree.
 - `docs/CONTRACTS.md` allineato al codice (vedi il registro delle modifiche in fondo a quel file).
 - Repo privata su GitHub: `https://github.com/marcolinifilippo/muretto`. Il ramo è nella pull request numero 1 verso `main`.
-- `.github/workflows/ci.yml`: parte a ogni pull request e a ogni push su `main`. Il primo giro è partito il 14 novembre 2026; **l'esito va ancora controllato**.
+- `.github/workflows/ci.yml`: parte a ogni pull request e a ogni push su `main`. Il primo giro, il 14 novembre 2026, è passato su macOS e su Windows.
 
 Per verificare:
 
@@ -60,8 +60,7 @@ Criteri "Fatto quando": i primi quattro sono soddisfatti (la "macchina pulita" �
 
 **Da fare**, in ordine:
 
-1. Controllare l'esito della CI sulla pull request numero 1 (`gh pr checks 1`) e sistemare quello che emerge. Windows finora non è mai stato provato.
-2. Unire la pull request in `main`. Da quel momento può partire l'area 1.
+1. Unire la pull request numero 1 in `main` (lo fa Filippo). Da quel momento può partire l'area 1.
 
 **Dubbi aperti**:
 

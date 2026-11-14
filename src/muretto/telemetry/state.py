@@ -474,7 +474,10 @@ class StateBuilder:
         current_lap = self._lap_data.cars[index].current_lap_num
         history = self._history.get(index)
         records: list[LapRecord] = []
-        for number in range(1, current_lap):
+        # The game's history only has a time for laps that are complete, so it also
+        # tells about the last lap of the race, after which the lap count stands still.
+        timed_laps = sum(1 for lap in history.laps if lap.lap_time_ms) if history else 0
+        for number in range(1, max(current_lap, timed_laps + 1)):
             record = self._laps.get(number)
             timed = history.laps[number - 1] if history and number <= len(history.laps) else None
             if timed is not None and timed.lap_time_ms:

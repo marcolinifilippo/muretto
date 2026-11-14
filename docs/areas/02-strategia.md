@@ -59,7 +59,7 @@ Aggiornato il 14 novembre 2026, ramo `area/02-strategia` (non ancora pubblicato 
 2. Inizio e fine: riepilogo alla partenza, ultimi giri, bandiera a scacchi. **Fatto.**
 3. Distacchi: davanti e dietro entro 1 s, tendenza su 3 giri, sorpassi. **Fatto.**
 4. Gomme: soglie di usura, vita stimata, temperature, foratura (se si riesce a riconoscerla). **Fatto**, senza foratura e senza gomme fredde (vedi Dubbi aperti).
-5. Carburante: giri di margine, risparmio, via libera a spingere.
+5. Carburante: giri di margine, risparmio, via libera a spingere. **Fatto.**
 6. Meteo: cambio previsto, inizio pioggia, passaggio tra slick, intermedie e full wet.
 7. Safety car, virtual safety car, bandiera rossa: ingresso, sosta economica, rientro.
 8. Penalità e danni.
@@ -89,8 +89,11 @@ Aggiornato il 14 novembre 2026, ramo `area/02-strategia` (non ancora pubblicato 
   - `tyre.at_limit` (`wear_pct`, CRITICAL): al 75 per cento con più di 3 giri alla fine, "box in questo giro". Una volta per tratto.
   - `tyre.overheating_front`, `tyre.overheating_rear` (`wheel`): nel giro appena finito la superficie di una gomma è stata sopra 125 °C per almeno l'8% degli stati. Non nel primo giro, non nei giri con sosta, non con meno di 20 stati. Al massimo una volta ogni 5 minuti per ruota. Due tipi perché il consiglio cambia: davanti meno sterzo, dietro gas più dolce.
   - Catalogo: `[terms.wheel]` per le quattro ruote.
-- Gara simulata: la cronologia di riferimento ha 20 eventi. Nessuno sulle gomme: nel simulatore l'usura arriva al 26% e la superficie non supera 97 °C. Con le auto molto vicine del simulatore escono avvisi di distacco quasi a ogni giro; dopo la safety car i sorpassi sono sette e ne passano tre, perché il limite per giro trattiene gli altri (sono LOW).
-- Gara vera di Silverstone (`tests/strategy/test_recording.py`): 10 eventi. Al via `race.start_dry` con P2, morbide e 13 giri, 6,7 secondi prima dello spegnimento dei semafori (partenza senza giro di formazione). Poi: Piastri dietro a 0,3, Piastri che passa (P3), Piastri davanti a 0,6 e Hamilton dietro a 0,3, un sorpasso su Piastri segnalato pochi secondi prima della sosta, e il sorpasso vero su Piastri al giro 7 con le medie nuove (P11). I circa venti sorpassi durante le soste, del pilota e degli altri, sono scartati. Sulle gomme: all'inizio del giro 5 l'anteriore sinistra è al 44% e consuma 11-13 punti a giro, quindi "al 75 tra circa 2 giri" (Filippo si è fermato alla fine di quel giro); surriscaldamento dell'anteriore sinistra nei giri 3 e 7 (sopra 125 °C per il 9,5% e il 9,3% del giro; nel giro 4 l'11%, ma era nel tempo d'attesa).
+- `strategy/rules/fuel.py`, carburante. Usa il margine del gioco (`fuel_remaining_laps`, il valore del display: giri di benzina oltre il traguardo, negativo se manca). Letto sul traguardo dal giro 2; il primo giro visto non conta (è la griglia, o un punto a metà giro se muretto si accende a gara iniziata). Tre stati con isteresi: corto sotto -0,2 giri e di nuovo a posto solo da 0; abbondante da 1,0 giri e di nuovo normale solo sotto 0,6.
+  - `fuel.save` (`short_laps`, HIGH): finché si è corti, ripetuto ogni 5 minuti. A 3 giri dalla fine o meno diventa CRITICAL, con la sua chiave, così parte subito.
+  - `fuel.on_target` (LOW), `fuel.plenty` (`margin_laps`, LOW): solo quando lo stato cambia.
+- Gara simulata: la cronologia di riferimento ha 20 eventi. Al giro 2 `fuel.plenty` (+1,1) prende uno dei posti per i messaggi LOW, e il secondo sorpasso di quel giro resta fuori. Nessun evento sulle gomme: nel simulatore l'usura arriva al 26% e la superficie non supera 97 °C. Con le auto molto vicine del simulatore escono avvisi di distacco quasi a ogni giro; dopo la safety car i sorpassi sono sette e ne passano tre, perché il limite per giro trattiene gli altri (sono LOW).
+- Gara vera di Silverstone (`tests/strategy/test_recording.py`): 11 eventi. Al via `race.start_dry` con P2, morbide e 13 giri, 6,7 secondi prima dello spegnimento dei semafori (partenza senza giro di formazione). Poi: Piastri dietro a 0,3, carburante abbondante (+2,5 giri), Piastri che passa (P3), Piastri davanti a 0,6 e Hamilton dietro a 0,3, un sorpasso su Piastri segnalato pochi secondi prima della sosta, e il sorpasso vero su Piastri al giro 7 con le medie nuove (P11). I circa venti sorpassi durante le soste, del pilota e degli altri, sono scartati. Sulle gomme: all'inizio del giro 5 l'anteriore sinistra è al 44% e consuma 11-13 punti a giro, quindi "al 75 tra circa 2 giri" (Filippo si è fermato alla fine di quel giro); surriscaldamento dell'anteriore sinistra nei giri 3 e 7 (sopra 125 °C per il 9,5% e il 9,3% del giro; nel giro 4 l'11%, ma era nel tempo d'attesa).
 - `strategy/module.py`: `StrategyModule` (via `create_module`) ascolta `state.updated`, `game.event` e `session.started`, e pubblica su `engineer.event`. Nel log scrive una riga `Engineer: tipo [PRIORITÀ] dati` per ogni evento e, alla chiusura, i contatori (`EngineStats`).
 - `core`, approvato da Filippo: tabelle di termini nel catalogo (`[terms.<nome>]`, commit `core:` a parte, `CONTRACTS.md` sezione 6). Traducono i valori di `data` che sono parole del gioco: la tabella si sceglie dal nome della chiave (`compound`, ma anche `new_compound`). Un valore senza parola è un `CatalogError`, e `check_languages()` segnala le parole mancanti in una lingua. Le parole vanno senza articolo.
 - Catalogo: `catalog/it/strategy.toml` e `catalog/en/strategy.toml`, con `[terms.compound]` per le cinque mescole visive. `tests/strategy/test_catalog.py` controlla che per ogni `EventSpec` esistano frasi in it e in en, che usino solo chiavi dell'esempio, che ogni variante si renda, che in italiano ci siano almeno due varianti, e che ogni valore possibile di una chiave con termini (oggi `compound`) abbia la sua parola in it e in en.
@@ -100,14 +103,14 @@ Aggiornato il 14 novembre 2026, ramo `area/02-strategia` (non ancora pubblicato 
 Per verificare:
 
 ```
-uv run pytest                 # 398 test, circa 19 secondi
+uv run pytest                 # 424 test, circa 19 secondi
 uv run ruff check . && uv run ruff format --check .
 uv run python -m tests.strategy.timeline   # riscrive la cronologia di riferimento
 uv run muretto run            # in un terminale...
 uv run muretto sim --speed 10 # ...e questo nell'altro: righe "Engineer:" nel log
 ```
 
-**Da fare**, in ordine: passi da 5 a 12 del piano qui sopra. Ogni passo aggiunge un modulo in `strategy/rules/`, le sue frasi in it e en, i test con stati costruiti a mano (anche con dati mancanti), e rigenera la cronologia di riferimento guardandone il diff.
+**Da fare**, in ordine: passi da 6 a 12 del piano qui sopra. Ogni passo aggiunge un modulo in `strategy/rules/`, le sue frasi in it e en, i test con stati costruiti a mano (anche con dati mancanti), e rigenera la cronologia di riferimento guardandone il diff.
 
 **Dubbi aperti** (proposti a Filippo, in attesa di risposta):
 
@@ -130,6 +133,7 @@ uv run muretto sim --speed 10 # ...e questo nell'altro: righe "Engineer:" nel lo
 
 - Area 0: in `core/testing.py`, `fake_game_events()` usa chiavi di `data` diverse dai contratti (`overtaken_index` invece di `overtaken_car_index`, `other_index` invece di `other_car_index`, `penalty_s` invece di `time_s` e `penalty`, `status` della safety car come stringa senza `phase`). Le regole di strategia non lo usano per questo motivo; sarebbe da allineare.
 - Area 1: aggiungere a `CarState` il danno delle gomme per ruota (`tyre_damage_pct: Wheels`, dal campo `tyresDamage` di CarDamage), almeno per il pilota. Serve per riconoscere la foratura. È un campo nuovo in `core/types.py`, quindi un commit `core:`.
+- Area 1 (o 0): in `core/types.py` e in `CONTRACTS.md` scrivere cosa significa `fuel_remaining_laps`. Nei dati veri è il margine oltre il traguardo (+2,4 al giro 2 di 13 con 27 kg), non i giri di benzina nel serbatoio. Il simulatore lo manda già così. Nessun significato cambia: va solo scritto.
 - Area 1: quando si capisce quale campo segnala i nomi nascosti, mettere `driver_name = None` in quel caso (come proposto nel Registro dell'area 1).
 - Area 1 (eventuale): copioni del simulatore con virtual safety car, bandiera rossa e doppiati. Per ora le relative regole si provano con stati costruiti a mano.
 

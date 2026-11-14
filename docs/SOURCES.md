@@ -1,0 +1,48 @@
+# Fonti e licenze
+
+Da dove possiamo prendere codice, da dove solo idee. Muretto esce con licenza MIT: ogni cosa copiata deve essere compatibile.
+
+Regola pratica: **prima di copiare un file, controlla qui**. Se la fonte non c'è, aggiungila con la licenza verificata. Ogni file copiato o adattato va elencato in `THIRD_PARTY_NOTICES.md` con autore, licenza e testo della licenza.
+
+"Verificato" significa: licenza letta nella repo il 14 novembre 2026. Il resto va ricontrollato al momento dell'uso.
+
+## Codice riusabile (licenze permissive)
+
+| Fonte | Licenza | Cosa prendere |
+|---|---|---|
+| [Pits n' Giggles](https://github.com/ashwin-nat/pits-n-giggles) | MIT (verificato tramite la nota in engenheiro) | Le classi dei pacchetti UDP di F1 25. Prendere dalla repo originale, non dalla copia |
+| [engenheiro](https://github.com/yohanfv/engenheiro) | MIT (verificato) | Simulatore di sessione (`simulador.py`), modello di strategia a soste (`estrategia.py`), gestione dei tasti UDP Action, idee per le frasi radio. Codice e commenti sono in portoghese |
+| [agentic-race-engineer](https://github.com/trikialaa/agentic-race-engineer) | MIT (verificato) | Struttura della catena vocale, contesto di gara allegato a ogni domanda, impianto di valutazione delle risposte |
+| [TracingInsights 2025](https://github.com/TracingInsights/2025) | Apache-2.0 (da verificare) | Dati per pista: tempo perso ai box, posizione delle curve. Citare la fonte e segnalare le modifiche |
+
+## Solo idee, niente codice
+
+| Fonte | Motivo | Idee utili |
+|---|---|---|
+| [apexmind-f1-coach](https://github.com/cagriefe/apexmind-f1-coach) | AGPL-3.0: copiarne il codice obbligherebbe muretto alla stessa licenza | Coaching sul proprio giro migliore, misura della latenza audio |
+| [Live-race-engineer](https://github.com/akshat240401/Live-race-engineer) | Nessuna licenza: tutti i diritti riservati | Regole deterministiche con tempi di attesa, dashboard via WebSocket |
+| [AiMotor](https://aimotor.eu/) | Prodotto commerciale | Consigli a voce durante la guida, analisi dei giri a fine sessione. Non usare nome, logo o contenuti |
+
+Riscrivere un'idea va bene. Tradurre un file riga per riga no.
+
+## Documentazione ufficiale
+
+- [Specifica UDP di F1 25](https://forums.ea.com/blog/f1-games-game-info-hub-en/ea-sports%E2%84%A2-f1%C2%AE25-udp-specification/12187347) pubblicata da EA: riferimento per i pacchetti. Non va copiata nella repo.
+
+## Librerie candidate
+
+| Libreria | Licenza | Nota |
+|---|---|---|
+| Kokoro (sintesi vocale) | Apache-2.0 | Ha voci italiane. Candidata principale |
+| Piper (sintesi vocale) | GPL-3.0 nella versione mantenuta | **Non importarla come libreria** in un progetto MIT. Al massimo programma esterno facoltativo |
+| Voci di sistema (macOS, Windows) | del sistema operativo | Riserva senza installazione |
+| edge-tts | da verificare | Gratis ma richiede internet e usa un servizio non pensato per questo |
+| faster-whisper (riconoscimento vocale) | MIT (da verificare) | Gira bene sul processore |
+| sounddevice (audio) | MIT (da verificare) | Ingresso e uscita audio multipiattaforma |
+| @discordjs/voice + @snazzah/davey | da verificare | Unica combinazione segnalata come funzionante con la cifratura delle chiamate Discord a fine ottobre 2026 |
+
+I modelli vocali hanno licenze proprie: si scaricano con uno script, non si caricano nella repo.
+
+## Marchi
+
+Muretto è un progetto amatoriale non ufficiale, non affiliato a EA SPORTS, Codemasters o Formula 1. Niente loghi. La frase va nel README.

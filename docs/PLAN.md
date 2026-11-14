@@ -1,0 +1,135 @@
+# Muretto — piano di progetto
+
+Ingegnere di pista virtuale per F1 25: ascolta la telemetria del gioco, tiene sotto controllo la gara e parla al pilota via radio. Si può anche fargli domande a voce.
+
+Stato del piano: **bozza v1 del 14 novembre 2026**, decisa in chat con Filippo. Le decisioni qui sotto valgono finché non vengono cambiate in questo file.
+
+## 1. Cosa vogliamo ottenere
+
+- Durante una gara l'ingegnere avvisa da solo su strategia, gomme, carburante, distacchi, meteo, safety car e penalità.
+- Tenendo premuto un tasto del controller gli si fa una domanda a voce e lui risponde, in italiano.
+- Una dashboard live e un report a fine sessione completano la voce.
+- Funziona per due persone, ognuna con la propria copia in locale: Filippo (Xbox + Mac) e un amico (gioco e programma sullo stesso PC Windows).
+- Costo zero. Progetto pubblico su GitHub con licenza MIT, non in vendita.
+
+Fuori dalla prima versione: coaching curva per curva, consigli sull'assetto, funzioni specifiche della carriera, server condiviso tra i due piloti, confronto live tra i due, prove a tempo.
+
+## 2. Decisioni prese
+
+| Tema | Decisione |
+|---|---|
+| Nome | `muretto` |
+| Uso | Ognuno lancia la sua copia in locale, nessun server condiviso |
+| Focus | La gara (carriera contro IA, online, carriera in coppia: per noi sono la stessa cosa) |
+| Comandi | Controller; il "parla con l'ingegnere" è una UDP Action del gioco assegnata a un tasto |
+| Modello linguistico | API gratuite: Groq principale, Gemini di riserva, cambio automatico. Ollama resta possibile da configurazione |
+| Riconoscimento vocale | Locale (Whisper) oppure API, a scelta da configurazione |
+| Sintesi vocale | Locale. Motore da scegliere con una prova comparativa (vedi area 3) |
+| Microfono | Quello del computer su cui gira muretto, scelto da configurazione |
+| Uscita audio | A moduli: prima il dispositivo locale, poi (facoltativo) un bot Discord |
+| Lingua dell'ingegnere | Italiano subito, inglese predisposto |
+| Lingua del codice | Inglese per codice, commenti, commit e README. Italiano per i documenti di piano e le guide |
+| Linguaggio | Python 3.12, gestito con `uv` |
+| Licenza | MIT, con crediti alle fonti in `THIRD_PARTY_NOTICES.md` |
+| Ordine | Prima il Mac di Filippo, poi Windows e la guida per l'amico |
+
+## 3. Le due postazioni
+
+**Filippo**: gioca su Xbox, cuffie con microfono collegate al controller, in chiamata Discord dalla Xbox. Muretto gira sul Mac, sulla stessa rete della console. La Xbox manda la telemetria all'indirizzo IP del Mac. Il microfono è quello del Mac. Per sentire l'ingegnere: dispositivo audio del Mac (opzione A) oppure bot Discord che parla nel canale (opzione B, area 8).
+
+**L'amico**: gioca su PC Windows, con cuffie e Discord sullo stesso PC. Muretto gira lì accanto al gioco, che manda la telemetria a `127.0.0.1`. Microfono e cuffie sono quelli del PC, quindi a lui basta l'opzione A. Il programma deve pesare poco mentre il gioco è in esecuzione.
+
+## 4. Architettura
+
+```
+F1 25 ──UDP 20777──▶ telemetry ──▶ RaceState ──▶ strategy ──▶ EngineerEvent
+                         │             │                          │
+                         │             ├──▶ dashboard             ▼
+                         │             ├──▶ report              radio ──▶ sintesi ──▶ uscita audio
+                         │             ▼                          ▲        vocale     (locale | discord)
+                         └─ tasto ─▶ conversation ────────────────┘
+                                     (microfono → testo → modello)
+```
+
+- **telemetry** riceve e interpreta i pacchetti e mantiene `RaceState`, la fotografia aggiornata della gara.
+- **strategy** applica regole deterministiche a `RaceState` e produce `EngineerEvent` (fatti, non frasi).
+- **radio** trasforma gli eventi in frasi, decide cosa dire e quando, e le pronuncia.
+- **conversation** gestisce tasto, microfono, trascrizione e modello linguistico. La risposta passa dalla radio.
+- **dashboard** e **report** leggono soltanto.
+
+Principio guida: **i calcoli li fanno le regole, il modello linguistico serve solo per le domande libere**. Se internet cade, gli avvisi automatici continuano.
+
+I moduli comunicano attraverso un bus di eventi interno e i tipi definiti in `docs/CONTRACTS.md`.
+
+## 5. Macroaree
+
+Ogni macroarea è una chat di Claude Code, con la sua scheda in `docs/areas/`.
+
+| # | Area | Scheda | Dipende da |
+|---|---|---|---|
+| 0 | Fondamenta | `00-fondamenta.md` | niente |
+| 1 | Telemetria e simulatore | `01-telemetria.md` | 0 |
+| 2 | Strategia | `02-strategia.md` | 0, 1 |
+| 3 | Radio | `03-radio.md` | 0 |
+| 4 | Conversazione | `04-conversazione.md` | 0, 1, 3 |
+| 5 | Dashboard | `05-dashboard.md` | 0, 1 |
+| 6 | Report | `06-report.md` | 0, 1 |
+| 7 | Windows e guide | `07-windows-e-guide.md` | tutte le precedenti |
+| 8 | Uscita Discord (facoltativa) | `08-discord.md` | 0, 3 |
+
+### Ordine di lavoro
+
+1. **Area 0**, da sola. È il collo di bottiglia: finché non è chiusa nessun'altra chat parte.
+2. **Area 1**.
+3. **Aree 2 e 3** in parallelo.
+4. **Area 4**.
+5. **Aree 5 e 6** in parallelo.
+6. **Area 7**.
+7. **Area 8**, quando si vuole dopo l'area 3. Inizia con una prova tecnica.
+
+### Traguardi
+
+- **T1 — "Vedo la gara"** (aree 0 e 1): una gara simulata aggiorna `RaceState`. Prima prova con la Xbox vera.
+- **T2 — "L'ingegnere parla"** (aree 2 e 3): gara simulata raccontata a voce, poi una gara vera.
+- **T3 — "Gli parlo"** (area 4): domanda a voce col tasto, risposta in meno di 3 secondi.
+- **T4 — "La vedo e la rileggo"** (aree 5 e 6).
+- **T5 — "Anche lui"** (area 7): l'amico installa seguendo solo la guida.
+- **T6 — "In cuffia"** (area 8, facoltativo).
+
+## 6. Come lavorare con le chat di Claude Code
+
+- Una chat per area. La chat legge `CLAUDE.md`, questo piano, i contratti e la **sua** scheda.
+- Ogni area lavora su un ramo `area/NN-nome` e si unisce a `main` quando i criteri "Fatto quando" della scheda sono soddisfatti.
+- Per due aree in parallelo servono due cartelle di lavoro separate, altrimenti le chat si pestano i piedi. Si fa con `git worktree`, ad esempio `git worktree add ../muretto-radio area/03-radio`, e si apre la seconda chat in quella cartella.
+- In fondo a ogni scheda c'è un **Registro**. La chat lo aggiorna a fine sessione: cosa è fatto, cosa manca, dubbi aperti. Una chat nuova, anche con un modello diverso, riparte da lì.
+- Il codice in `src/muretto/core/` è condiviso. Lo modifica solo l'area 0, oppure un'altra area con un commit separato che inizia con `core:` e aggiorna `docs/CONTRACTS.md`.
+- Le decisioni nuove che riguardano più aree si scrivono nella sezione 2 di questo file.
+
+Prompt per aprire una chat (sostituire NN e il nome del file):
+
+```
+Lavori sull'area NN del progetto muretto. Leggi CLAUDE.md, docs/PLAN.md,
+docs/CONTRACTS.md e docs/areas/NN-nome.md, compreso il Registro in fondo.
+Poi proponimi un piano di lavoro a passi e aspetta il mio via prima di scrivere codice.
+```
+
+## 7. Rischi e come li teniamo sotto controllo
+
+| Rischio | Contromisura |
+|---|---|
+| I piani gratuiti delle API cambiano o si esauriscono | Catena di riserva tra fornitori, risposte locali per le domande più comuni, regole che non dipendono dal modello |
+| Voce italiana poco naturale o lenta | Prova comparativa tra motori nell'area 3 prima di scegliere |
+| Il microfono del Mac sente male a distanza | Provarlo subito nell'area 4. Riserva: auricolare con microfono collegato al Mac |
+| Pacchetti persi sul Wi-Fi tra Xbox e Mac | Lo stato tollera buchi. Se serve, cavo di rete o frequenza di invio più bassa |
+| Online i dati degli avversari possono essere limitati dall'opzione "Your Telemetry" | Le regole devono funzionare anche con dati mancanti |
+| Il bot Discord non regge la cifratura obbligatoria delle chiamate | Prova tecnica prima di costruire. Se fallisce resta l'uscita locale |
+| Il progetto si allarga troppo | La prima versione è solo gara. Il resto va in "Idee per dopo" |
+| Peso sul PC dell'amico mentre gioca | Trascrizione via API e misure di consumo nell'area 7 |
+
+## 8. Idee per dopo
+
+- Coaching curva per curva sul proprio giro migliore.
+- Confronto tra le sessioni dei due piloti scambiandosi i file.
+- Ingegnere che conosce la strategia del compagno di squadra nella carriera in coppia.
+- Personalità e nome dell'ingegnere, effetto radio più curato.
+- Modello locale con Ollama come opzione documentata.

@@ -20,6 +20,7 @@ def create_module(ctx: AppContext) -> Module:
 
 
 def register_cli(subparsers: argparse._SubParsersAction) -> None:
-    from muretto.telemetry import record
+    from muretto.telemetry import record, replay
 
     record.register(subparsers)
+    replay.register(subparsers)

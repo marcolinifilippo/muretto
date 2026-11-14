@@ -166,3 +166,23 @@ variants = [
     "Overheating on the {wheel} tyre. Smoother on the throttle on exit.",
     "The {wheel} is too hot. Gentle with the throttle in the slow corners.",
 ]
+
+# --- Fuel (strategy/rules/fuel.py)
+
+[fuel.save]
+variants = [
+    "Fuel is {short_laps:.1f} laps short. Lift and coast before the braking zones.",
+    "We're {short_laps:.1f} laps short on fuel. Save it: lift early and coast.",
+]
+
+[fuel.on_target]
+variants = [
+    "Fuel is fine, we make the finish.",
+    "Fuel on target for the end.",
+]
+
+[fuel.plenty]
+variants = [
+    "Plenty of fuel, {margin_laps:.1f} laps in hand. You can push.",
+    "Fuel is {margin_laps:.1f} laps over target, no saving needed. Push.",
+]

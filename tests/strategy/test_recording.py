@@ -13,6 +13,8 @@ def test_the_real_session_gives_the_expected_calls():
         # second on the grid, softs, clear sky
         (1, "race.start_dry", {"position": 2, "total_laps": 13, "compound": "soft"}),
         (2, "gap.behind_close", {"driver": "PIASTRI", "gap_s": 0.3}),
+        # the game's margin was +2.45 laps of fuel
+        (2, "fuel.plenty", {"margin_laps": 2.5}),
         (3, "overtake.lost", {"driver": "PIASTRI", "position": 3}),
         (4, "gap.ahead_close", {"driver": "PIASTRI", "gap_s": 0.6}),
         (4, "gap.behind_close", {"driver": "HAMILTON", "gap_s": 0.3}),

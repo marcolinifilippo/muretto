@@ -171,3 +171,23 @@ variants = [
     "Gomma {wheel} in surriscaldamento. Gas più progressivo in uscita di curva.",
     "La {wheel} è troppo calda. Dolce con l'acceleratore nelle curve lente.",
 ]
+
+# --- Carburante (strategy/rules/fuel.py)
+
+[fuel.save]
+variants = [
+    "Carburante corto di {short_laps:.1f} giri. Alza e lascia scorrere prima delle frenate.",
+    "Siamo sotto di {short_laps:.1f} giri di benzina. Risparmia: stacca prima e lascia scorrere.",
+]
+
+[fuel.on_target]
+variants = [
+    "Carburante a posto, arriviamo in fondo.",
+    "Benzina in linea con la fine gara.",
+]
+
+[fuel.plenty]
+variants = [
+    "Carburante abbondante, {margin_laps:.1f} giri di margine. Puoi spingere.",
+    "Benzina in avanzo di {margin_laps:.1f} giri, nessun risparmio: spingi.",
+]

@@ -24,6 +24,16 @@
   }
  },
  {
+  "t": 96.5,
+  "lap": 2,
+  "type": "fuel.plenty",
+  "priority": "LOW",
+  "key": "fuel.plenty",
+  "data": {
+   "margin_laps": 1.1
+  }
+ },
+ {
   "t": 105.5,
   "lap": 2,
   "type": "overtake.made",
@@ -32,17 +42,6 @@
   "data": {
    "driver": "RUSSELL",
    "position": 5
-  }
- },
- {
-  "t": 131.5,
-  "lap": 2,
-  "type": "overtake.made",
-  "priority": "LOW",
-  "key": "overtake.made:3",
-  "data": {
-   "driver": "PIASTRI",
-   "position": 4
   }
  },
  {

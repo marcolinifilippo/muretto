@@ -31,6 +31,9 @@ Fuori dalla prima versione: coaching curva per curva, consigli sull'assetto, fun
 | Lingua del codice | Inglese per codice, commenti, commit e README. Italiano per i documenti di piano e le guide |
 | Linguaggio | Python 3.12, gestito con `uv` |
 | Licenza | MIT, con crediti alle fonti in `THIRD_PARTY_NOTICES.md` |
+| Configurazione | Dataclass semplici e `tomllib`, niente pydantic. `core` non ha dipendenze di esecuzione |
+| Catalogo frasi | TOML, una cartella per lingua con un file per area (dettagli in `docs/CONTRACTS.md`, sezione 6) |
+| Comando | `argparse`. Le aree si collegano con `create_module` e `register_cli` (CONTRACTS, sezione 11) |
 | Ordine | Prima il Mac di Filippo, poi Windows e la guida per l'amico |
 
 ## 3. Le due postazioni

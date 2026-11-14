@@ -59,8 +59,8 @@ Approvato da Filippo il 14 novembre 2026.
 5. Eventi di gioco e tasto: `GameEvent`, `udp_action`, `ptt.pressed` e `ptt.released`. **Fatto.**
 6. Cambio di sessione: inizio, fine, riavvio, flashback, pacchetti di un'altra sessione, buchi di rete. **Fatto.**
 7. `muretto replay <file> --speed N`. **Fatto.**
-8. `muretto sim` con veri pacchetti UDP e uno scenario con safety car, pioggia, soste e tasto.
-9. Chiusura: `create_module`, vista a schermo durante `muretto run`, pagina del README, prova con una gara vera, file di prova in `tests/data/`.
+8. `muretto sim` con veri pacchetti UDP e uno scenario con safety car, pioggia, soste e tasto. **Fatto.**
+9. Chiusura: `create_module`, vista a schermo durante `muretto run`, pagina del README, prova con una gara vera, file di prova in `tests/data/`. **Fatto, tranne la prova con una gara vera seguita dal vivo.**
 
 ## Registro
 
@@ -87,21 +87,35 @@ Aggiornato il 14 novembre 2026, ramo `area/01-telemetria` (non ancora pubblicato
   - i pacchetti di una sessione già lasciata vengono scartati e contati (`stale_packets`);
   - flashback e riavvio: se l'orologio di sessione torna indietro di più di un secondo, lo stato dimentica i giri e i tratti di gomme annullati. Un evento di inizio sessione per la sessione già in corso è un riavvio: stato azzerato, `session.ended` e di nuovo `session.started`.
 - `telemetry/replay.py`: comando `muretto replay FILE [--speed N] [--start SECONDI] [--host H] [--port P]`. Rimanda i pacchetti via UDP con le pause originali, senza accumulare ritardo. Provato davvero: `muretto run` in un terminale e la gara di prova rimandata a 50x nell'altro, 8870 pacchetti spediti e 8870 ricevuti, nessuno scartato.
+- `packets.encode(pacchetto)`: il contrario del parser. Sui pacchetti veri, codificare e rileggere restituisce lo stesso pacchetto.
+- `src/muretto/sim/`: `race.py` è il modello della gara (deterministico: stesso seme, stessa gara), `encode.py` lo traduce in pacchetti, `command.py` è `muretto sim [--laps N] [--speed N] [--seed N] [--host H] [--port P]`. Copione: partenza, contatto e ritiro al giro 3 con safety car fino a fine giro 5 (metà gruppo, pilota compreso, si ferma), penalità di 5 secondi al giro 6, pioggia poco dopo metà gara con sosta di tutti per le intermedie, tasto "parla" ai giri 2 e 9 e un altro tasto al giro 6, bandiera a scacchi, classifica finale. Scritto da zero: da engenheiro non è stato preso codice.
+- `telemetry/monitor.py`: durante `muretto run` il log mostra ogni 5 secondi una riga con giro, posizione, distacchi, gomme, carburante e meteo, e una riga per ogni evento. È una vista di servizio, non la dashboard.
+- Prova insieme: `muretto run` in un terminale e `muretto sim --speed 25` nell'altro, 5111 pacchetti spediti e 5111 ricevuti, lo stato a schermo segue safety car, soste e pioggia fino alla bandiera a scacchi.
+- README: impostazioni del gioco, come guardare una gara, registrare, riprodurre.
 - Verifica sulla gara vera: tutte le dimensioni dei pacchetti corrispondono, nessuno scarto su 131040 pacchetti, e i valori tornano con quello che Filippo ha fatto (secondo in qualifica in 1:29.905, partenza dalla seconda casella con le morbide, sosta a fine giro 5, due giri con le medie).
 
 Per verificare:
 
 ```
-uv run pytest                 # 177 test
+uv run pytest                 # 194 test, circa 12 secondi
 uv run ruff check . && uv run ruff format --check .
 uv run muretto record         # poi Ctrl+C
 uv run muretto run            # in un terminale...
+uv run muretto sim --speed 10 # ...e questo in un altro: gara simulata
 uv run muretto replay tests/telemetry/data/silverstone_quali_race.murec.gz --speed 20   # ...e questo in un altro
 ```
 
-**Da fare**, in ordine: i passi 8 e 9 del piano qui sopra. Il prossimo è il simulatore.
+**Da fare**, in ordine:
+
+1. Prova dal vivo (ultimo criterio "Fatto quando"): Filippo lancia `muretto run` e fa una gara breve sulla Xbox, controllando che le righe a schermo corrispondano al gioco. Meglio se la gara arriva alla bandiera a scacchi e, se capita, con una safety car: toglie i dubbi sugli eventi mai visti.
+2. Registrazione breve con un flashback e un "riavvia sessione", per verificare il passo 6.
+3. Provare su Windows (la CI gira anche lì, ma `record`, `replay`, `sim` e `run` non sono mai stati lanciati a mano su Windows).
+4. Aprire la pull request verso `main`.
 
 **Dubbi aperti**:
+
+- L'ultimo giro di gara: quando il pilota taglia il traguardo finale lo stato prende il tempo dalla storia che manda il gioco. Nel simulatore funziona; su una gara vera finita non è mai stato visto.
+- Il simulatore è volutamente semplice (niente doppiati, niente bandiera rossa, niente safety car virtuale, una sola pista). Se le aree 2 e 3 hanno bisogno di altri copioni, si aggiungono in `sim/race.py`.
 
 - Flashback e riavvio non sono mai comparsi in una registrazione vera. I test li simulano rimandando un pezzo della gara vera con l'orologio che torna indietro, e il risultato finale coincide con la gara normale; ma come si comporta davvero il gioco (se l'orologio torna indietro, se il riavvio cambia `session_uid`) viene dalla specifica. Serve una registrazione breve con un flashback e un "riavvia sessione".
 - Non c'è un controllo sui pacchetti arrivati fuori ordine dentro la stessa sessione: su una rete di casa è raro e l'effetto è una fotografia vecchia per un ventesimo di secondo. L'ho lasciato fuori apposta, perché il contatore dei fotogrammi del gioco riparte da zero a fine sessione e un filtro su quello rischierebbe di scartare pacchetti buoni.

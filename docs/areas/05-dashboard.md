@@ -39,10 +39,39 @@ Sovrimpressione sopra il gioco. Grafici storici (area 6). Accesso da fuori casa.
 
 ## Registro
 
-**Fatto**: niente ancora.
+**Fatto** (2026-11-15, ramo `area/05-dashboard`):
 
-**Da fare**: tutto.
+- Server web nel modulo `dashboard` (`aiohttp`, extra `dashboard`): pagina su `/`, WebSocket su `/ws`, JSON dell'ultimo stato su `/api/state`. Solo GET: un POST dà 405. Chi si collega riceve subito l'ultimo stato, poi `update_hz` aggiornamenti al secondo (predefinito 4). Un browser lento viene staccato dopo 2 secondi.
+- Configurazione `[dashboard]` (`enabled`, `host`, `port`, `update_hz`), documentata in `config.example.toml`. **Spenta per impostazione predefinita**, perché apre una porta sulla rete. Con `host = "0.0.0.0"` il log scrive l'indirizzo da aprire sul telefono.
+- `snapshot.py`: trasforma `RaceState` in JSON per la pagina (`None` resta `null`), calcola la tendenza dei distacchi (confronto con 8 secondi prima, soglia 0,15 s), tiene il registro radio (ultimi 20 da `radio.spoken`) e gli eventi `pit.*` (da `engineer.event`, finché valgono `valid_for_s`).
+- Pagina `static/index.html`: un solo file, senza compilazione, tema scuro, adatta al telefono. Posizione, giro, distacchi con tendenza, gomme (mescola, età, usura e temperature per ruota), carburante, meteo e previsione, banner di safety car e bandiere, piano soste, registro dell'ingegnere, classifica compatta, stato dei collegamenti. Dati mancanti: trattino. Si ricollega da sola se muretto si riavvia (provato: banner "collegamento perso", poi riprende).
+- Provato con `muretto sim` e il browser del Mac, anche a larghezza telefono. Non provato su un telefono vero in Wi-Fi.
+- Verifica: `uv run pytest` (218 test, 22 sono della dashboard), `uv run ruff check .`, `uv run ruff format --check .`. Per vederla:
 
-**Dubbi aperti**: nessuno.
+  ```
+  # config.toml: [dashboard] enabled = true
+  uv run muretto run          # in un terminale
+  uv run muretto sim --speed 3   # in un altro
+  # poi aprire http://localhost:8765
+  ```
 
-**Richieste ad altre aree**: nessuna.
+**Da fare**:
+
+1. Prova su un telefono vero in Wi-Fi per tutta una gara simulata (criterio "Fatto quando").
+2. Parola d'ordine sulla rete locale: rimandata, vedi dubbi.
+3. Quando l'area 2 fissa i `type` dei `pit.*`, scrivere i testi del piano soste (oggi `PLAN_TEXT` in `index.html` conosce solo due nomi inventati, gli altri compaiono col nome grezzo).
+4. Provare la pagina con registro radio e piano soste veri quando le aree 2 e 3 sono in `main` (oggi provati solo con dati finti iniettati nel browser).
+5. Una riga nel README su come attivarla (il README è in inglese).
+
+**Dubbi aperti**:
+
+- Parola d'ordine semplice sulla rete locale: serve? La dashboard è in sola lettura e spenta di base. Proposta: lasciarla fuori dalla prima versione.
+- `CarState.fuel_remaining_laps`: la pagina lo mostra com'è, come margine in giri (è così nel gioco e nel simulatore, e `monitor.py` lo stampa col segno). Ma `sample_race_state` lo riempie come "giri di benzina" (`total - completed + 0.4`). Va confermato con una registrazione vera, e chiarito in `docs/CONTRACTS.md` (area 0).
+- Il prezzo di `aiohttp` è un'altra dipendenza (Apache-2.0) per chi installa l'extra `dashboard`.
+
+**Richieste ad altre aree**:
+
+- Area 2: i `type` degli eventi del piano soste (la pagina cerca quelli che iniziano per `pit.`) e, per un piano vero con giro e mescola, i campi di `data`. Idealmente un argomento o un evento con il piano completo.
+- Area 4: un modo per sapere se il modello linguistico risponde (oggi la pagina mostra un trattino). Un evento o un argomento di stato dei collegamenti andrebbe bene.
+- Area 3: la pagina usa `radio.spoken` per il registro. Se serve mostrare anche i messaggi in coda, dirlo.
+- Area 0: `muretto run` avvia anche telemetry anche per prove solo della dashboard; niente da cambiare, ma una `core:` per i collegamenti (sopra) sarebbe utile.

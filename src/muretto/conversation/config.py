@@ -61,8 +61,13 @@ class ProviderConfig:
     base_url: str = ""
     # Daily request limit of the free plan, for the usage warning. 0: unknown.
     daily_requests: int = 0
+    # For models that reason before answering (gpt-oss): "low", "medium" or "high".
+    # Empty: not sent. Low keeps answers fast and within max_tokens.
+    reasoning_effort: str = ""
 
     def __post_init__(self) -> None:
+        if self.reasoning_effort not in ("", "low", "medium", "high"):
+            raise ValueError("reasoning_effort must be low, medium, high or empty")
         if self.daily_requests < 0:
             raise ValueError("daily_requests must not be negative")
 
@@ -76,6 +81,7 @@ class Provider:
     base_url: str
     api_key: str = field(repr=False)
     daily_requests: int
+    reasoning_effort: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,5 +127,14 @@ def load_providers(llm: LLMConfig, config: Config) -> tuple[list[Provider], list
             skipped.append(f"{name}: no api_key set")
             continue
         base_url = (table.base_url or DEFAULT_BASE_URLS[name]).rstrip("/")
-        ready.append(Provider(name, table.model, base_url, table.api_key, table.daily_requests))
+        ready.append(
+            Provider(
+                name,
+                table.model,
+                base_url,
+                table.api_key,
+                table.daily_requests,
+                table.reasoning_effort,
+            )
+        )
     return ready, skipped

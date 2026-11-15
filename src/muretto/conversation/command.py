@@ -37,6 +37,10 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         "--provider", default=None, help="use only this provider (groq, gemini, ollama)"
     )
     ask.add_argument("--model", default=None, help="model name instead of the configured one")
+    ask.add_argument(
+        "--reasoning-effort", default=None, choices=("low", "medium", "high"),
+        help="for reasoning models (gpt-oss): how much they think before answering",
+    )  # fmt: skip
     ask.add_argument("--local-only", action="store_true", help="eval: only the local cases")
     ask.set_defaults(func=cmd_ask)
 
@@ -95,7 +99,7 @@ def cmd_test(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-def _client(config, provider: str | None, model: str | None, local_only: bool):
+def _client(config, provider, model, local_only, reasoning_effort=None):
     import dataclasses
 
     from .config import LLMConfig, load_providers
@@ -105,9 +109,12 @@ def _client(config, provider: str | None, model: str | None, local_only: bool):
     llm = config.section("llm", LLMConfig)
     if provider:
         llm = dataclasses.replace(llm, chain=[provider])
+    if model:  # before loading: a provider without a model would be skipped
+        tables = {name: {**getattr(llm, name), "model": model} for name in llm.chain}
+        llm = dataclasses.replace(llm, **tables)
     providers, skipped = load_providers(llm, config)
-    if model:
-        providers = [dataclasses.replace(p, model=model) for p in providers]
+    if reasoning_effort:
+        providers = [dataclasses.replace(p, reasoning_effort=reasoning_effort) for p in providers]
     for reason in skipped:
         if not local_only:
             print(f"Skipped {reason}")
@@ -124,7 +131,9 @@ def cmd_ask(args: argparse.Namespace) -> int:
         config = load_config(args.config)
         catalog = Catalog.load()
         lang = config.driver.language
-        client, usage = _client(config, args.provider, args.model, args.local_only)
+        client, usage = _client(
+            config, args.provider, args.model, args.local_only, args.reasoning_effort
+        )
     except (ConfigError, CatalogError, ValueError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return EXIT_FAILED

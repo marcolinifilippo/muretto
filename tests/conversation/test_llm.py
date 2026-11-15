@@ -223,3 +223,16 @@ def test_real_http_stream_and_fallback(server):
     with pytest.raises(LLMError) as info:
         ChainClient([local, dead], timeout_s=2).complete(MESSAGES, 9)
     assert "429" in str(info.value) and not info.value.offline
+
+
+def test_reasoning_effort_is_sent_only_when_set():
+    import dataclasses
+
+    opener = FakeOpener(
+        {"groq.test": FakeResponse(sse("Ok.")), "gemini.test": FakeResponse(sse("Ok."))}
+    )
+    low = dataclasses.replace(provider("groq"), reasoning_effort="low")
+    ChainClient([low], opener=opener).complete(MESSAGES, 9)
+    ChainClient([provider("gemini")], opener=opener).complete(MESSAGES, 9)
+    assert opener.calls[0][1]["reasoning_effort"] == "low"
+    assert "reasoning_effort" not in opener.calls[1][1]

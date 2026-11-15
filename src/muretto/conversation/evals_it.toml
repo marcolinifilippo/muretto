@@ -80,7 +80,7 @@ absent = ["unknown"]
 
 [[case]]
 question = "Come sta andando la gara?"
-contains = [["6", "sesto", "sesta"]]
+contains = [["6", "sesto", "sesta", "sesti"]]
 
 [[case]]
 question = "Gomme e benzina come siamo messi?"

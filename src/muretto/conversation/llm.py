@@ -101,6 +101,8 @@ class ChainClient:
             "stream": True,
             "stream_options": {"include_usage": True},
         }
+        if provider.reasoning_effort:
+            body["reasoning_effort"] = provider.reasoning_effort
         headers = {"Content-Type": "application/json", "User-Agent": "muretto"}
         if provider.api_key:
             headers["Authorization"] = f"Bearer {provider.api_key}"

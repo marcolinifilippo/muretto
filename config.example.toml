@@ -139,6 +139,9 @@ model = ""
 api_key = ""
 # Free-plan requests per day, for the usage warning. 0: unknown.
 daily_requests = 0
+# Only for models that reason before answering (openai/gpt-oss-*): "low" keeps
+# them fast. Leave empty for the others.
+reasoning_effort = ""
 
 [llm.gemini]
 # Use a Flash-Lite model: on the free plan Flash models allow very few requests a day.

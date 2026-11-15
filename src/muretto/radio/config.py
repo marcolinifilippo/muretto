@@ -34,7 +34,7 @@ class RadioConfig:
     # A talk button held longer than this counts as released (the release may be lost).
     ptt_max_s: float = 30.0
     # System voice per language, by name ("Eddy" on macOS, "Microsoft Cosimo" on
-    # Windows). Empty: the first voice installed for that language.
+    # Windows). Empty: Eddy or Microsoft Cosimo, else the first one for the language.
     voice_it: str = ""
     voice_en: str = ""
     # How many synthesized phrases are kept in memory to be replayed instantly.

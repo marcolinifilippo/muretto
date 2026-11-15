@@ -22,6 +22,7 @@ from collections import OrderedDict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import ClassVar
 
 from muretto.core.interfaces import AudioClip, TextToSpeech
 
@@ -55,8 +56,11 @@ def read_wav(path: Path) -> AudioClip:
 class SystemVoice:
     """Shared logic: pick a voice per language, synthesize into a temporary WAV."""
 
+    # Used when the configuration leaves the voice empty. Male voices, chosen by Filippo.
+    DEFAULT_VOICES: ClassVar[dict[str, str]] = {}
+
     def __init__(self, voices: dict[str, str], runner: Runner = subprocess.run) -> None:
-        self._wanted = voices  # language -> configured voice name ("" = first available)
+        self._wanted = voices  # language -> configured voice name ("" = the default)
         self._run = runner
         self._resolved: dict[str, str] = {}
 
@@ -74,7 +78,10 @@ class SystemVoice:
         if not available:
             raise SpeechError(f"no system voice installed for language {lang!r}")
         if not wanted:
-            chosen = available[0].name
+            # The platform's preferred voice if installed, otherwise the first one.
+            preferred = self.DEFAULT_VOICES.get(lang, "")
+            fallback = [v.name for v in available if preferred and _same_voice(v.name, preferred)]
+            chosen = (fallback or [available[0].name])[0]
         else:
             matches = [v.name for v in available if _same_voice(v.name, wanted)]
             if not matches:
@@ -116,6 +123,8 @@ _SAY_LINE = re.compile(r"^(?P<name>.+?)\s+(?P<locale>[a-z]{2,3})[_-][A-Za-z0-9]+
 
 
 class MacSay(SystemVoice):
+    DEFAULT_VOICES: ClassVar[dict[str, str]] = {"it": "Eddy"}
+
     def list_voices(self) -> list[Voice]:
         voices = []
         for line in self._call(["say", "-v", "?"]).splitlines():
@@ -159,6 +168,8 @@ foreach ($v in $s.GetInstalledVoices()) {
 
 class WindowsSapi(SystemVoice):
     """Not yet tried on a real Windows machine (area 7)."""
+
+    DEFAULT_VOICES: ClassVar[dict[str, str]] = {"it": "Microsoft Cosimo"}
 
     @staticmethod
     def _powershell(script: str) -> list[str]:

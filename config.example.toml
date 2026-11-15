@@ -32,12 +32,22 @@ level = "INFO"
 # Folder for log files, relative to where muretto is started.
 directory = "logs"
 
+[dashboard]
+# A read-only live page about the race, opened in a browser (computer or phone).
+# Off by default because it opens a port on your network.
+enabled = false
+# "0.0.0.0": reachable from other devices on the same network.
+# "127.0.0.1": only from this computer.
+host = "0.0.0.0"
+port = 8765
+# How many times per second the page is updated (1 to 20).
+update_hz = 4.0
+
 # The sections below belong to the other areas. Each area adds and documents
 # its own keys here when it lands.
 # [radio]
 # [audio]
 # [conversation]
 # [llm]
-# [dashboard]
 # [report]
 # [discord]

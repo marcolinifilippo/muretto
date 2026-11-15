@@ -113,13 +113,8 @@ min_listen_s = 0.3
 beeps = true
 # Microphone by name, or a unique part of it. Empty: the system default microphone.
 input_device = ""
-# Speech-to-text: "local" (Whisper on this computer, no internet) or
-# "api" (Groq Whisper: lighter on a PC that is also running the game; the audio
-# of your question is sent to Groq). "api" uses the api_key of [llm.groq].
-stt = "local"
-# Local Whisper size: "tiny", "base", "small", "medium", "large-v3", "turbo".
-# Bigger understands better but answers later.
-whisper_model = "small"
+# Speech-to-text runs on Groq's Whisper with the api_key of [llm.groq]: the audio
+# of your question is sent to Groq. Nothing heavy runs on this computer.
 stt_api_model = "whisper-large-v3-turbo"
 # How many past questions and answers, and recent radio calls, the model sees.
 history_turns = 3

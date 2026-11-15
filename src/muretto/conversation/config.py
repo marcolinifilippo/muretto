@@ -8,7 +8,6 @@ from typing import Any
 from muretto.core.config import Config, parse_section
 
 PTT_MODES = ("hold", "toggle")
-STT_ENGINES = ("local", "api")
 
 # Known OpenAI-compatible endpoints. A provider table may override base_url.
 DEFAULT_BASE_URLS: dict[str, str] = {
@@ -32,11 +31,7 @@ class ConversationConfig:
     beeps: bool = True
     # Input device by name, or a unique part of it. Empty: system default microphone.
     input_device: str = ""
-    # Speech-to-text: "local" (Whisper on this computer) or "api" (Groq Whisper).
-    stt: str = "local"
-    # Local Whisper model size: "tiny", "base", "small", "medium", "large-v3", "turbo".
-    whisper_model: str = "small"
-    # Speech-to-text model when stt = "api".
+    # Groq Whisper model for speech-to-text (uses the api_key of [llm.groq]).
     stt_api_model: str = "whisper-large-v3-turbo"
     # How many past question/answer pairs go to the model with each question.
     history_turns: int = 3
@@ -46,8 +41,6 @@ class ConversationConfig:
     def __post_init__(self) -> None:
         if self.ptt_mode not in PTT_MODES:
             raise ValueError(f"ptt_mode must be one of {', '.join(PTT_MODES)}")
-        if self.stt not in STT_ENGINES:
-            raise ValueError(f"stt must be one of {', '.join(STT_ENGINES)}")
         if self.max_listen_s <= 0:
             raise ValueError("max_listen_s must be positive")
         if not 0 <= self.min_listen_s < self.max_listen_s:

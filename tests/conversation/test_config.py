@@ -21,7 +21,6 @@ def test_defaults_without_sections():
     "raw",
     [
         {"ptt_mode": "push"},
-        {"stt": "cloud"},
         {"max_listen_s": 0},
         {"min_listen_s": 20.0},
         {"history_turns": -1},

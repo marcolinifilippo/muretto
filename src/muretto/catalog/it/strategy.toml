@@ -21,6 +21,11 @@ rear_right = "posteriore destra"
 front = "anteriore"
 rear = "posteriore"
 
+[terms.stops]
+0 = "non fermarsi"
+1 = "una sosta"
+2 = "due soste"
+
 # --- Partenza e arrivo (strategy/rules/race.py)
 
 [race.start]
@@ -362,4 +367,78 @@ variants = [
 variants = [
     "Cambio al {damage_pct} per cento di danno. Cambiate dolci.",
     "Danno al cambio, {damage_pct} per cento. Attenzione con le scalate.",
+]
+
+# --- Soste (strategy/rules/pits.py)
+
+[pit.plan_none]
+variants = [
+    "Possiamo arrivare in fondo senza fermarci, con le gomme intorno al {finish_pct} per cento.",
+    "Piano: nessuna sosta. Arriviamo alla fine con circa il {finish_pct} per cento di usura.",
+]
+
+[pit.plan_one]
+variants = [
+    "Piano: una sosta al giro {lap} per le {compound}.",
+    "Ci fermiamo una volta, al giro {lap}, per montare le {compound}.",
+]
+
+[pit.plan_two]
+variants = [
+    "Piano: due soste, al giro {lap} per le {compound} e al giro {second_lap} per le {second_compound}.",
+    "Facciamo due soste: giro {lap} con le {compound}, poi giro {second_lap} con le {second_compound}.",
+]
+
+[pit.plan_none_vs]
+variants = [
+    "Possiamo arrivare in fondo senza fermarci, con le gomme intorno al {finish_pct} per cento. Meglio di {alt_stops} di circa {gain_s:.0f} secondi.",
+    "Piano: nessuna sosta, arriviamo al {finish_pct} per cento di usura. Rispetto a {alt_stops} guadagniamo circa {gain_s:.0f} secondi.",
+]
+
+[pit.plan_one_vs]
+variants = [
+    "Piano: una sosta al giro {lap} per le {compound}. Meglio di {alt_stops} di circa {gain_s:.0f} secondi.",
+    "Ci fermiamo una volta, al giro {lap}, per le {compound}. Rispetto a {alt_stops} guadagniamo circa {gain_s:.0f} secondi.",
+]
+
+[pit.plan_two_vs]
+variants = [
+    "Piano: due soste, al giro {lap} per le {compound} e al giro {second_lap} per le {second_compound}. Meglio di {alt_stops} di circa {gain_s:.0f} secondi.",
+    "Facciamo due soste: giro {lap} con le {compound}, giro {second_lap} con le {second_compound}. Rispetto a {alt_stops} guadagniamo circa {gain_s:.0f} secondi.",
+]
+
+[pit.window_open]
+variants = [
+    "Si apre la finestra della sosta. L'ideale è il giro {lap}, per le {compound}.",
+    "Finestra aperta: pensiamo al box al giro {lap} per le {compound}.",
+]
+
+[pit.box_now]
+variants = [
+    "Box, box in questo giro. Montiamo le {compound}.",
+    "Rientra a fine giro, mettiamo le {compound}.",
+]
+
+[pit.box_now_rejoin]
+variants = [
+    "Box, box in questo giro per le {compound}. Rientri intorno alla P{position}.",
+    "Rientra a fine giro, mettiamo le {compound}. Dovresti uscire P{position}.",
+]
+
+[pit.exit_traffic]
+variants = [
+    "All'uscita saresti appena dietro a {driver}. Spingi nel giro di rientro.",
+    "Usciresti nel traffico, dietro a {driver}. Dacci tutto prima della corsia box.",
+]
+
+[pit.undercut_risk]
+variants = [
+    "{driver} dietro di te si è fermato. Rischio undercut: valutiamo il box al prossimo giro.",
+    "{driver} ai box, prova l'undercut su di noi. Spingi, possiamo rispondere.",
+]
+
+[pit.rival_ahead_pitted]
+variants = [
+    "{driver} davanti è ai box. Spingi adesso, proviamo l'overcut.",
+    "{driver} si è fermato. Giri veloci ora, possiamo passarlo con la sosta.",
 ]

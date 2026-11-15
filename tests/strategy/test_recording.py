@@ -20,6 +20,10 @@ def test_the_real_session_gives_the_expected_calls():
         (4, "gap.behind_close", {"driver": "HAMILTON", "gap_s": 0.3}),
         # the front left, the most loaded tyre here, above 125 C for 9.5% of lap 3
         (4, "tyre.overheating_front", {"wheel": "front_left"}),
+        # the first plan, after three laps on the softs: one stop for mediums
+        (4, "pit.plan_one_vs", {"lap": 7, "compound": "medium", "alt_stops": 2, "gain_s": 14.8}),
+        # a lap later the stop moves to lap 6; Filippo boxed at the end of lap 5
+        (5, "pit.window_open", {"lap": 6, "compound": "medium"}),
         # softs wearing 11-13 points a lap: the limit is two laps away (he stopped after one)
         (
             5,

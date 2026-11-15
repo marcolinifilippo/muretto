@@ -52,6 +52,7 @@ TERMS = {
     "compound": {compound.value for compound in VisualCompound},
     "wheel": {"front_left", "front_right", "rear_left", "rear_right"},
     "wing": {"front", "rear"},
+    "stops": {"0", "1", "2"},
 }
 
 

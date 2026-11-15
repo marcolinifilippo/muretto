@@ -21,6 +21,11 @@ rear_right = "rear right"
 front = "front"
 rear = "rear"
 
+[terms.stops]
+0 = "no stop"
+1 = "one stop"
+2 = "two stops"
+
 # --- Start and finish (strategy/rules/race.py)
 
 [race.start]
@@ -357,4 +362,78 @@ variants = [
 variants = [
     "Gearbox damage at {damage_pct} percent. Smooth on the shifts.",
     "Gearbox at {damage_pct} percent damage. Careful with the downshifts.",
+]
+
+# --- Pit stops (strategy/rules/pits.py)
+
+[pit.plan_none]
+variants = [
+    "We can go to the end without stopping, tyres around {finish_pct} percent.",
+    "Plan: no stop. We finish at about {finish_pct} percent wear.",
+]
+
+[pit.plan_one]
+variants = [
+    "Plan: one stop on lap {lap} for {compound}.",
+    "We stop once, on lap {lap}, for {compound}.",
+]
+
+[pit.plan_two]
+variants = [
+    "Plan: two stops, lap {lap} for {compound} and lap {second_lap} for {second_compound}.",
+    "Two stops: lap {lap} on to {compound}, then lap {second_lap} on to {second_compound}.",
+]
+
+[pit.plan_none_vs]
+variants = [
+    "We can go to the end without stopping, tyres around {finish_pct} percent. About {gain_s:.0f} seconds better than {alt_stops}.",
+    "Plan: no stop, finishing at {finish_pct} percent wear. Against {alt_stops} we gain about {gain_s:.0f} seconds.",
+]
+
+[pit.plan_one_vs]
+variants = [
+    "Plan: one stop on lap {lap} for {compound}. About {gain_s:.0f} seconds better than {alt_stops}.",
+    "We stop once, on lap {lap}, for {compound}. Against {alt_stops} we gain about {gain_s:.0f} seconds.",
+]
+
+[pit.plan_two_vs]
+variants = [
+    "Plan: two stops, lap {lap} for {compound} and lap {second_lap} for {second_compound}. About {gain_s:.0f} seconds better than {alt_stops}.",
+    "Two stops: lap {lap} on to {compound}, lap {second_lap} on to {second_compound}. Against {alt_stops} we gain about {gain_s:.0f} seconds.",
+]
+
+[pit.window_open]
+variants = [
+    "The pit window is open. Lap {lap} is ideal, for {compound}.",
+    "Window open: we're thinking of boxing on lap {lap} for {compound}.",
+]
+
+[pit.box_now]
+variants = [
+    "Box, box this lap. We go on to {compound}.",
+    "Pit at the end of this lap, {compound} going on.",
+]
+
+[pit.box_now_rejoin]
+variants = [
+    "Box, box this lap for {compound}. You'll come out around P{position}.",
+    "Pit at the end of this lap, {compound} going on. You should rejoin P{position}.",
+]
+
+[pit.exit_traffic]
+variants = [
+    "You'd rejoin right behind {driver}. Push on the in-lap.",
+    "You'd come out in traffic, behind {driver}. Everything you've got before the pit entry.",
+]
+
+[pit.undercut_risk]
+variants = [
+    "{driver} behind has stopped. Undercut threat: we look at boxing next lap.",
+    "{driver} is in the pits, trying the undercut on us. Push, we can respond.",
+]
+
+[pit.rival_ahead_pitted]
+variants = [
+    "{driver} ahead has pitted. Push now, let's try the overcut.",
+    "{driver} has stopped. Quick laps now, we can get them with our stop.",
 ]

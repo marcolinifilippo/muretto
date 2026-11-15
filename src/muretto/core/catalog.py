@@ -15,6 +15,19 @@ sentences. Placeholders use Python format syntax and are filled from the data::
         "Stai recuperando su {driver}, distacco {gap_s:.1f} secondi.",
         "{driver} è a {gap_s:.1f}. Continua così.",
     ]
+
+Some data values are words the game uses in English (a compound, a wheel). A
+``[terms.<name>]`` table translates them, in any file of the language::
+
+    [terms.compound]
+    soft = "morbide"
+    medium = "medie"
+
+The table is chosen by the name of the data key: ``compound`` uses
+``terms.compound``, and so do ``new_compound`` or ``from_compound`` (the longest
+``_``-separated ending that has a table). A value missing from its table is a
+``CatalogError``: the sentence would otherwise speak English. Enum values are
+looked up by their ``value``. A table name is unique across the files of a language.
 """
 
 from __future__ import annotations
@@ -23,6 +36,7 @@ import random
 import string
 import tomllib
 from collections.abc import Mapping
+from enum import Enum
 from pathlib import Path
 from typing import Any
 
@@ -39,8 +53,14 @@ class Catalog:
         self,
         phrases: Mapping[str, Mapping[str, tuple[str, ...]]],
         rng: random.Random | None = None,
+        terms: Mapping[str, Mapping[str, Mapping[str, str]]] | None = None,
     ) -> None:
         self._phrases = {lang: dict(types) for lang, types in phrases.items()}
+        # lang -> table -> game value -> word
+        self._terms = {
+            lang: {table: dict(words) for table, words in tables.items()}
+            for lang, tables in (terms or {}).items()
+        }
         self._rng = rng or random.Random()
         self._last: dict[tuple[str, str], int] = {}
 
@@ -49,20 +69,32 @@ class Catalog:
         """Load every ``<root>/<lang>/*.toml``. The default root ships with the package."""
         root = Path(root) if root is not None else DEFAULT_ROOT
         phrases: dict[str, dict[str, tuple[str, ...]]] = {}
+        terms: dict[str, dict[str, dict[str, str]]] = {}
         if root.is_dir():
             for folder in sorted(p for p in root.iterdir() if p.is_dir()):
                 types: dict[str, tuple[str, ...]] = {}
+                tables: dict[str, dict[str, str]] = {}
                 origin: dict[str, Path] = {}
                 for file in sorted(folder.glob("*.toml")):
-                    for event_type, variants in _read_file(file).items():
+                    file_types, file_terms = _read_file(file)
+                    for event_type, variants in file_types.items():
                         if event_type in types:
                             raise CatalogError(
                                 f"{file}: '{event_type}' is already defined in {origin[event_type]}"
                             )
                         types[event_type] = variants
                         origin[event_type] = file
+                    for table, words in file_terms.items():
+                        name = f"terms.{table}"
+                        if name in origin:
+                            raise CatalogError(
+                                f"{file}: '{name}' is already defined in {origin[name]}"
+                            )
+                        tables[table] = words
+                        origin[name] = file
                 phrases[folder.name] = types
-        return cls(phrases, rng)
+                terms[folder.name] = tables
+        return cls(phrases, rng, terms)
 
     @property
     def languages(self) -> tuple[str, ...]:
@@ -70,6 +102,10 @@ class Catalog:
 
     def types(self, lang: str) -> frozenset[str]:
         return frozenset(self._phrases.get(lang, {}))
+
+    def terms(self, lang: str, table: str) -> Mapping[str, str]:
+        """The words of ``[terms.<table>]`` in ``lang``, empty if there is no such table."""
+        return dict(self._terms.get(lang, {}).get(table, {}))
 
     def render(self, event_type: str, data: Mapping[str, Any] | None, lang: str) -> str:
         """Pick a variant (not the one used last time) and fill in the data."""
@@ -81,14 +117,31 @@ class Catalog:
         choices = [i for i in range(len(variants)) if i != last] or [0]
         index = self._rng.choice(choices)
         self._last[(lang, event_type)] = index
+        values = {key: self._translate(event_type, lang, key, v) for key, v in (data or {}).items()}
         try:
-            return variants[index].format_map(data or {})
+            return variants[index].format_map(values)
         except KeyError as exc:
             raise CatalogError(
                 f"phrase '{event_type}' ({lang}) needs {exc.args[0]!r}, missing from the data"
             ) from None
         except (ValueError, TypeError, IndexError, AttributeError) as exc:
             raise CatalogError(f"phrase '{event_type}' ({lang}) cannot be rendered: {exc}") from exc
+
+    def _translate(self, event_type: str, lang: str, key: str, value: Any) -> Any:
+        tables = self._terms.get(lang, {})
+        parts = key.split("_")
+        for start in range(len(parts)):
+            table = "_".join(parts[start:])
+            if table in tables:
+                word = value.value if isinstance(value, Enum) else value
+                try:
+                    return tables[table][str(word)]
+                except KeyError:
+                    raise CatalogError(
+                        f"phrase '{event_type}' ({lang}): no word for {key}={word!r} "
+                        f"in [terms.{table}]"
+                    ) from None
+        return value
 
     def placeholders(self, event_type: str, lang: str) -> frozenset[str]:
         """Every data key used by any variant of the phrase."""
@@ -104,7 +157,8 @@ class Catalog:
         """Problems that make the catalog inconsistent. An empty list means all good.
 
         Every type of the reference language must exist in the others, and no other
-        language may use a placeholder the reference does not provide.
+        language may use a placeholder the reference does not provide. The same goes
+        for the ``terms`` tables and their words.
         """
         problems: list[str] = []
         for lang in languages:
@@ -125,18 +179,52 @@ class Catalog:
                     problems.append(
                         f"'{event_type}' in '{lang}' uses {sorted(extra)}, unknown to '{reference}'"
                     )
+            problems.extend(self._check_terms(lang, reference))
+        return problems
+
+    def _check_terms(self, lang: str, reference: str) -> list[str]:
+        problems: list[str] = []
+        ours, theirs = self._terms.get(reference, {}), self._terms.get(lang, {})
+        for table in sorted(set(ours) | set(theirs)):
+            if table not in theirs:
+                problems.append(f"'terms.{table}' is missing in '{lang}'")
+            elif table not in ours:
+                problems.append(f"'terms.{table}' is in '{lang}' but not in '{reference}'")
+            else:
+                for word in sorted(set(ours[table]) - set(theirs[table])):
+                    problems.append(f"'terms.{table}.{word}' is missing in '{lang}'")
+                for word in sorted(set(theirs[table]) - set(ours[table])):
+                    problems.append(
+                        f"'terms.{table}.{word}' is in '{lang}' but not in '{reference}'"
+                    )
         return problems
 
 
-def _read_file(file: Path) -> dict[str, tuple[str, ...]]:
+def _read_file(file: Path) -> tuple[dict[str, tuple[str, ...]], dict[str, dict[str, str]]]:
+    """The phrases and the ``terms`` tables of one file."""
     try:
         with file.open("rb") as handle:
             data = tomllib.load(handle)
     except tomllib.TOMLDecodeError as exc:
         raise CatalogError(f"{file}: not valid TOML: {exc}") from exc
+    terms = _read_terms(file, data.pop("terms", {}))
     found: dict[str, tuple[str, ...]] = {}
     _flatten(file, "", data, found)
-    return found
+    return found, terms
+
+
+def _read_terms(file: Path, node: Any) -> dict[str, dict[str, str]]:
+    if not isinstance(node, Mapping):
+        raise CatalogError(f"{file}: 'terms' must be a table of tables")
+    tables: dict[str, dict[str, str]] = {}
+    for table, words in node.items():
+        if not isinstance(words, Mapping) or not words:
+            raise CatalogError(f"{file}: 'terms.{table}' must be a non-empty table of words")
+        for word, text in words.items():
+            if not isinstance(text, str) or not text.strip():
+                raise CatalogError(f"{file}: 'terms.{table}.{word}' must be a non-empty string")
+        tables[table] = dict(words)
+    return tables
 
 
 def _flatten(file: Path, prefix: str, node: Mapping[str, Any], found: dict) -> None:

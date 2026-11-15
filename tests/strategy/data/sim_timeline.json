@@ -1,0 +1,245 @@
+[
+ {
+  "t": 0.5,
+  "lap": 1,
+  "type": "race.start_rain",
+  "priority": "NORMAL",
+  "key": "race.start_rain",
+  "data": {
+   "position": 6,
+   "total_laps": 12,
+   "compound": "medium",
+   "minutes": 15
+  }
+ },
+ {
+  "t": 96.5,
+  "lap": 2,
+  "type": "gap.behind_close",
+  "priority": "NORMAL",
+  "key": "gap.behind_close:7",
+  "data": {
+   "driver": "Sainz",
+   "gap_s": 0.3
+  }
+ },
+ {
+  "t": 96.5,
+  "lap": 2,
+  "type": "weather.rain_soon",
+  "priority": "NORMAL",
+  "key": "weather.rain_soon",
+  "data": {
+   "minutes": 10
+  }
+ },
+ {
+  "t": 96.5,
+  "lap": 2,
+  "type": "fuel.plenty",
+  "priority": "LOW",
+  "key": "fuel.plenty",
+  "data": {
+   "margin_laps": 1.1
+  }
+ },
+ {
+  "t": 187.5,
+  "lap": 3,
+  "type": "gap.ahead_close",
+  "priority": "NORMAL",
+  "key": "gap.ahead_close:2",
+  "data": {
+   "driver": "Verstappen",
+   "gap_s": 0.4
+  }
+ },
+ {
+  "t": 187.5,
+  "lap": 3,
+  "type": "gap.behind_close",
+  "priority": "NORMAL",
+  "key": "gap.behind_close:5",
+  "data": {
+   "driver": "Hamilton",
+   "gap_s": 0.1
+  }
+ },
+ {
+  "t": 232.5,
+  "lap": 3,
+  "type": "sc.deployed",
+  "priority": "CRITICAL",
+  "key": "sc.deployed",
+  "data": {}
+ },
+ {
+  "t": 232.5,
+  "lap": 3,
+  "type": "sc.box",
+  "priority": "HIGH",
+  "key": "sc.box",
+  "data": {}
+ },
+ {
+  "t": 532.5,
+  "lap": 5,
+  "type": "sc.ending",
+  "priority": "HIGH",
+  "key": "sc.ending",
+  "data": {}
+ },
+ {
+  "t": 605.5,
+  "lap": 5,
+  "type": "weather.rain_started",
+  "priority": "NORMAL",
+  "key": "weather.rain_started",
+  "data": {}
+ },
+ {
+  "t": 610.5,
+  "lap": 6,
+  "type": "sc.green",
+  "priority": "HIGH",
+  "key": "sc.green",
+  "data": {}
+ },
+ {
+  "t": 618.5,
+  "lap": 6,
+  "type": "overtake.made",
+  "priority": "LOW",
+  "key": "overtake.made:19",
+  "data": {
+   "driver": "Colapinto",
+   "position": 9
+  }
+ },
+ {
+  "t": 628.5,
+  "lap": 6,
+  "type": "overtake.made",
+  "priority": "LOW",
+  "key": "overtake.made:17",
+  "data": {
+   "driver": "Stroll",
+   "position": 8
+  }
+ },
+ {
+  "t": 714.5,
+  "lap": 7,
+  "type": "gap.ahead_close",
+  "priority": "NORMAL",
+  "key": "gap.ahead_close:1",
+  "data": {
+   "driver": "Norris",
+   "gap_s": 0.6
+  }
+ },
+ {
+  "t": 714.5,
+  "lap": 7,
+  "type": "gap.behind_close",
+  "priority": "NORMAL",
+  "key": "gap.behind_close:7",
+  "data": {
+   "driver": "Sainz",
+   "gap_s": 0.1
+  }
+ },
+ {
+  "t": 764.5,
+  "lap": 7,
+  "type": "overtake.made",
+  "priority": "LOW",
+  "key": "overtake.made:1",
+  "data": {
+   "driver": "Norris",
+   "position": 1
+  }
+ },
+ {
+  "t": 829.5,
+  "lap": 8,
+  "type": "race.laps_to_go",
+  "priority": "NORMAL",
+  "key": "race.laps_to_go:5",
+  "data": {
+   "laps": 5
+  }
+ },
+ {
+  "t": 941.5,
+  "lap": 9,
+  "type": "gap.behind_close",
+  "priority": "NORMAL",
+  "key": "gap.behind_close:1",
+  "data": {
+   "driver": "Norris",
+   "gap_s": 0.4
+  }
+ },
+ {
+  "t": 1038.5,
+  "lap": 10,
+  "type": "race.laps_to_go",
+  "priority": "NORMAL",
+  "key": "race.laps_to_go:3",
+  "data": {
+   "laps": 3
+  }
+ },
+ {
+  "t": 1159.5,
+  "lap": 11,
+  "type": "overtake.lost",
+  "priority": "NORMAL",
+  "key": "overtake.lost:1",
+  "data": {
+   "driver": "Norris",
+   "position": 8
+  }
+ },
+ {
+  "t": 1232.0,
+  "lap": 12,
+  "type": "race.last_lap",
+  "priority": "HIGH",
+  "key": "race.last_lap",
+  "data": {}
+ },
+ {
+  "t": 1232.0,
+  "lap": 12,
+  "type": "gap.ahead_close",
+  "priority": "NORMAL",
+  "key": "gap.ahead_close:1",
+  "data": {
+   "driver": "Norris",
+   "gap_s": 0.4
+  }
+ },
+ {
+  "t": 1232.0,
+  "lap": 12,
+  "type": "gap.behind_close",
+  "priority": "NORMAL",
+  "key": "gap.behind_close:4",
+  "data": {
+   "driver": "Russell",
+   "gap_s": 0.9
+  }
+ },
+ {
+  "t": 1329.5,
+  "lap": 12,
+  "type": "race.finished_points",
+  "priority": "HIGH",
+  "key": "race.finished_points",
+  "data": {
+   "position": 8
+  }
+ }
+]

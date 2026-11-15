@@ -1,0 +1,490 @@
+# Phrases for the events of the strategy rules. Owned by the strategy area.
+# Format: see src/muretto/core/catalog.py. Each table name is an event type
+# declared in src/muretto/strategy/rules/, and the placeholders are the keys of
+# its data (the "example" of its EventSpec).
+
+# Words for the values in the data, see "Termini" in docs/CONTRACTS.md.
+[terms.compound]
+soft = "morbide"
+medium = "medie"
+hard = "dure"
+intermediate = "intermedie"
+wet = "full wet"
+
+[terms.wheel]
+front_left = "anteriore sinistra"
+front_right = "anteriore destra"
+rear_left = "posteriore sinistra"
+rear_right = "posteriore destra"
+
+[terms.wing]
+front = "anteriore"
+rear = "posteriore"
+
+[terms.stops]
+0 = "non fermarsi"
+1 = "una sosta"
+2 = "due soste"
+
+# --- Partenza e arrivo (strategy/rules/race.py)
+
+[race.start]
+variants = [
+    "Partiamo dalla P{position} con le {compound}, {total_laps} giri. Concentrazione sulla partenza.",
+    "Casella numero {position}, gomme {compound}, gara di {total_laps} giri. Buona partenza.",
+]
+
+[race.start_dry]
+variants = [
+    "Partiamo dalla P{position} con le {compound}, {total_laps} giri. Previsto asciutto fino alla fine.",
+    "P{position} in griglia, gomme {compound}, {total_laps} giri. Niente pioggia in vista.",
+    "{total_laps} giri, si parte dalla P{position} con le {compound}. Il meteo dovrebbe restare asciutto.",
+]
+
+[race.start_rain]
+variants = [
+    "Partiamo dalla P{position} con le {compound}, {total_laps} giri. Possibile pioggia tra circa {minutes} minuti.",
+    "P{position} in griglia, gomme {compound}, {total_laps} giri. Il radar dà pioggia tra {minutes} minuti, ti aggiorno.",
+]
+
+[race.start_wet]
+variants = [
+    "Partiamo dalla P{position} sul bagnato con le {compound}, {total_laps} giri. Attenzione alla prima curva.",
+    "Pista bagnata, {total_laps} giri, si parte dalla P{position} con le {compound}. Con calma al via.",
+]
+
+[race.laps_to_go]
+variants = [
+    "Mancano {laps} giri.",
+    "{laps} giri alla fine, teniamo il ritmo.",
+    "Ancora {laps} giri.",
+]
+
+[race.last_lap]
+variants = [
+    "Ultimo giro, portala a casa.",
+    "Ultimo giro. Concentrazione fino alla bandiera.",
+]
+
+[race.won]
+variants = [
+    "Vittoria! Grandissima gara!",
+    "Abbiamo vinto! Che gara, complimenti!",
+]
+
+[race.finished_podium]
+variants = [
+    "Bandiera a scacchi, P{position}! Siamo sul podio, ottimo lavoro.",
+    "P{position} al traguardo, è podio! Grande gara.",
+]
+
+[race.finished_points]
+variants = [
+    "Bandiera a scacchi, P{position}. Punti portati a casa.",
+    "Traguardo in P{position}, sono punti. Buon lavoro.",
+]
+
+[race.finished]
+variants = [
+    "Bandiera a scacchi, chiudiamo in P{position}.",
+    "Arriviamo P{position}. Ne parliamo dopo.",
+]
+
+# --- Distacchi e sorpassi (strategy/rules/gaps.py)
+
+[gap.ahead_close]
+variants = [
+    "{driver} è a {gap_s:.1f}, sei sotto il secondo.",
+    "Sei a {gap_s:.1f} da {driver}. Puoi attaccare.",
+    "{driver} davanti a {gap_s:.1f}.",
+]
+
+[gap.behind_close]
+variants = [
+    "{driver} è a {gap_s:.1f} dietro di te. Difendi.",
+    "Attenzione, {driver} a {gap_s:.1f}.",
+    "{driver} sotto il secondo, {gap_s:.1f}. Copri l'interno.",
+]
+
+[gap.ahead_closing]
+variants = [
+    "Stai recuperando su {driver}: {gap_s:.1f}, guadagni {rate_s:.1f} al giro.",
+    "{driver} a {gap_s:.1f}. Guadagni {rate_s:.1f} al giro, continua così.",
+]
+
+[gap.ahead_pulling_away]
+variants = [
+    "{driver} si allontana, ora a {gap_s:.1f}. Perdiamo {rate_s:.1f} al giro.",
+    "{driver} a {gap_s:.1f}, ci prende {rate_s:.1f} al giro.",
+]
+
+[gap.behind_closing]
+variants = [
+    "{driver} ti sta riprendendo: è a {gap_s:.1f}, recupera {rate_s:.1f} al giro.",
+    "Occhio a {driver}, {gap_s:.1f} dietro e guadagna {rate_s:.1f} al giro.",
+]
+
+[gap.behind_dropping]
+variants = [
+    "Stai staccando {driver}, ora a {gap_s:.1f}.",
+    "Bene, {driver} perde {rate_s:.1f} al giro. È a {gap_s:.1f}.",
+]
+
+[overtake.made]
+variants = [
+    "Bel sorpasso su {driver}, sei P{position}.",
+    "Fatta su {driver}. Ora P{position}.",
+    "P{position}, {driver} è dietro.",
+]
+
+[overtake.lost]
+variants = [
+    "{driver} ti ha passato, sei P{position}.",
+    "Persa la posizione con {driver}. Ora P{position}.",
+]
+
+# --- Gomme (strategy/rules/tyres.py)
+
+[tyre.wear]
+variants = [
+    "Usura al {wear_pct} per cento, la più consumata è la gomma {wheel}.",
+    "Gomme al {wear_pct} per cento di usura. La peggiore è la {wheel}.",
+]
+
+[tyre.wear_to_finish]
+variants = [
+    "Usura al {wear_pct} per cento sulla gomma {wheel}. Di questo passo arriviamo in fondo con circa il {finish_pct}.",
+    "Gomme al {wear_pct} per cento, peggiore la {wheel}. Arrivano alla fine, intorno al {finish_pct} per cento.",
+]
+
+[tyre.wear_limit_in]
+variants = [
+    "Usura al {wear_pct} per cento sulla gomma {wheel}. Di questo passo arriviamo al {limit_pct} per cento tra circa {laps} giri.",
+    "Gomme al {wear_pct} per cento, peggiore la {wheel}. Al {limit_pct} per cento tra {laps} giri circa.",
+]
+
+[tyre.at_limit]
+variants = [
+    "Gomme al limite, {wear_pct} per cento. Box, box in questo giro.",
+    "Usura al {wear_pct} per cento, non possiamo andare avanti così. Box in questo giro.",
+]
+
+[tyre.overheating_front]
+variants = [
+    "Gomma {wheel} in surriscaldamento. Meno sterzo e ingressi più puliti.",
+    "La {wheel} è troppo calda. Risparmia l'anteriore in curva.",
+]
+
+[tyre.overheating_rear]
+variants = [
+    "Gomma {wheel} in surriscaldamento. Gas più progressivo in uscita di curva.",
+    "La {wheel} è troppo calda. Dolce con l'acceleratore nelle curve lente.",
+]
+
+# --- Carburante (strategy/rules/fuel.py)
+
+[fuel.save]
+variants = [
+    "Carburante corto di {short_laps:.1f} giri. Alza e lascia scorrere prima delle frenate.",
+    "Siamo sotto di {short_laps:.1f} giri di benzina. Risparmia: stacca prima e lascia scorrere.",
+]
+
+[fuel.on_target]
+variants = [
+    "Carburante a posto, arriviamo in fondo.",
+    "Benzina in linea con la fine gara.",
+]
+
+[fuel.plenty]
+variants = [
+    "Carburante abbondante, {margin_laps:.1f} giri di margine. Puoi spingere.",
+    "Benzina in avanzo di {margin_laps:.1f} giri, nessun risparmio: spingi.",
+]
+
+# --- Meteo (strategy/rules/weather.py)
+
+[weather.rain_soon]
+variants = [
+    "Il radar dà pioggia tra circa {minutes} minuti.",
+    "Pioggia in arrivo, più o meno tra {minutes} minuti. Ti tengo aggiornato.",
+]
+
+[weather.dry_soon]
+variants = [
+    "Il radar dice che smette tra circa {minutes} minuti.",
+    "La pioggia dovrebbe finire tra {minutes} minuti. Teniamo d'occhio la pista.",
+]
+
+[weather.rain_started]
+variants = [
+    "Comincia a piovere. Attenzione alle frenate.",
+    "Pioggia in pista adesso. Occhio all'aderenza.",
+]
+
+[weather.rain_heavier]
+variants = [
+    "La pioggia aumenta. Molta attenzione.",
+    "Piove più forte adesso.",
+]
+
+[weather.rain_lighter]
+variants = [
+    "La pioggia sta calando.",
+    "Piove meno adesso.",
+]
+
+[weather.rain_stopped]
+variants = [
+    "Ha smesso di piovere. La pista andrà ad asciugarsi.",
+    "Niente più pioggia. Vediamo come asciuga la traiettoria.",
+]
+
+[tyre.crossover_wet]
+variants = [
+    "Chi ha le {compound} gira {gain_s:.1f} secondi più veloce. Valuta il box per le {compound}.",
+    "Le {compound} sono più veloci di {gain_s:.1f} al giro. È il momento di cambiare.",
+]
+
+[tyre.crossover_dry]
+variants = [
+    "Chi è passato alle {compound} gira {gain_s:.1f} secondi più veloce. È ora delle slick.",
+    "Le slick sono più veloci di {gain_s:.1f} al giro, chi ha le {compound} ci guadagna. Valuta il box.",
+]
+
+# --- Safety car, virtual safety car, bandiera rossa (strategy/rules/safety.py)
+
+[sc.deployed]
+variants = [
+    "Safety car, safety car. Rallenta e niente sorpassi.",
+    "Safety car in pista. Rispetta il delta, niente sorpassi.",
+]
+
+[vsc.deployed]
+variants = [
+    "Virtual safety car. Rispetta il delta.",
+    "VSC, VSC. Rallenta e tieni il delta positivo.",
+]
+
+[sc.ending]
+variants = [
+    "La safety car rientra in questo giro. Preparati alla ripartenza.",
+    "Safety car dentro a fine giro. Scalda le gomme, si riparte.",
+]
+
+[vsc.ending]
+variants = [
+    "La virtual safety car sta per finire. Preparati.",
+    "Fine VSC in arrivo, preparati a spingere.",
+]
+
+[sc.green]
+variants = [
+    "Bandiera verde, si riparte. Spingi.",
+    "Verde, verde. Gara ripresa.",
+]
+
+[sc.box]
+variants = [
+    "Con la safety car la sosta costa poco. Box, box.",
+    "Occasione per fermarci sotto safety car. Box in questo giro.",
+]
+
+[vsc.box]
+variants = [
+    "Con la virtual safety car la sosta costa meno. Valuta il box in questo giro.",
+    "VSC: possiamo fermarci perdendo meno tempo. Box se puoi.",
+]
+
+[race.red_flag]
+variants = [
+    "Bandiera rossa, bandiera rossa. Rallenta e rientra ai box.",
+    "Gara sospesa, bandiera rossa. Piano fino alla corsia box.",
+]
+
+# --- Penalità e danni (strategy/rules/penalties.py)
+
+[penalty.time]
+variants = [
+    "Penalità di {seconds} secondi. In totale siamo a {total_s}.",
+    "Ci hanno dato {seconds} secondi di penalità, {total_s} in tutto. Teniamo un margine su chi è dietro.",
+]
+
+[penalty.warnings]
+variants = [
+    "Siamo a {count} avvisi. Attenzione ai limiti della pista.",
+    "Avviso numero {count}. Resta dentro le linee bianche.",
+]
+
+[penalty.drive_through]
+variants = [
+    "Drive through. Va scontato nei prossimi giri.",
+    "Ci hanno dato un drive through. Rientra quando te lo dico.",
+]
+
+[penalty.stop_go]
+variants = [
+    "Penalità stop and go. Va scontata nei prossimi giri.",
+    "Ci hanno dato uno stop and go da scontare.",
+]
+
+[penalty.drive_through_due]
+variants = [
+    "Ricorda il drive through da scontare.",
+    "Il drive through è ancora da fare.",
+]
+
+[penalty.stop_go_due]
+variants = [
+    "Ricorda lo stop and go da scontare.",
+    "Lo stop and go è ancora da fare.",
+]
+
+[damage.wing]
+variants = [
+    "Danno all'ala {wing}, {damage_pct} per cento.",
+    "Abbiamo l'ala {wing} danneggiata al {damage_pct} per cento. Si può continuare.",
+]
+
+[damage.wing_box]
+variants = [
+    "Ala {wing} danneggiata al {damage_pct} per cento. Box per cambiarla.",
+    "Danno serio all'ala {wing}, {damage_pct} per cento. Rientra per l'ala nuova.",
+]
+
+[damage.floor]
+variants = [
+    "Danno al fondo, {damage_pct} per cento. Perdiamo carico, guida pulito.",
+    "Fondo danneggiato al {damage_pct} per cento. Meno carico in curva.",
+]
+
+[damage.engine]
+variants = [
+    "Motore al {damage_pct} per cento di danno. Gestiscilo.",
+    "Danno al motore, {damage_pct} per cento. Evita i fuori giri.",
+]
+
+[damage.gearbox]
+variants = [
+    "Cambio al {damage_pct} per cento di danno. Cambiate dolci.",
+    "Danno al cambio, {damage_pct} per cento. Attenzione con le scalate.",
+]
+
+# --- Soste (strategy/rules/pits.py)
+
+[pit.plan_none]
+variants = [
+    "Possiamo arrivare in fondo senza fermarci, con le gomme intorno al {finish_pct} per cento.",
+    "Piano: nessuna sosta. Arriviamo alla fine con circa il {finish_pct} per cento di usura.",
+]
+
+[pit.plan_one]
+variants = [
+    "Piano: una sosta al giro {lap} per le {compound}.",
+    "Ci fermiamo una volta, al giro {lap}, per montare le {compound}.",
+]
+
+[pit.plan_two]
+variants = [
+    "Piano: due soste, al giro {lap} per le {compound} e al giro {second_lap} per le {second_compound}.",
+    "Facciamo due soste: giro {lap} con le {compound}, poi giro {second_lap} con le {second_compound}.",
+]
+
+[pit.plan_none_vs]
+variants = [
+    "Possiamo arrivare in fondo senza fermarci, con le gomme intorno al {finish_pct} per cento. Meglio di {alt_stops} di circa {gain_s:.0f} secondi.",
+    "Piano: nessuna sosta, arriviamo al {finish_pct} per cento di usura. Rispetto a {alt_stops} guadagniamo circa {gain_s:.0f} secondi.",
+]
+
+[pit.plan_one_vs]
+variants = [
+    "Piano: una sosta al giro {lap} per le {compound}. Meglio di {alt_stops} di circa {gain_s:.0f} secondi.",
+    "Ci fermiamo una volta, al giro {lap}, per le {compound}. Rispetto a {alt_stops} guadagniamo circa {gain_s:.0f} secondi.",
+]
+
+[pit.plan_two_vs]
+variants = [
+    "Piano: due soste, al giro {lap} per le {compound} e al giro {second_lap} per le {second_compound}. Meglio di {alt_stops} di circa {gain_s:.0f} secondi.",
+    "Facciamo due soste: giro {lap} con le {compound}, giro {second_lap} con le {second_compound}. Rispetto a {alt_stops} guadagniamo circa {gain_s:.0f} secondi.",
+]
+
+[pit.window_open]
+variants = [
+    "Si apre la finestra della sosta. L'ideale è il giro {lap}, per le {compound}.",
+    "Finestra aperta: pensiamo al box al giro {lap} per le {compound}.",
+]
+
+[pit.box_now]
+variants = [
+    "Box, box in questo giro. Montiamo le {compound}.",
+    "Rientra a fine giro, mettiamo le {compound}.",
+]
+
+[pit.box_now_rejoin]
+variants = [
+    "Box, box in questo giro per le {compound}. Rientri intorno alla P{position}.",
+    "Rientra a fine giro, mettiamo le {compound}. Dovresti uscire P{position}.",
+]
+
+[pit.exit_traffic]
+variants = [
+    "All'uscita saresti appena dietro a {driver}. Spingi nel giro di rientro.",
+    "Usciresti nel traffico, dietro a {driver}. Dacci tutto prima della corsia box.",
+]
+
+[pit.undercut_risk]
+variants = [
+    "{driver} dietro di te si è fermato. Rischio undercut: valutiamo il box al prossimo giro.",
+    "{driver} ai box, prova l'undercut su di noi. Spingi, possiamo rispondere.",
+]
+
+[pit.rival_ahead_pitted]
+variants = [
+    "{driver} davanti è ai box. Spingi adesso, proviamo l'overcut.",
+    "{driver} si è fermato. Giri veloci ora, possiamo passarlo con la sosta.",
+]
+
+# --- Passo (strategy/rules/pace.py)
+
+[pace.personal_best]
+variants = [
+    "Miglior giro personale, {lap_time}. Ottimo ritmo.",
+    "{lap_time}, il tuo giro più veloce. Continua così.",
+]
+
+[pace.slower]
+variants = [
+    "Giro più lento di {loss_s:.1f} rispetto al tuo riferimento, soprattutto nel settore {sector}.",
+    "Abbiamo perso {loss_s:.1f} in questo giro, la parte più grossa nel settore {sector}.",
+]
+
+# --- Qualifica e prove libere (strategy/rules/session.py)
+
+[session.personal_best]
+variants = [
+    "{lap_time}, tuo miglior giro. Sei P{position}, a {gap_s:.3f} dal più veloce.",
+    "Miglioramento: {lap_time}. P{position}, {gap_s:.3f} dalla vetta.",
+]
+
+[session.fastest]
+variants = [
+    "{lap_time}! Sei il più veloce.",
+    "Giro in {lap_time}, primo tempo. Ottimo.",
+]
+
+[session.lap_invalidated]
+variants = [
+    "Giro cancellato per i limiti della pista.",
+    "Questo giro non vale, cancellato.",
+]
+
+[session.traffic]
+variants = [
+    "Traffico: {driver} a {gap_s:.1f} secondi davanti.",
+    "Attenzione, {driver} poco davanti, a {gap_s:.1f}.",
+]
+
+[session.minutes_left]
+variants = [
+    "Mancano {minutes} minuti alla fine della sessione.",
+    "Ultimi {minutes} minuti. Organizziamo l'ultimo tentativo.",
+]

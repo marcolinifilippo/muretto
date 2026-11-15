@@ -31,3 +31,10 @@ def test_brief_and_prompt_carry_the_plan():
     assert "Strategy (computed" in build_brief(state, strategy=strategy_lines(state))
     system = build_messages("it", state, [], [], "posso mettere le hard?")[0]["content"]
     assert "Strategy (computed" in system and "riga 'Strategy'" in system
+
+
+def test_compound_comparison_line():
+    lines = strategy_lines(sample_race_state())
+    compare = [line for line in lines if line.startswith("Compound at the next stop")]
+    assert compare and "(the plan)" in compare[0]
+    assert "+" in compare[0] and "s" in compare[0]

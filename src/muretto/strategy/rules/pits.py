@@ -127,20 +127,20 @@ _WITH_ALTERNATIVE = {PLAN_NONE.type: PLAN_NONE_VS, PLAN_ONE.type: PLAN_ONE_VS,
 # --------------------------------------------------------------------------- plan
 
 
-def plan_for(state: RaceState) -> tuple[Plan, dict[int, Plan]] | None:
-    """The quickest plan from here, and the quickest for each number of stops."""
+def all_plans(state: RaceState) -> list[Plan]:
+    """Every plan from here, quickest first; empty when the data is not enough."""
     player, session = state.player, state.session
     compound = player.compound_visual
     if session.weather_now in RAIN or compound not in pitmodel.DRY:
-        return None
+        return []
     if player.wear_pct is None:
-        return None
+        return []
     rate = wear_rate(stint_laps(state))
     left = laps_to_go(session, player)
     if rate is None or left is None or left < 2:
-        return None
+        return []
     used = {stint.compound_visual for stint in player.stints if stint.compound_visual}
-    found = pitmodel.plans(
+    return pitmodel.plans(
         left,
         compound,  # type: ignore[arg-type]
         worst_wheel(player.wear_pct)[1],
@@ -149,6 +149,11 @@ def plan_for(state: RaceState) -> tuple[Plan, dict[int, Plan]] | None:
         used,  # type: ignore[arg-type]
         compound_rule=not (used & WET_TYRES),
     )
+
+
+def plan_for(state: RaceState) -> tuple[Plan, dict[int, Plan]] | None:
+    """The quickest plan from here, and the quickest for each number of stops."""
+    found = all_plans(state)
     if not found:
         return None
     return found[0], pitmodel.best_by_stops(found)

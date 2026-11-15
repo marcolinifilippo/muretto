@@ -58,11 +58,12 @@ Lavoro nel worktree `../muretto-conversazione`, ramo `area/04-conversazione` (pa
 - Passo 7: `llm.py`, `ChainClient` compatibile OpenAI solo con `urllib`, a pezzi (SSE). Passa al fornitore successivo con 429, errori del server, chiave rifiutata, rete assente o nessun primo pezzo entro `timeout_s`. `sentences()` dà ogni frase appena è completa. `usage.py`: richieste e token del giorno per fornitore in `sessions/llm_usage.json`, con i limiti dichiarati da Groq nelle intestazioni (`x-ratelimit-*`) e un avviso nel log al `warn_at_pct`. Provato con un server HTTP finto, compreso il limite raggiunto.
 - Passo 8 (in parte): `module.py` e `create_module`. Tasto, microfono, trascrizione, risposta locale o modello, frasi alla radio come `RadioMessage` CRITICAL senza `interrupts`. Senza rete: "non riesco a collegarmi". Test con bus vero e oggetti finti.
 
+- Passo 9: domande di prova in `conversation/evals_it.toml` (21 casi: 11 con risposta locale, 10 per il modello con le parole che la risposta deve o non deve contenere e al massimo due frasi). `uv run muretto ask eval` le esegue tutte, `--local-only` solo quelle locali (senza rete), `--provider gemini` e `--model <nome>` per confrontare. `uv run muretto ask <domanda>` fa una domanda scritta. Il riepilogo dà il tempo al primo pezzo di risposta e i consumi del giorno, con i limiti dichiarati dal fornitore. Le domande locali passano tutte; quelle per il modello **non sono ancora state provate** (mancano le chiavi). La prova ha trovato un errore: "quanto mi manca dal primo" riceveva i distacchi davanti e dietro, ora c'è la risposta locale `conversation.gap_leader`.
+
 **Da fare**
 
 1. Comandi a voce e "ripeti": servono modifiche all'area 3 (vedi Richieste).
-2. Passo 9: domande di prova con risposta attesa, eseguibili a comando, per confrontare modelli.
-3. Passo 10: prova vera con simulatore, chiavi di Filippo e microfono alla distanza di gioco; misurare il tempo tra rilascio e primo suono (obiettivo 1 s locale, 3 s modello); README su cosa va ai servizi esterni (audio della domanda a Groq, testo e riassunto al modello).
+2. Passo 10: prova vera con simulatore, chiavi di Filippo e microfono alla distanza di gioco; misurare il tempo tra rilascio e primo suono (obiettivo 1 s locale, 3 s modello); README su cosa va ai servizi esterni (audio della domanda a Groq, testo e riassunto al modello).
 
 **Dubbi aperti**
 

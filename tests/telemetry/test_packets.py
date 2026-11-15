@@ -269,8 +269,8 @@ def test_every_used_packet_cut_short_or_padded_is_malformed(sample_datagrams):
         seen.add(packet_id)
         assert parser.parse(data[:-1]) is None
         assert parser.parse(data + b"\x00") is None
-    assert len(seen) == 9
-    assert parser.stats.malformed == 18
+    assert len(seen) == 10
+    assert parser.stats.malformed == 20
     assert parser.stats.parsed == 0
 
 
@@ -309,6 +309,27 @@ def test_text_is_cut_at_the_first_null_and_survives_bad_bytes():
     assert p._decode_text(b"\xff\xfe".ljust(32, b"\x00")) == "��"
 
 
+# ---------------------------------------------------------------------- tyre sets
+
+
+def test_tyre_sets_of_the_real_session_are_read(parsed):
+    sets = of_type(parsed, p.PacketTyreSets)
+    assert len(sets) == 16
+    first = sets[0]
+    assert len(first.sets) == p.NUM_TYRE_SETS
+    assert first.fitted_index == 8
+    assert first.sets[first.fitted_index].fitted == 1
+    # Eight soft sets (C4 actual, soft visual), unused at the start of the session.
+    assert (first.sets[0].actual_compound, first.sets[0].visual_compound) == (17, 16)
+    assert first.sets[0].wear_pct == 0 and first.sets[0].life_left_laps == 11
+    # In the race the game wears the fitted set down: wear goes up, life left goes down.
+    last = sets[-1]
+    fitted = last.sets[last.fitted_index]
+    assert (fitted.wear_pct, fitted.life_left_laps, fitted.usable_life_laps) == (24, 8, 12)
+    assert sum(one.fitted for one in last.sets) == 1
+    assert last.sets[0].lap_delta_ms < 0 < last.sets[13].lap_delta_ms  # signed, from the game
+
+
 # -------------------------------------------------------------------------- encoder
 
 
@@ -324,14 +345,14 @@ def test_encode_then_parse_gives_the_same_packet(parsed):
         data = p.encode(packet)
         assert len(data) == p._FORMAT_2025[packet.header.packet_id][0]
         assert parser.parse(data) == packet
-    assert len(seen) == 9
+    assert len(seen) == 10
     assert parser.stats.malformed == 0
 
 
 def test_encode_matches_the_game_bytes_where_we_read_them(sample_datagrams):
     """For the packets we read in full, the bytes are the game's own."""
     parser = p.Parser()
-    full = (p.PacketCarStatus, p.PacketCarDamage, p.PacketParticipants)
+    full = (p.PacketCarStatus, p.PacketCarDamage, p.PacketParticipants, p.PacketTyreSets)
     checked = 0
     for data in sample_datagrams:
         packet = parser.parse(data)

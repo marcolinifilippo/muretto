@@ -68,7 +68,7 @@ def test_session(final):
     assert session.packet_format == 2025
     assert [sample.minutes_ahead for sample in session.forecast] == [0, 5, 10, 15, 30]
     assert all(sample.weather is Weather.CLEAR for sample in session.forecast)
-    assert final.timestamp == 1000.0 + 8789
+    assert final.timestamp == 1000.0 + 8805  # one per parsed packet
 
 
 def test_player(final):
@@ -450,3 +450,56 @@ def test_used_tyres_and_missing_data():
     # A used set in qualifying: it started before lap 1, so the start is unknown.
     tracker.update(SOFT, None, 4, lap=1, lap_distance_m=0, track_length_m=5000)
     assert stint_log(tracker) == [(SOFT, None, None)]
+
+
+# ------------------------------------------------------------------- tyre damage and sets
+
+
+def test_tyre_damage_comes_from_the_car_damage_packet(final):
+    damage = final.player.tyre_damage_pct
+    assert damage is not None
+    assert (damage.front_left, damage.front_right) == (16, 7)  # game order: rear left first
+    assert (damage.rear_left, damage.rear_right) == (8, 5)
+    # The game sends damage for every car, not only the player.
+    assert all(car.tyre_damage_pct is not None for car in final.cars)
+
+
+def test_the_game_tyre_damage_follows_the_wear_in_the_real_session(sample_packets):
+    """What the recording shows: on a clean race the two are the same number.
+
+    A rule that reads ``tyre_damage_pct`` as "punctured" must not fire on the wear.
+    """
+    damages = [pk for pk in sample_packets if isinstance(pk, p.PacketCarDamage)]
+    for packet in damages:
+        car = packet.cars[PLAYER]
+        assert tuple(round(x) for x in car.tyres_wear_pct) == tuple(car.tyres_damage_pct)
+
+
+def test_the_player_has_no_tyre_sets_until_the_game_sends_them(final):
+    # The game sends the sets of one car at a time; this short sample has none of the player's.
+    assert final.player.tyre_sets is None
+    assert all(car.tyre_sets is None for car in final.cars)
+
+
+def test_tyre_sets_of_the_player(sample_packets):
+    real = [pk for pk in sample_packets if isinstance(pk, p.PacketTyreSets)][-1]
+    mine = replace(real, car_index=PLAYER)  # a real packet, addressed to the player
+    others = replace(real, car_index=3)
+    builder = StateBuilder()
+    for number, packet in enumerate([*sample_packets, mine, others]):
+        builder.feed(packet, 1000.0 + number)
+    state = builder.snapshot()
+    sets = state.player.tyre_sets
+    assert sets is not None and len(sets) == 20
+    fitted = [one for one in sets if one.fitted]
+    assert len(fitted) == 1
+    assert (fitted[0].compound_visual, fitted[0].compound_actual) == (
+        VisualCompound.SOFT,
+        ActualCompound.C4,
+    )
+    assert (fitted[0].wear_pct, fitted[0].life_left_laps, fitted[0].usable_laps) == (24, 8, 12)
+    assert sum(one.available for one in sets) == 13
+    wet = [one for one in sets if one.compound_actual is ActualCompound.WET]
+    assert len(wet) == 3 and all(one.wear_pct == 0 for one in wet)
+    # Only the player's own sets are published.
+    assert state.cars[3].tyre_sets is None

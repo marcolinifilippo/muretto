@@ -117,3 +117,8 @@ def test_config_ranges_are_checked() -> None:
         RadioConfig(quiet_throttle_min=1.5)
     with pytest.raises(ValueError):
         RadioConfig(ptt_max_s=-1)
+    with pytest.raises(ValueError):
+        RadioConfig(repeat_action=13)
+    with pytest.raises(ValueError):
+        RadioConfig(repeat_action=3, mute_action=3)
+    RadioConfig(repeat_action=0, mute_action=0)  # both off is fine

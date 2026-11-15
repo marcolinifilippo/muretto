@@ -63,6 +63,12 @@ voice_it = ""
 voice_en = ""
 # How many phrases already spoken are kept in memory to be repeated instantly.
 cached_phrases = 64
+# Controller buttons, as UDP Actions (1 to 12) assigned in the game under
+# Settings > Controls. 0 turns a control off. Must differ from [telemetry] ptt_action.
+# Repeat: the engineer says the last message again.
+repeat_action = 2
+# Mute: press once to silence the radio (critical calls still come through), again to undo.
+mute_action = 4
 
 [audio]
 # Where the engineer's voice comes out: "local" (this computer). Discord comes later.

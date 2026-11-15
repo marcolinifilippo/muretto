@@ -10,6 +10,7 @@ import pytest
 from muretto.app import AppContext
 from muretto.core.bus import (
     ENGINEER_EVENT,
+    GAME_EVENT,
     PTT_PRESSED,
     PTT_RELEASED,
     RADIO_MESSAGE,
@@ -21,7 +22,14 @@ from muretto.core.catalog import Catalog
 from muretto.core.config import Config
 from muretto.core.interfaces import AudioClip
 from muretto.core.testing import sample_race_state
-from muretto.core.types import EngineerEvent, MessageSource, Priority, RadioMessage
+from muretto.core.types import (
+    EngineerEvent,
+    GameEvent,
+    GameEventType,
+    MessageSource,
+    Priority,
+    RadioMessage,
+)
 from muretto.radio.module import RadioModule
 
 PHRASES = {
@@ -29,8 +37,16 @@ PHRASES = {
         "gap.ahead_closing": ("{driver} a {gap_s:.1f}.",),
         "tyre.wear_high": ("Gomme al {wear_pct:.0f}%.",),
         "safety_car.deployed": ("Safety car!",),
+        "system.nothing_to_repeat": ("Niente da ripetere.",),
+        "system.radio_muted": ("Silenzio radio.",),
+        "system.radio_unmuted": ("Radio attiva.",),
     }
 }
+
+
+def button(action: int, pressed: bool = True) -> GameEvent:
+    return GameEvent(type=GameEventType.UDP_ACTION, timestamp=time.time(),
+                     data={"action": action, "pressed": pressed})  # fmt: skip
 
 
 class FakeTTS:
@@ -203,3 +219,60 @@ async def test_failing_synthesis_does_not_stop_the_radio(radio) -> None:
     await h.bus.publish(RADIO_MESSAGE, message("ok"))
     await h.wait_for(1)
     assert h.spoken == ["ok"]
+
+
+async def test_repeat_button_says_the_last_message_again(radio) -> None:
+    h = await radio()
+    await h.bus.publish(GAME_EVENT, button(2))
+    await h.wait_for(1)
+    await h.bus.publish(RADIO_MESSAGE, message("Box questo giro."))
+    await h.wait_for(2)
+    await h.bus.publish(GAME_EVENT, button(2, pressed=False))  # release does nothing
+    await h.bus.publish(GAME_EVENT, button(2))
+    await h.wait_for(3)
+    await h.bus.publish(GAME_EVENT, button(2))  # a repeat is not what gets repeated
+    await h.wait_for(4)
+    assert h.spoken == ["Niente da ripetere.", "Box questo giro.", "Box questo giro.",
+                        "Box questo giro."]  # fmt: skip
+
+
+async def test_repeat_does_not_wait_for_a_straight(radio) -> None:
+    h = await radio()
+    await h.bus.publish(RADIO_MESSAGE, message("Gomme ok."))
+    await h.wait_for(1)
+    base = sample_race_state()
+    await h.bus.publish(STATE_UPDATED, replace(base, player=replace(base.player, steer=0.8)))
+    await h.bus.publish(GAME_EVENT, button(2))
+    await h.wait_for(2)
+    assert h.spoken == ["Gomme ok.", "Gomme ok."]
+
+
+async def test_mute_keeps_only_critical_calls(radio) -> None:
+    output = FakeOutput(play_s=5.0)
+    h = await radio(output=output)
+    await h.bus.publish(RADIO_MESSAGE, message("lungo"))
+    await h.wait_for(1)
+    await h.bus.publish(RADIO_MESSAGE, message("in attesa"))
+    await h.bus.publish(GAME_EVENT, button(4))
+    await h.wait_for(2)
+    assert h.module.muted
+    assert output.stopped >= 1  # the long message was cut off
+    output.play_s = 0.05
+    await h.bus.publish(RADIO_MESSAGE, message("normale", Priority.HIGH))
+    await h.bus.publish(ENGINEER_EVENT, event("safety_car.deployed", Priority.CRITICAL, "sc"))
+    await h.wait_for(3)
+    await h.bus.publish(GAME_EVENT, button(4))
+    await h.wait_for(4)
+    assert not h.module.muted
+    assert h.spoken == ["lungo", "Silenzio radio.", "Safety car!", "Radio attiva."]
+
+
+async def test_controls_follow_the_config(radio) -> None:
+    h = await radio(raw={"radio": {"repeat_action": 7, "mute_action": 0}})
+    await h.bus.publish(GAME_EVENT, button(4))
+    await h.bus.publish(GAME_EVENT, button(2))
+    await asyncio.sleep(0.3)
+    assert h.spoken == []
+    await h.bus.publish(GAME_EVENT, button(7))
+    await h.wait_for(1)
+    assert h.spoken == ["Niente da ripetere."]

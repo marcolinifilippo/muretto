@@ -39,6 +39,10 @@ class RadioConfig:
     voice_en: str = ""
     # How many synthesized phrases are kept in memory to be replayed instantly.
     cached_phrases: int = 64
+    # UDP Actions (1-12) for the radio controls, 0 to turn one off. Repeat says the
+    # last message again; mute silences everything except critical calls.
+    repeat_action: int = 2
+    mute_action: int = 4
 
     def __post_init__(self) -> None:
         if self.verbosity not in VERBOSITY_LEVELS:
@@ -53,6 +57,11 @@ class RadioConfig:
                 raise ValueError(f"{name} must be between 0 and 1")
         if self.cached_phrases < 0:
             raise ValueError("cached_phrases must not be negative")
+        for name in ("repeat_action", "mute_action"):
+            if not 0 <= getattr(self, name) <= 12:
+                raise ValueError(f"{name} must be a UDP Action from 1 to 12, or 0 for none")
+        if self.repeat_action and self.repeat_action == self.mute_action:
+            raise ValueError("repeat_action and mute_action must be different buttons")
         for name in ("quiet_hold_s", "state_stale_s", "ptt_max_s"):
             if getattr(self, name) < 0:
                 raise ValueError(f"{name} must not be negative")

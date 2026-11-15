@@ -6,3 +6,12 @@ variants = [
     "Prova radio. {driver}, mi senti?",
     "Prova radio, {driver}. Ti ricevo forte e chiaro.",
 ]
+
+[system.nothing_to_repeat]
+variants = ["Niente da ripetere per ora.", "Non ti ho ancora detto niente."]
+
+[system.radio_muted]
+variants = ["Ricevuto, silenzio radio. Ti chiamo solo per le cose critiche."]
+
+[system.radio_unmuted]
+variants = ["Radio di nuovo attiva.", "Eccomi, radio attiva."]

@@ -6,3 +6,12 @@ variants = [
     "Radio check. {driver}, do you copy?",
     "Radio check, {driver}. Loud and clear.",
 ]
+
+[system.nothing_to_repeat]
+variants = ["Nothing to repeat yet.", "I haven't told you anything yet."]
+
+[system.radio_muted]
+variants = ["Copy, radio silence. I'll only call you for critical things."]
+
+[system.radio_unmuted]
+variants = ["Radio back on.", "I'm back, radio on."]

@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 
 from muretto.core.bus import (
     ENGINEER_EVENT,
+    GAME_EVENT,
     PTT_PRESSED,
     PTT_RELEASED,
     RADIO_MESSAGE,
@@ -28,6 +29,8 @@ from muretto.core.catalog import CatalogError
 from muretto.core.interfaces import AudioOutput, TextToSpeech
 from muretto.core.types import (
     EngineerEvent,
+    GameEvent,
+    GameEventType,
     MessageSource,
     Priority,
     RaceState,
@@ -44,6 +47,9 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 TICK_S = 0.25
+# Confirmations and repeats: spoken soon, never repeated themselves.
+CONTROL_KEY = "radio.control"
+CONTROL_VALID_S = 10.0
 
 
 class RadioModule:
@@ -59,6 +65,13 @@ class RadioModule:
         self._lang = ctx.config.driver.language
         self._driver = ctx.config.driver.name
         config = ctx.config.section("radio", RadioConfig)
+        self._repeat_action = config.repeat_action
+        self._mute_action = config.mute_action
+        if ctx.config.telemetry.ptt_action in (config.repeat_action, config.mute_action):
+            logger.warning("A radio control uses the same button as the talk button")
+        self.muted = False
+        self.last_spoken: RadioMessage | None = None
+        self._controls = 0
         self.queue = MessageQueue(config, clock)
         self.gate = TalkGate(config, clock)
         self._tts = tts
@@ -70,6 +83,7 @@ class RadioModule:
     async def start(self) -> None:
         handlers = {
             ENGINEER_EVENT: self.on_engineer_event,
+            GAME_EVENT: self.on_game_event,
             RADIO_MESSAGE: self.on_radio_message,
             STATE_UPDATED: self.on_state,
             PTT_PRESSED: self.on_ptt_pressed,
@@ -127,7 +141,56 @@ class RadioModule:
     def on_session_ended(self, _: object = None) -> None:
         self.queue.clear()
 
+    def on_game_event(self, event: GameEvent) -> None:
+        if event.type is not GameEventType.UDP_ACTION or not event.data.get("pressed"):
+            return
+        action = event.data.get("action")
+        if action and action == self._repeat_action:
+            self.repeat()
+        elif action and action == self._mute_action:
+            self.toggle_mute()
+
+    # --- controls ---------------------------------------------------------
+
+    def repeat(self) -> None:
+        """Say the last message again, as soon as possible."""
+        if self.last_spoken is None:
+            self._say_control("system.nothing_to_repeat")
+        else:
+            self._say_control(text=self.last_spoken.text)
+
+    def toggle_mute(self) -> None:
+        """Mute keeps only critical calls; waiting messages are dropped."""
+        if self.muted:
+            self.muted = False
+            self._say_control("system.radio_unmuted")
+            return
+        self.queue.clear()
+        if self.queue.current is not None:
+            self._output.stop()
+        self._say_control("system.radio_muted")
+        self.muted = True
+
+    def _say_control(self, phrase: str | None = None, text: str | None = None) -> None:
+        if text is None:
+            try:
+                text = self._catalog.render(phrase, {"driver": self._driver}, self._lang)
+            except CatalogError as exc:
+                logger.warning("Radio control not spoken: %s", exc)
+                return
+        self._controls += 1
+        # CRITICAL so it passes mute, verbosity and the quiet-stretch wait; it does
+        # not interrupt, since the driver asked for it.
+        message = RadioMessage(
+            text=text, lang=self._lang, priority=Priority.CRITICAL,
+            valid_for_s=CONTROL_VALID_S, source=MessageSource.SYSTEM,
+        )  # fmt: skip
+        self._push(message, dedupe_key=f"{CONTROL_KEY}.{self._controls}")
+
     def _push(self, message: RadioMessage, **kwargs) -> None:
+        if self.muted and message.priority is not Priority.CRITICAL:
+            logger.debug("Radio muted, dropped: %s", message.text)
+            return
         result = self.queue.push(message, **kwargs)
         logger.debug("Radio %s: %s", result, message.text)
         if result is PushResult.INTERRUPT:
@@ -149,6 +212,8 @@ class RadioModule:
             if not await self._wait_until_speakable(item):
                 continue
             self.queue.start(item)
+            if not item.dedupe_key.startswith(CONTROL_KEY):
+                self.last_spoken = item.message
             try:
                 await self._bus.publish(RADIO_SPOKEN, item.message)
                 await asyncio.to_thread(self._output.play, clip)

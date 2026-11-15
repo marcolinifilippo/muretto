@@ -2,7 +2,7 @@
 
 A virtual race engineer for the F1 25 game: it reads the game's UDP telemetry, keeps track of the race, and talks to the driver over the radio. You can also ask it questions by voice.
 
-**Status:** it sees the race, it does not talk yet. Telemetry is in place: muretto reads the game's packets, follows the race and can record, replay and simulate one. Strategy and voice are not written yet.
+**Status:** it follows the race and knows what to say, but has no voice yet. muretto reads the game's packets, follows the race (and can record, replay and simulate one), and its strategy rules decide what the engineer should tell you. Those calls are only logged for now: the radio is not written yet.
 
 ## Getting started
 
@@ -22,7 +22,7 @@ To change the defaults, copy `config.example.toml` to `config.toml` and edit it.
 | Command | What it does |
 |---|---|
 | `muretto doctor` | Checks environment, configuration, UDP port and phrase catalog |
-| `muretto run` | Starts the engineer with every module that exists. For now it follows the race and logs what it sees |
+| `muretto run` | Starts the engineer with every module that exists. For now it follows the race and logs what it sees and what the engineer would say |
 | `muretto record` | Saves the game's raw telemetry to a file in `recordings/` |
 | `muretto sim` | Sends a simulated race over UDP: safety car, rain, pit stops, button presses |
 | `muretto replay FILE` | Sends a recorded session again over UDP, as if the game were running |
@@ -57,6 +57,30 @@ Start a session in the game. Every few seconds muretto logs one line with lap, p
 
 ```
 uv run muretto sim --speed 4
+```
+
+## What the engineer tells you
+
+The strategy rules turn the race into calls, logged as `Engineer:` lines during `muretto run`. All the numbers come from rules, never from a language model. In a race:
+
+- **Start and finish**: a briefing on the grid (slot, tyres, laps, forecast), five and three laps to go, the last lap, the result.
+- **Gaps**: a car coming within a second ahead or behind, gaps closing or opening over three laps, overtakes made and lost.
+- **Tyres**: wear at 40, 60 and 70 percent with how long they will last, a box call at the 75 percent limit, overheating.
+- **Fuel**: short (with lift and coast), on target, or plenty to push, from the game's own margin.
+- **Weather**: rain coming or stopping, rain starting or getting heavier, and when the cars on the other kind of tyre are a second a lap faster.
+- **Safety car and red flag**: deployed, ending, green flag, and a box call when a stop is cheap.
+- **Penalties and damage**: time penalties, warnings, drive-throughs and stop-and-gos to serve, wing, floor, engine and gearbox damage.
+- **Pit stops**: the best plan (no, one or two stops, from the wear measured in the race and the track's pit loss), the window, the box call with where you will rejoin, traffic at the exit, rivals stopping just ahead or behind.
+- **Pace**: personal bests, and laps clearly slower than your reference with the sector that cost the most.
+
+In qualifying and practice: best laps with position and gap, deleted laps, traffic as a run begins, three minutes left, and the weather.
+
+To keep the radio quiet enough, at most four non-critical calls are made per lap (critical ones always get through). Change it in `config.toml`:
+
+```toml
+[strategy]
+max_events_per_lap = 4
+low_priority_reserve = 2
 ```
 
 ## Recording a session

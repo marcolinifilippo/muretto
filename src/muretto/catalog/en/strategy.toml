@@ -1,0 +1,485 @@
+# Phrases for the events of the strategy rules. Owned by the strategy area.
+# Format: see src/muretto/core/catalog.py. Each table name is an event type
+# declared in src/muretto/strategy/rules/, and the placeholders are the keys of
+# its data (the "example" of its EventSpec).
+
+# Words for the values in the data, see "Termini" in docs/CONTRACTS.md.
+[terms.compound]
+soft = "softs"
+medium = "mediums"
+hard = "hards"
+intermediate = "inters"
+wet = "full wets"
+
+[terms.wheel]
+front_left = "front left"
+front_right = "front right"
+rear_left = "rear left"
+rear_right = "rear right"
+
+[terms.wing]
+front = "front"
+rear = "rear"
+
+[terms.stops]
+0 = "no stop"
+1 = "one stop"
+2 = "two stops"
+
+# --- Start and finish (strategy/rules/race.py)
+
+[race.start]
+variants = [
+    "Starting from P{position} on {compound}, {total_laps} laps. Focus on the start.",
+    "Grid slot {position}, {compound} on, {total_laps} laps to go. Good luck.",
+]
+
+[race.start_dry]
+variants = [
+    "Starting from P{position} on {compound}, {total_laps} laps. It should stay dry to the end.",
+    "P{position} on the grid, {compound} on, {total_laps} laps. No rain expected.",
+]
+
+[race.start_rain]
+variants = [
+    "Starting from P{position} on {compound}, {total_laps} laps. Rain possible in about {minutes} minutes.",
+    "P{position} on the grid, {compound} on, {total_laps} laps. Radar shows rain in {minutes} minutes, I'll keep you posted.",
+]
+
+[race.start_wet]
+variants = [
+    "Starting from P{position} in the wet on {compound}, {total_laps} laps. Careful into turn one.",
+    "Wet track, {total_laps} laps, starting P{position} on {compound}. Easy at the start.",
+]
+
+[race.laps_to_go]
+variants = [
+    "{laps} laps to go.",
+    "{laps} laps left, keep it up.",
+]
+
+[race.last_lap]
+variants = [
+    "Last lap, bring it home.",
+    "Final lap. Stay focused to the flag.",
+]
+
+[race.won]
+variants = [
+    "You won it! Fantastic race!",
+    "Race win! What a drive!",
+]
+
+[race.finished_podium]
+variants = [
+    "Chequered flag, P{position}! That's a podium, great job.",
+    "P{position} at the line, podium! Great race.",
+]
+
+[race.finished_points]
+variants = [
+    "Chequered flag, P{position}. Good points.",
+    "P{position} at the line, in the points. Good job.",
+]
+
+[race.finished]
+variants = [
+    "Chequered flag, we finish P{position}.",
+    "P{position} at the line. We'll talk it through later.",
+]
+
+# --- Gaps and overtakes (strategy/rules/gaps.py)
+
+[gap.ahead_close]
+variants = [
+    "{driver} is {gap_s:.1f} ahead, you're within a second.",
+    "{gap_s:.1f} to {driver}. You can attack.",
+]
+
+[gap.behind_close]
+variants = [
+    "{driver} is {gap_s:.1f} behind. Defend.",
+    "Careful, {driver} at {gap_s:.1f}.",
+]
+
+[gap.ahead_closing]
+variants = [
+    "You're catching {driver}: {gap_s:.1f}, gaining {rate_s:.1f} a lap.",
+    "{driver} at {gap_s:.1f}. Taking {rate_s:.1f} a lap out of them, keep going.",
+]
+
+[gap.ahead_pulling_away]
+variants = [
+    "{driver} is pulling away, now {gap_s:.1f}. Losing {rate_s:.1f} a lap.",
+    "{driver} at {gap_s:.1f}, gaining {rate_s:.1f} a lap on us.",
+]
+
+[gap.behind_closing]
+variants = [
+    "{driver} is catching you: {gap_s:.1f} behind, {rate_s:.1f} a lap quicker.",
+    "Watch {driver}, {gap_s:.1f} behind and gaining {rate_s:.1f} a lap.",
+]
+
+[gap.behind_dropping]
+variants = [
+    "You're pulling away from {driver}, now {gap_s:.1f}.",
+    "Good, {driver} is losing {rate_s:.1f} a lap. Gap {gap_s:.1f}.",
+]
+
+[overtake.made]
+variants = [
+    "Nice move on {driver}, P{position}.",
+    "Done, {driver} is behind. P{position}.",
+]
+
+[overtake.lost]
+variants = [
+    "{driver} got past, you're P{position}.",
+    "Lost the place to {driver}. P{position} now.",
+]
+
+# --- Tyres (strategy/rules/tyres.py)
+
+[tyre.wear]
+variants = [
+    "Tyres at {wear_pct} percent wear, the {wheel} is the worst.",
+    "Wear at {wear_pct} percent, most of it on the {wheel}.",
+]
+
+[tyre.wear_to_finish]
+variants = [
+    "Tyres at {wear_pct} percent, worst is the {wheel}. At this rate we finish at about {finish_pct} percent.",
+    "Wear at {wear_pct} percent on the {wheel}. They will make the end, around {finish_pct} percent.",
+]
+
+[tyre.wear_limit_in]
+variants = [
+    "Tyres at {wear_pct} percent, worst is the {wheel}. At this rate {limit_pct} percent in about {laps} laps.",
+    "Wear at {wear_pct} percent on the {wheel}. We hit {limit_pct} percent in {laps} laps or so.",
+]
+
+[tyre.at_limit]
+variants = [
+    "Tyres are done, {wear_pct} percent. Box, box this lap.",
+    "Wear at {wear_pct} percent, we can't go on like this. Box this lap.",
+]
+
+[tyre.overheating_front]
+variants = [
+    "Overheating on the {wheel} tyre. Less steering, cleaner entries.",
+    "The {wheel} is too hot. Look after the front in the corners.",
+]
+
+[tyre.overheating_rear]
+variants = [
+    "Overheating on the {wheel} tyre. Smoother on the throttle on exit.",
+    "The {wheel} is too hot. Gentle with the throttle in the slow corners.",
+]
+
+# --- Fuel (strategy/rules/fuel.py)
+
+[fuel.save]
+variants = [
+    "Fuel is {short_laps:.1f} laps short. Lift and coast before the braking zones.",
+    "We're {short_laps:.1f} laps short on fuel. Save it: lift early and coast.",
+]
+
+[fuel.on_target]
+variants = [
+    "Fuel is fine, we make the finish.",
+    "Fuel on target for the end.",
+]
+
+[fuel.plenty]
+variants = [
+    "Plenty of fuel, {margin_laps:.1f} laps in hand. You can push.",
+    "Fuel is {margin_laps:.1f} laps over target, no saving needed. Push.",
+]
+
+# --- Weather (strategy/rules/weather.py)
+
+[weather.rain_soon]
+variants = [
+    "Radar shows rain in about {minutes} minutes.",
+    "Rain is coming, roughly {minutes} minutes away. I'll keep you posted.",
+]
+
+[weather.dry_soon]
+variants = [
+    "Radar says the rain stops in about {minutes} minutes.",
+    "Rain should be over in {minutes} minutes. We'll watch the track.",
+]
+
+[weather.rain_started]
+variants = [
+    "It's starting to rain. Careful under braking.",
+    "Rain on track now. Watch the grip.",
+]
+
+[weather.rain_heavier]
+variants = [
+    "The rain is getting heavier. Take care.",
+    "Heavier rain now.",
+]
+
+[weather.rain_lighter]
+variants = [
+    "The rain is easing.",
+    "Less rain now.",
+]
+
+[weather.rain_stopped]
+variants = [
+    "It has stopped raining. The track will dry.",
+    "No more rain. Let's see how the line dries.",
+]
+
+[tyre.crossover_wet]
+variants = [
+    "Cars on {compound} are {gain_s:.1f} seconds a lap faster. Think about boxing for {compound}.",
+    "The {compound} are {gain_s:.1f} a lap quicker. Time to change.",
+]
+
+[tyre.crossover_dry]
+variants = [
+    "Cars on {compound} are {gain_s:.1f} seconds a lap faster. Time for slicks.",
+    "Slicks are {gain_s:.1f} a lap quicker, the cars on {compound} are gaining. Think about boxing.",
+]
+
+# --- Safety car, virtual safety car, red flag (strategy/rules/safety.py)
+
+[sc.deployed]
+variants = [
+    "Safety car, safety car. Slow down, no overtaking.",
+    "Safety car on track. Keep to the delta, no overtaking.",
+]
+
+[vsc.deployed]
+variants = [
+    "Virtual safety car. Keep to the delta.",
+    "VSC, VSC. Slow down and keep the delta positive.",
+]
+
+[sc.ending]
+variants = [
+    "Safety car in this lap. Get ready for the restart.",
+    "Safety car in at the end of the lap. Warm the tyres, we go again.",
+]
+
+[vsc.ending]
+variants = [
+    "The virtual safety car is ending. Get ready.",
+    "VSC ending soon, ready to push.",
+]
+
+[sc.green]
+variants = [
+    "Green flag, we're racing again. Push.",
+    "Green, green. Race resumed.",
+]
+
+[sc.box]
+variants = [
+    "A stop is cheap under the safety car. Box, box.",
+    "Chance to stop under the safety car. Box this lap.",
+]
+
+[vsc.box]
+variants = [
+    "A stop costs less under the virtual safety car. Think about boxing this lap.",
+    "VSC: we can stop and lose less time. Box if you can.",
+]
+
+[race.red_flag]
+variants = [
+    "Red flag, red flag. Slow down and come into the pits.",
+    "Race suspended, red flag. Easy into the pit lane.",
+]
+
+# --- Penalties and damage (strategy/rules/penalties.py)
+
+[penalty.time]
+variants = [
+    "{seconds} second penalty. {total_s} in total.",
+    "We've got a {seconds} second penalty, {total_s} in all. Keep a gap to the car behind.",
+]
+
+[penalty.warnings]
+variants = [
+    "That's {count} warnings. Watch the track limits.",
+    "Warning number {count}. Stay inside the white lines.",
+]
+
+[penalty.drive_through]
+variants = [
+    "Drive through penalty. Serve it in the next laps.",
+    "We've got a drive through to serve.",
+]
+
+[penalty.stop_go]
+variants = [
+    "Stop and go penalty. Serve it in the next laps.",
+    "We've got a stop and go to serve.",
+]
+
+[penalty.drive_through_due]
+variants = [
+    "Remember the drive through.",
+    "The drive through is still to serve.",
+]
+
+[penalty.stop_go_due]
+variants = [
+    "Remember the stop and go.",
+    "The stop and go is still to serve.",
+]
+
+[damage.wing]
+variants = [
+    "Damage on the {wing} wing, {damage_pct} percent.",
+    "We have {damage_pct} percent damage on the {wing} wing. We can carry on.",
+]
+
+[damage.wing_box]
+variants = [
+    "Damage on the {wing} wing at {damage_pct} percent. Box for a new one.",
+    "Heavy damage on the {wing} wing, {damage_pct} percent. Come in for a new wing.",
+]
+
+[damage.floor]
+variants = [
+    "Floor damage, {damage_pct} percent. We're losing downforce, keep it clean.",
+    "Floor damaged at {damage_pct} percent. Less grip in the corners.",
+]
+
+[damage.engine]
+variants = [
+    "Engine damage at {damage_pct} percent. Look after it.",
+    "Engine at {damage_pct} percent damage. Avoid over-revving.",
+]
+
+[damage.gearbox]
+variants = [
+    "Gearbox damage at {damage_pct} percent. Smooth on the shifts.",
+    "Gearbox at {damage_pct} percent damage. Careful with the downshifts.",
+]
+
+# --- Pit stops (strategy/rules/pits.py)
+
+[pit.plan_none]
+variants = [
+    "We can go to the end without stopping, tyres around {finish_pct} percent.",
+    "Plan: no stop. We finish at about {finish_pct} percent wear.",
+]
+
+[pit.plan_one]
+variants = [
+    "Plan: one stop on lap {lap} for {compound}.",
+    "We stop once, on lap {lap}, for {compound}.",
+]
+
+[pit.plan_two]
+variants = [
+    "Plan: two stops, lap {lap} for {compound} and lap {second_lap} for {second_compound}.",
+    "Two stops: lap {lap} on to {compound}, then lap {second_lap} on to {second_compound}.",
+]
+
+[pit.plan_none_vs]
+variants = [
+    "We can go to the end without stopping, tyres around {finish_pct} percent. About {gain_s:.0f} seconds better than {alt_stops}.",
+    "Plan: no stop, finishing at {finish_pct} percent wear. Against {alt_stops} we gain about {gain_s:.0f} seconds.",
+]
+
+[pit.plan_one_vs]
+variants = [
+    "Plan: one stop on lap {lap} for {compound}. About {gain_s:.0f} seconds better than {alt_stops}.",
+    "We stop once, on lap {lap}, for {compound}. Against {alt_stops} we gain about {gain_s:.0f} seconds.",
+]
+
+[pit.plan_two_vs]
+variants = [
+    "Plan: two stops, lap {lap} for {compound} and lap {second_lap} for {second_compound}. About {gain_s:.0f} seconds better than {alt_stops}.",
+    "Two stops: lap {lap} on to {compound}, lap {second_lap} on to {second_compound}. Against {alt_stops} we gain about {gain_s:.0f} seconds.",
+]
+
+[pit.window_open]
+variants = [
+    "The pit window is open. Lap {lap} is ideal, for {compound}.",
+    "Window open: we're thinking of boxing on lap {lap} for {compound}.",
+]
+
+[pit.box_now]
+variants = [
+    "Box, box this lap. We go on to {compound}.",
+    "Pit at the end of this lap, {compound} going on.",
+]
+
+[pit.box_now_rejoin]
+variants = [
+    "Box, box this lap for {compound}. You'll come out around P{position}.",
+    "Pit at the end of this lap, {compound} going on. You should rejoin P{position}.",
+]
+
+[pit.exit_traffic]
+variants = [
+    "You'd rejoin right behind {driver}. Push on the in-lap.",
+    "You'd come out in traffic, behind {driver}. Everything you've got before the pit entry.",
+]
+
+[pit.undercut_risk]
+variants = [
+    "{driver} behind has stopped. Undercut threat: we look at boxing next lap.",
+    "{driver} is in the pits, trying the undercut on us. Push, we can respond.",
+]
+
+[pit.rival_ahead_pitted]
+variants = [
+    "{driver} ahead has pitted. Push now, let's try the overcut.",
+    "{driver} has stopped. Quick laps now, we can get them with our stop.",
+]
+
+# --- Pace (strategy/rules/pace.py)
+
+[pace.personal_best]
+variants = [
+    "Personal best, {lap_time}. Great pace.",
+    "{lap_time}, your fastest lap. Keep it up.",
+]
+
+[pace.slower]
+variants = [
+    "That lap was {loss_s:.1f} off your reference, mostly in sector {sector}.",
+    "We lost {loss_s:.1f} that lap, most of it in sector {sector}.",
+]
+
+# --- Qualifying and practice (strategy/rules/session.py)
+
+[session.personal_best]
+variants = [
+    "{lap_time}, your best lap. You're P{position}, {gap_s:.3f} off the fastest.",
+    "Improvement: {lap_time}. P{position}, {gap_s:.3f} off the top.",
+]
+
+[session.fastest]
+variants = [
+    "{lap_time}! You're the fastest.",
+    "That's a {lap_time}, top of the times. Great.",
+]
+
+[session.lap_invalidated]
+variants = [
+    "Lap deleted for track limits.",
+    "That lap won't count, it's been deleted.",
+]
+
+[session.traffic]
+variants = [
+    "Traffic: {driver} {gap_s:.1f} seconds ahead.",
+    "Careful, {driver} just ahead, {gap_s:.1f}.",
+]
+
+[session.minutes_left]
+variants = [
+    "{minutes} minutes left in the session.",
+    "Last {minutes} minutes. Let's set up the final run.",
+]

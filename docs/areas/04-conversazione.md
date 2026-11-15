@@ -62,6 +62,8 @@ Lavoro nel worktree `../muretto-conversazione`, ramo `area/04-conversazione` (pa
 
 - Passo 10 (in parte, 15/11, chiavi di Filippo). **Groq**: limiti letti dalle intestazioni, 1000 richieste al giorno e 8000 token al minuto per i modelli di testo (una domanda usa circa 1200 token). Modelli di testo generici del piano gratuito: `openai/gpt-oss-20b`, `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`. Risultati di `muretto ask eval`: Qwen 23/24 (unico errore dell'eval, corretto), primo pezzo di risposta in 0,14–0,52 s, mediana 0,26 s; gpt-oss-120b 23/24, si ferma a metà frase; gpt-oss-20b 21/24, inventa e risponde in inglese. I gpt-oss vogliono `reasoning_effort = "low"`, altrimenti consumano tutti i token ragionando e rispondono vuoto. **Scelto da Filippo: `qwen/qwen3.8-27b`**, messo nel suo `config.toml`. Una risposta di Qwen ha detto "Russell che ci preme", ma Russell è davanti: va tenuto d'occhio. Groq Whisper (`whisper-large-v3-turbo`) su due domande dette con la voce Alice: 0,2–0,3 s, testo giusto. **Gemini**: la chiave di Filippo (comincia con `AQ.`) viene rifiutata con "Invalid Auth key"; va rifatta da AI Studio. Finché manca non c'è riserva.
 
+- Strategia nel riassunto (15/11): `strategy_view.py` scrive il piano più rapido calcolato dall'area 2 (`strategy.rules.pits.plan_for`, `pitloss.pit_loss_s`), le alternative più lente con i secondi in più e il costo di una sosta. Le istruzioni al modello dicono di seguire quella riga per le domande di strategia e di dire che manca il calcolo se non c'è. Prova sulla registrazione di Silverstone a metà del giro 4 (P3, morbide da 3 giri), domanda «Posso mettere le hard invece delle medie?». Prima: «Sì, puoi montare le hard al prossimo pit stop.» Dopo: «No, il piano calcolato prevede le medie a fine giro 6 per gestire l'usura al 53% al traguardo. Le hard non sono nel piano e non ho dati per valutarle.» Primo suono dopo 1,8 s, voce Eddy compresa, domanda scritta.
+
 **Da fare**
 
 1. Gemini: nuova chiave di Filippo, poi scegliere il Flash-Lite e provare il passaggio di riserva con un limite vero o simulato.
@@ -75,5 +77,7 @@ Lavoro nel worktree `../muretto-conversazione`, ramo `area/04-conversazione` (pa
 - `sample_race_state` riempie `fuel_remaining_laps` come giri di benzina, mentre nei dati veri è il margine (già segnalato dalle aree 2 e 5). Le risposte locali lo trattano come margine.
 
 **Richieste ad altre aree**
+
+- Area 2: una funzione pubblica e pura (per esempio `strategy_options(state)`) che dia il migliore piano per **mescola della prossima sosta**, con i secondi in più rispetto al migliore. Serve per rispondere «le hard non convengono, perdi circa N secondi». Proposta come sessione separata il 15/11. Quando esiste, va aggiunta in `strategy_view.py`.
 
 - Nessuna aperta. Le due richieste all'area 3 (anti-ripetizione delle risposte e `radio.control`) sono fatte sul ramo `area/03-radio-control`, unito in questo ramo il 15/11: va unito a `main` prima o insieme a questo.

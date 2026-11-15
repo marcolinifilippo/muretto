@@ -41,6 +41,7 @@ from .config import ConversationConfig
 from .llm import ChainClient, LLMError, sentences
 from .local import RadioCommand, answer
 from .ptt import PushToTalk, Recording
+from .strategy_view import strategy_lines
 from .stt import STTError
 
 log = logging.getLogger(__name__)
@@ -54,13 +55,20 @@ SYSTEM_PROMPTS = {
         "Rispondi in italiano, come alla radio: al massimo due frasi brevi, senza elenchi "
         "né simboli. Usa solo i dati del riassunto di gara qui sotto; non fare calcoli "
         "nuovi e non inventare numeri. Se un dato manca o è 'unknown', dillo. "
-        "Distacchi in secondi con un decimale."
+        "Distacchi in secondi con un decimale. Per le domande di strategia (soste, mescole) "
+        "segui la riga 'Strategy' del riassunto, calcolata dalle regole, e spiega il motivo "
+        "con i suoi numeri; se la scelta chiesta non è nel piano, dillo e consiglia il piano. "
+        "Se la riga 'Strategy' manca, di' che non hai il calcolo invece di approvare."
     ),
     "en": (
         "You are the race engineer of the driver in an F1 25 game race. Answer in English, "
         "like on the radio: two short sentences at most, no lists or symbols. Use only the "
         "data of the race brief below; do not compute anything new or invent numbers. If a "
-        "value is missing or 'unknown', say so. Gaps in seconds with one decimal."
+        "value is missing or 'unknown', say so. Gaps in seconds with one decimal. For "
+        "strategy questions (stops, compounds) follow the brief's 'Strategy' line, computed by "
+        "the rules, and explain why with its numbers; if the choice asked is not the plan, say "
+        "so and recommend the plan. Without a 'Strategy' line, say you have no calculation "
+        "instead of agreeing."
     ),
 }
 
@@ -74,7 +82,10 @@ def build_messages(
 ) -> list[dict[str, str]]:
     """System prompt with the race brief, past exchanges, then the question."""
     prompt = SYSTEM_PROMPTS.get(lang, SYSTEM_PROMPTS["en"])
-    brief = build_brief(state, radio) if state is not None else "No race data yet."
+    if state is None:
+        brief = "No race data yet."
+    else:
+        brief = build_brief(state, radio, strategy=strategy_lines(state))
     messages = [{"role": "system", "content": f"{prompt}\n\nRace brief:\n{brief}"}]
     for asked, answered in history:
         messages.append({"role": "user", "content": asked})

@@ -39,5 +39,15 @@ directory = "logs"
 # [conversation]
 # [llm]
 # [dashboard]
-# [report]
 # [discord]
+
+[report]
+# Folder for recorded sessions, relative to where muretto is started.
+directory = "sessions"
+# Write the end-of-session report automatically.
+auto_report = true
+# Open the report in the default browser once written.
+open_report = false
+# Upper limit for the space taken by recorded sessions, in megabytes.
+# The oldest ones are removed first. 0 means no limit.
+max_size_mb = 500

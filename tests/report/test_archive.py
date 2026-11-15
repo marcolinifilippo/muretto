@@ -1,4 +1,5 @@
 import json
+import sys
 import zipfile
 
 import pytest
@@ -71,7 +72,19 @@ def test_importing_the_same_session_twice_keeps_both(tmp_path):
 
 @pytest.mark.parametrize(
     "name",
-    ["../evil/meta.json", "/abs/meta.json", "run/../../meta.json", "run\\meta.json", "meta.json"],
+    [
+        "../evil/meta.json",
+        "/abs/meta.json",
+        "run/../../meta.json",
+        pytest.param(
+            "run\\meta.json",
+            marks=pytest.mark.skipif(
+                sys.platform == "win32",
+                reason="zipfile writes a backslash as a slash on Windows: the file cannot be made",
+            ),
+        ),
+        "meta.json",
+    ],
 )
 def test_paths_that_escape_are_refused(tmp_path, name):
     bad = build_zip(tmp_path / "bad.zip", {name: META})

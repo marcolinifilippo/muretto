@@ -18,7 +18,7 @@ from muretto.core.bus import (
     STATE_UPDATED,
 )
 from muretto.core.types import EngineerEvent, GameEvent, RaceState, RadioMessage, SessionInfo
-from muretto.report import store
+from muretto.report import library, store
 from muretto.report.commands import open_in_browser, report_language
 from muretto.report.config import ReportConfig
 from muretto.report.recorder import STATUS_COMPLETE, STATUS_PARTIAL, SessionRecorder
@@ -56,6 +56,7 @@ class ReportModule:
         self._unsubscribe = [
             self._bus.subscribe(topic, handler) for topic, handler in subscriptions
         ]
+        self._prune()  # recordings of earlier runs may already be over the limit
 
     async def stop(self) -> None:
         for unsubscribe in self._unsubscribe:
@@ -127,9 +128,21 @@ class ReportModule:
         logger.info("Session recorded in %s (%s)", recorder.directory, status)
         return recorder.directory
 
+    def _prune(self) -> None:
+        """Keep the recordings under the size limit. Never touches the session being recorded."""
+        limit = self.config.max_size_mb * 1024 * 1024
+        protect = self._recorder.directory if self._recorder else None
+        try:
+            library.prune(self.root, limit, protect)
+        except Exception:
+            logger.exception("Could not clean up the old sessions in %s", self.root)
+
     def _write_report(self, folder: Path | None) -> None:
         """Write ``report.html`` for a finished recording. Never raises: a report is a bonus."""
-        if folder is None or not self.config.auto_report:
+        if folder is None:
+            return
+        self._prune()
+        if not self.config.auto_report:
             return
         try:
             data = load_session(folder)

@@ -137,3 +137,35 @@ def test_sizes_are_readable():
     assert commands.format_size(500) == "500 B"
     assert commands.format_size(2048) == "2.0 KB"
     assert commands.format_size(5 * 1024 * 1024) == "5.0 MB"
+
+
+def test_export_and_import_between_two_computers(config_file, tmp_path, capsys, monkeypatch):
+    real_session(tmp_path / "sessions", "20261115-monza-race")
+    monkeypatch.chdir(tmp_path)
+    assert run(config_file, "export") == cli.EXIT_OK
+    exported = tmp_path / "20261115-monza-race.muretto.zip"
+    assert exported.is_file()
+    assert "Session saved to" in capsys.readouterr().out
+
+    other = tmp_path / "other.toml"
+    other.write_text(f'[report]\ndirectory = "{(tmp_path / "pc2").as_posix()}"\n', encoding="utf-8")
+    assert cli.main(["--config", str(other), "import", str(exported)]) == cli.EXIT_OK
+    assert "imported as 20261115-monza-race" in capsys.readouterr().out
+    assert cli.main(["--config", str(other), "report", "20261115"]) == cli.EXIT_OK
+    assert (tmp_path / "pc2" / "20261115-monza-race" / "report.html").is_file()
+
+
+def test_export_refuses_to_overwrite(config_file, tmp_path, capsys, monkeypatch):
+    real_session(tmp_path / "sessions")
+    monkeypatch.chdir(tmp_path)
+    assert run(config_file, "export") == cli.EXIT_OK
+    capsys.readouterr()
+    assert run(config_file, "export") == cli.EXIT_FAILED
+    assert "already exists" in capsys.readouterr().err
+
+
+def test_import_of_a_bad_file_fails_cleanly(config_file, tmp_path, capsys):
+    junk = tmp_path / "junk.muretto.zip"
+    junk.write_text("nope", encoding="utf-8")
+    assert run(config_file, "import", str(junk)) == cli.EXIT_FAILED
+    assert "not a muretto session file" in capsys.readouterr().err

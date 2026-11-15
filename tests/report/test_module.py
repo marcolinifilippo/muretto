@@ -218,3 +218,25 @@ async def test_a_failing_report_does_not_break_the_session_end(tmp_path, bus, mo
     await bus.publish(SESSION_ENDED, None)  # must not raise
     (folder,) = sessions(tmp_path)
     assert meta(folder)["status"] == "complete"
+
+
+async def test_old_sessions_are_removed_but_never_the_one_being_recorded(tmp_path, bus):
+    root = tmp_path / "sessions"
+    for index, name in enumerate(("old-1", "old-2")):
+        folder = root / name
+        folder.mkdir(parents=True)
+        (folder / "meta.json").write_text(
+            json.dumps({"format_version": 1, "started_at": 1000 + index}), encoding="utf-8"
+        )
+        (folder / "laps.jsonl").write_bytes(b"x" * 600 * 1024)
+    raw = {"report": {"directory": str(root), "max_size_mb": 1}}
+    ctx = AppContext(config=Config(path=None, raw=raw), bus=bus, catalog=Catalog({}))
+    module = ReportModule(ctx, clock=lambda: SAMPLE_TIMESTAMP + 1000)
+    await module.start()  # 1.2 MB over a 1 MB limit: the oldest goes
+    assert sorted(p.name for p in root.iterdir()) == ["old-2"]
+    await bus.publish(SESSION_STARTED, sample_race_state(current_lap=4).session)
+    await play_lap(bus, 4)
+    await play_lap(bus, 5)
+    live = module.recorder.directory
+    await bus.publish(SESSION_ENDED, None)
+    assert live.is_dir()  # the new session is the newest: kept

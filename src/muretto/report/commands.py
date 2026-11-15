@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 
 from muretto.core.config import ConfigError, load_config
-from muretto.report import library
+from muretto.report import archive, library
 from muretto.report.config import ReportConfig
 from muretto.report.render import write_report
 from muretto.report.session import SessionError, load_session
@@ -39,6 +39,25 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         "--open", dest="open_report", action="store_true", help="open it in the browser"
     )
     report.set_defaults(func=cmd_report)
+
+    export = subparsers.add_parser("export", help="Save a session as one file to share or move")
+    export.add_argument("session", nargs="?", default=None, help="as for 'report'")
+    export.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        default=None,
+        help=f"file to write (default: <name>{archive.SUFFIX})",
+    )
+    export.set_defaults(func=cmd_export)
+
+    import_ = subparsers.add_parser("import", help="Add a session saved with 'export'")
+    import_.add_argument("file", type=Path, help=f"a {archive.SUFFIX} file")
+    import_.set_defaults(func=cmd_import)
+
+    prune = subparsers.add_parser("prune", help="Delete the oldest sessions over the size limit")
+    prune.add_argument("--dry-run", action="store_true", help="only show what would be deleted")
+    prune.set_defaults(func=cmd_prune)
 
 
 def _settings(args: argparse.Namespace):
@@ -77,6 +96,54 @@ def cmd_report(args: argparse.Namespace) -> int:
         print("The session did not finish: the report is partial.")
     if args.open_report or settings.open_report:
         open_in_browser(path)
+    return EXIT_OK
+
+
+def cmd_export(args: argparse.Namespace) -> int:
+    try:
+        _, settings = _settings(args)
+        folder = library.resolve_session(Path(settings.directory), args.session)
+        target = args.output or Path(archive.default_export_name(folder))
+        path = archive.export_session(folder, target)
+    except (ConfigError, library.LibraryError, archive.ArchiveError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return EXIT_FAILED
+    print(f"Session saved to {path} ({format_size(path.stat().st_size)})")
+    return EXIT_OK
+
+
+def cmd_import(args: argparse.Namespace) -> int:
+    try:
+        _, settings = _settings(args)
+        folder = archive.import_session(args.file, Path(settings.directory))
+    except (ConfigError, archive.ArchiveError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return EXIT_FAILED
+    print(f"Session imported as {folder.name}. Run 'muretto report {folder.name}' to see it.")
+    return EXIT_OK
+
+
+def cmd_prune(args: argparse.Namespace) -> int:
+    try:
+        _, settings = _settings(args)
+    except ConfigError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return EXIT_FAILED
+    root = Path(settings.directory)
+    limit = settings.max_size_mb * 1024 * 1024
+    if limit == 0:
+        print("max_size_mb is 0: there is no limit, nothing to delete.")
+        return EXIT_OK
+    if args.dry_run:
+        doomed = library.plan_prune(library.list_sessions(root), limit)
+    else:
+        doomed = library.prune(root, limit)
+    if not doomed:
+        print(f"Nothing to delete: the sessions fit in {settings.max_size_mb} MB.")
+        return EXIT_OK
+    verb = "Would delete" if args.dry_run else "Deleted"
+    for entry in doomed:
+        print(f"{verb} {entry.name} ({format_size(entry.size_bytes)})")
     return EXIT_OK
 
 

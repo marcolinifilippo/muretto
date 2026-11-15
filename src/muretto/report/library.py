@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -121,3 +122,41 @@ def resolve_session(root: Path, reference: str | None) -> Path:
             f"'{reference}' matches {len(matches)} sessions ({names}...): be more specific"
         )
     raise LibraryError(f"No session '{reference}' in {root}. Run 'muretto sessions' to see them")
+
+
+def plan_prune(
+    entries: list[SessionEntry], limit_bytes: int, protect: Path | None = None
+) -> list[SessionEntry]:
+    """The sessions to delete so the rest fits in ``limit_bytes``: the oldest first.
+
+    ``entries`` is newest first, as ``list_sessions`` gives it. The newest session is
+    always kept, even when it alone is over the limit, and so is ``protect`` (the one
+    being recorded right now). A limit of 0 means no limit.
+    """
+    if limit_bytes <= 0 or not entries:
+        return []
+    protected = protect.resolve() if protect is not None else None
+    total = sum(entry.size_bytes for entry in entries)
+    doomed: list[SessionEntry] = []
+    for entry in reversed(entries[1:]):  # oldest first, never the newest
+        if total <= limit_bytes:
+            break
+        if protected is not None and entry.path.resolve() == protected:
+            continue
+        doomed.append(entry)
+        total -= entry.size_bytes
+    return doomed
+
+
+def prune(root: Path, limit_bytes: int, protect: Path | None = None) -> list[SessionEntry]:
+    """Delete the oldest sessions until ``root`` fits in ``limit_bytes``. Returns those removed."""
+    removed = []
+    for entry in plan_prune(list_sessions(root), limit_bytes, protect):
+        try:
+            shutil.rmtree(entry.path)
+        except OSError:
+            logger.exception("Could not remove the old session %s", entry.path)
+            continue
+        logger.info("Removed the old session %s to stay under the size limit", entry.name)
+        removed.append(entry)
+    return removed

@@ -153,7 +153,7 @@ def test_devices_command(monkeypatch, capsys) -> None:
 
 def test_test_command_with_unknown_device(monkeypatch, capsys, tmp_path) -> None:
     monkeypatch.setattr(output_module, "_load_sounddevice", FakeSoundDevice)
-    monkeypatch.setattr("muretto.radio.command.system_voice", lambda voices: None)
+    monkeypatch.setattr("muretto.radio.command.build_speech", lambda radio, lang: (None, None))
     missing = tmp_path / "none.toml"
     assert main(["--config", str(missing), "audio", "test", "--device", "Discord"]) == 1
     assert "no audio output called 'Discord'" in capsys.readouterr().err

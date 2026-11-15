@@ -14,16 +14,13 @@ if TYPE_CHECKING:
 
 
 def create_module(ctx: AppContext) -> Module:
-    from muretto.radio.config import AudioConfig, RadioConfig
+    from muretto.radio.config import AudioConfig, RadioConfig, build_speech
     from muretto.radio.module import RadioModule
     from muretto.radio.output import LocalOutput
-    from muretto.radio.speech import CachedSpeech, system_voice
 
     radio = ctx.config.section("radio", RadioConfig)
     audio = ctx.config.section("audio", AudioConfig)
-    voice = system_voice(radio.voices)
-    voice.voice_for(ctx.config.driver.language)  # fail now, not at the first call
-    tts = CachedSpeech(voice, radio.cached_phrases)
+    _, tts = build_speech(radio, ctx.config.driver.language)
     return RadioModule(ctx, tts=tts, output=LocalOutput(audio.output_device))
 
 

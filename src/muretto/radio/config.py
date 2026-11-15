@@ -43,6 +43,9 @@ class RadioConfig:
     # last message again; mute silences everything except critical calls.
     repeat_action: int = 2
     mute_action: int = 4
+    # Team-radio sound: narrow band and a little grit. Beeps before and after each call.
+    radio_effect: bool = False
+    radio_beeps: bool = True
 
     def __post_init__(self) -> None:
         if self.verbosity not in VERBOSITY_LEVELS:
@@ -88,3 +91,14 @@ class AudioConfig:
     def __post_init__(self) -> None:
         if self.output not in ("local",):
             raise ValueError(f"output must be 'local', not {self.output!r}")
+
+
+def build_speech(radio: RadioConfig, lang: str):
+    """System voice, radio effect if enabled, phrase cache: what the radio speaks with."""
+    from .effect import RadioEffectSpeech
+    from .speech import CachedSpeech, system_voice
+
+    voice = system_voice(radio.voices)
+    voice.voice_for(lang)  # fail now, not at the first call
+    tts = RadioEffectSpeech(voice, radio.radio_beeps) if radio.radio_effect else voice
+    return voice, CachedSpeech(tts, radio.cached_phrases)

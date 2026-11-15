@@ -1,0 +1,212 @@
+import asyncio
+from types import SimpleNamespace
+
+import pytest
+
+from muretto.conversation.config import ConversationConfig
+from muretto.conversation.llm import Chunk, LLMError
+from muretto.conversation.module import ConversationModule
+from muretto.conversation.stt import STTError
+from muretto.core.bus import (
+    PTT_PRESSED,
+    PTT_RELEASED,
+    RADIO_MESSAGE,
+    RADIO_SPOKEN,
+    STATE_UPDATED,
+    EventBus,
+)
+from muretto.core.catalog import Catalog
+from muretto.core.config import Config
+from muretto.core.interfaces import AudioClip
+from muretto.core.testing import sample_race_state
+from muretto.core.types import MessageSource, Priority, RadioMessage
+
+SPEECH = AudioClip(b"\x01\x00" * 16000, 16000)
+
+
+class FakeMic:
+    def __init__(self):
+        self.open = False
+
+    def start(self):
+        self.open = True
+
+    def stop(self):
+        self.open = False
+        return SPEECH
+
+
+class FakeSTT:
+    def __init__(self, text="", error=None):
+        self.text, self.error = text, error
+
+    def transcribe(self, audio, lang):
+        if self.error:
+            raise self.error
+        return self.text
+
+
+class FakeLLM:
+    def __init__(self, pieces=(), error=None):
+        self.pieces, self.error = pieces, error
+        self.calls = []
+        self.last_provider = "groq"
+
+    def stream(self, messages, max_tokens):
+        self.calls.append(messages)
+        yield from (Chunk(p, "groq") for p in self.pieces)
+        if self.error:
+            raise self.error
+
+
+class Clock:
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+
+@pytest.fixture(scope="module")
+def catalog():
+    return Catalog.load()
+
+
+def make(catalog, stt=None, llm=None, **conf):
+    bus = EventBus()
+    ctx = SimpleNamespace(bus=bus, catalog=catalog, config=Config(path=None))
+    said: list[RadioMessage] = []
+    bus.subscribe(RADIO_MESSAGE, said.append)
+    clock = Clock()
+    module = ConversationModule(
+        ctx,
+        ConversationConfig(beeps=False, **conf),
+        mic=FakeMic(),
+        stt=stt or FakeSTT(),
+        llm=llm or FakeLLM(),
+        clock=clock,
+    )
+    return module, bus, said, clock
+
+
+async def settle(module):
+    for _ in range(50):
+        await asyncio.sleep(0)
+        if not module._tasks:
+            return
+        await asyncio.gather(*module._tasks, return_exceptions=True)
+
+
+async def ask_by_voice(module, bus, clock, hold_s=2.0):
+    await bus.publish(PTT_PRESSED, None)
+    clock.now += hold_s
+    await bus.publish(PTT_RELEASED, None)
+    await settle(module)
+
+
+async def test_local_answer_by_voice(catalog):
+    llm = FakeLLM()
+    module, bus, said, clock = make(catalog, stt=FakeSTT("chi ho davanti?"), llm=llm)
+    await module.start()
+    await bus.publish(STATE_UPDATED, sample_race_state())
+    await ask_by_voice(module, bus, clock)
+    await module.stop()
+    (message,) = said
+    assert "Russell" in message.text
+    assert message.priority is Priority.CRITICAL and not message.interrupts
+    assert llm.calls == []
+
+
+async def test_model_answer_sentence_by_sentence(catalog):
+    llm = FakeLLM(["Spingi ", "adesso. Le gomme ", "reggono."])
+    module, bus, said, clock = make(catalog, stt=FakeSTT("come va la gara?"), llm=llm)
+    await module.start()
+    await bus.publish(STATE_UPDATED, sample_race_state())
+    await bus.publish(
+        RADIO_SPOKEN,
+        RadioMessage(
+            text="Box questo giro.",
+            lang="it",
+            priority=Priority.HIGH,
+            valid_for_s=10,
+            source=MessageSource.RULE,
+        ),
+    )
+    await ask_by_voice(module, bus, clock)
+    await module.stop()
+    assert [m.text for m in said] == ["Spingi adesso.", "Le gomme reggono."]
+    assert all(m.source is MessageSource.LLM for m in said)
+    system = llm.calls[0][0]["content"]
+    assert "italiano" in system and "You: P6" in system and "Box questo giro." in system
+    assert llm.calls[0][-1] == {"role": "user", "content": "come va la gara?"}
+
+
+async def test_history_is_sent_with_the_next_question(catalog):
+    llm = FakeLLM(["Tutto bene."])
+    module, *_ = make(catalog, llm=llm)
+    await module.handle_question("come va?")
+    await module.handle_question("e adesso?")
+    roles = [m["role"] for m in llm.calls[1]]
+    assert roles == ["system", "user", "assistant", "user"]
+
+
+async def test_offline_says_cannot_connect(catalog):
+    llm = FakeLLM(error=LLMError("down", offline=True))
+    module, _, said, _ = make(catalog, llm=llm)
+    await module.handle_question("come va la gara?")
+    assert said[0].text in catalog._phrases["it"]["conversation.offline"]
+
+
+async def test_offline_local_answers_still_work(catalog):
+    llm = FakeLLM(error=LLMError("down", offline=True))
+    module, _, said, _ = make(catalog, llm=llm)
+    module.state = sample_race_state()
+    await module.handle_question("benzina?")
+    assert "giri" in said[0].text
+
+
+async def test_transcription_failure(catalog):
+    module, bus, said, clock = make(catalog, stt=FakeSTT(error=STTError("offline")))
+    await module.start()
+    await ask_by_voice(module, bus, clock)
+    await module.stop()
+    assert said[0].text in catalog._phrases["it"]["conversation.offline"]
+
+
+async def test_nothing_heard(catalog):
+    module, bus, said, clock = make(catalog, stt=FakeSTT("  "))
+    await module.start()
+    await ask_by_voice(module, bus, clock)
+    await module.stop()
+    assert said[0].text in catalog._phrases["it"]["conversation.not_understood"]
+
+
+async def test_short_tap_is_ignored(catalog):
+    stt = FakeSTT("benzina")
+    module, bus, said, clock = make(catalog, stt=stt)
+    await module.start()
+    await ask_by_voice(module, bus, clock, hold_s=0.1)
+    await module.stop()
+    assert said == []
+
+
+async def test_lost_release_stops_listening(catalog):
+    module, bus, said, clock = make(catalog, stt=FakeSTT("benzina"), max_listen_s=1.0)
+    await module.start()
+    await bus.publish(STATE_UPDATED, sample_race_state())
+    await bus.publish(PTT_PRESSED, None)
+    assert module._mic.open
+    clock.now += 2.0
+    await asyncio.sleep(0.25)  # the ticker notices the time limit
+    await settle(module)
+    assert not module._mic.open
+    assert said and "giri" in said[0].text
+    await module.stop()
+
+
+async def test_stop_closes_open_microphone(catalog):
+    module, bus, *_ = make(catalog)
+    await module.start()
+    await bus.publish(PTT_PRESSED, None)
+    await module.stop()
+    assert not module._mic.open

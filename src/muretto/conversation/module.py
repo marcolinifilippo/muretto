@@ -1,0 +1,295 @@
+"""The conversation module: talk button -> microphone -> text -> answer -> radio.
+
+Flow for one question:
+1. ``ptt.pressed`` starts the microphone (with a beep); ``ptt.released``, a
+   second press in toggle mode, or ``max_listen_s`` stops it.
+2. The audio is transcribed (in a thread). Empty text: "didn't get that".
+3. A local answer from the race state if the question is a common one,
+   otherwise the language model with the race brief. Each finished sentence
+   goes to the radio as soon as it is complete.
+
+Answers are CRITICAL without ``interrupts``: the driver asked, so they skip
+the quiet-stretch wait but never cut off a call in progress.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+import time
+from collections import deque
+from collections.abc import Callable
+from typing import Any
+
+from muretto.core.bus import (
+    PTT_PRESSED,
+    PTT_RELEASED,
+    RADIO_MESSAGE,
+    RADIO_SPOKEN,
+    SESSION_ENDED,
+    STATE_UPDATED,
+)
+from muretto.core.catalog import CatalogError
+from muretto.core.interfaces import AudioClip
+from muretto.core.types import MessageSource, Priority, RaceState, RadioMessage
+
+from .beeps import start_beep, stop_beep
+from .brief import build_brief
+from .config import ConversationConfig
+from .llm import ChainClient, LLMError, sentences
+from .local import REPEAT, answer
+from .ptt import PushToTalk, Recording
+from .stt import STTError
+
+log = logging.getLogger(__name__)
+
+TICK_S = 0.1
+ANSWER_VALID_S = 20.0
+
+SYSTEM_PROMPTS = {
+    "it": (
+        "Sei l'ingegnere di pista del pilota in una gara del videogioco F1 25. "
+        "Rispondi in italiano, come alla radio: al massimo due frasi brevi, senza elenchi "
+        "né simboli. Usa solo i dati del riassunto di gara qui sotto; non fare calcoli "
+        "nuovi e non inventare numeri. Se un dato manca o è 'unknown', dillo. "
+        "Distacchi in secondi con un decimale."
+    ),
+    "en": (
+        "You are the race engineer of the driver in an F1 25 game race. Answer in English, "
+        "like on the radio: two short sentences at most, no lists or symbols. Use only the "
+        "data of the race brief below; do not compute anything new or invent numbers. If a "
+        "value is missing or 'unknown', say so. Gaps in seconds with one decimal."
+    ),
+}
+
+
+class ConversationModule:
+    def __init__(
+        self,
+        ctx: Any,
+        config: ConversationConfig,
+        mic: Any,
+        stt: Any,
+        llm: ChainClient,
+        output: Any = None,
+        max_tokens: int = 120,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._bus = ctx.bus
+        self._catalog = ctx.catalog
+        self._lang = ctx.config.driver.language
+        self._config = config
+        self._mic = mic
+        self._stt = stt
+        self._llm = llm
+        self._output = output
+        self._max_tokens = max_tokens
+        self._clock = clock
+        self._ptt = PushToTalk(
+            config.ptt_mode, config.max_listen_s, config.min_listen_s,
+            self._on_start, self._on_stop,
+        )  # fmt: skip
+        self.state: RaceState | None = None
+        self._radio: deque[str] = deque(maxlen=max(1, config.radio_context))
+        self._history: deque[tuple[str, str]] = deque(maxlen=max(1, config.history_turns))
+        self._unsubscribe: list[Callable[[], None]] = []
+        self._tasks: set[asyncio.Task] = set()
+        self._ticker: asyncio.Task | None = None
+        self._mic_open = False
+        # Timings of the last question, for measurements: seconds from stop.
+        self.last_timing: dict[str, float] = {}
+
+    # --- lifecycle --------------------------------------------------------
+
+    async def start(self) -> None:
+        handlers = {
+            STATE_UPDATED: self._on_state,
+            PTT_PRESSED: self._on_pressed,
+            PTT_RELEASED: self._on_released,
+            SESSION_ENDED: self._on_session_ended,
+            RADIO_SPOKEN: self._on_spoken,
+        }
+        self._unsubscribe = [self._bus.subscribe(t, h) for t, h in handlers.items()]
+        self._ticker = asyncio.create_task(self._tick())
+
+    async def stop(self) -> None:
+        for unsubscribe in self._unsubscribe:
+            unsubscribe()
+        self._unsubscribe = []
+        self._ptt.cancel(self._clock())
+        tasks = [t for t in (self._ticker, *self._tasks) if t is not None]
+        for task in tasks:
+            task.cancel()
+        for task in tasks:
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await task
+        if self._mic_open:
+            self._mic_open = False
+            with contextlib.suppress(Exception):
+                self._mic.stop()
+
+    # --- bus handlers -----------------------------------------------------
+
+    def _on_state(self, state: RaceState) -> None:
+        self.state = state
+
+    def _on_spoken(self, message: RadioMessage) -> None:
+        if message.source is not MessageSource.SYSTEM:
+            self._radio.append(message.text)
+
+    def _on_pressed(self, _: object = None) -> None:
+        self._ptt.press(self._clock())
+
+    def _on_released(self, _: object = None) -> None:
+        self._ptt.release(self._clock())
+
+    def _on_session_ended(self, _: object = None) -> None:
+        self._ptt.cancel(self._clock())
+        self._history.clear()
+
+    async def _tick(self) -> None:
+        while True:
+            await asyncio.sleep(TICK_S)
+            self._ptt.tick(self._clock())
+
+    # --- listening --------------------------------------------------------
+
+    def _spawn(self, coro: Any) -> None:
+        task = asyncio.get_running_loop().create_task(coro)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    def _on_start(self) -> None:
+        try:
+            self._mic.start()
+            self._mic_open = True
+        except Exception:
+            log.exception("Microphone did not start")
+            return
+        if self._config.beeps:
+            self._spawn(self._beep(start_beep()))
+
+    def _on_stop(self, recording: Recording) -> None:
+        if not self._mic_open:
+            return
+        self._mic_open = False
+        try:
+            clip = self._mic.stop()
+        except Exception:
+            log.exception("Microphone did not stop cleanly")
+            return
+        if self._config.beeps:
+            self._spawn(self._beep(stop_beep()))
+        if recording.too_short:
+            log.debug("Talk press too short (%s), ignored", recording.reason.value)
+            return
+        self._spawn(self.handle_audio(clip))
+
+    async def _beep(self, clip: AudioClip) -> None:
+        if self._output is None:
+            return
+        try:
+            await asyncio.to_thread(self._output.play, clip)
+        except Exception:
+            log.debug("Beep not played", exc_info=True)
+
+    # --- answering --------------------------------------------------------
+
+    async def handle_audio(self, clip: AudioClip) -> None:
+        started = self._clock()
+        self.last_timing = {}
+        try:
+            text = await asyncio.to_thread(self._stt.transcribe, clip, self._lang)
+        except STTError as exc:
+            log.warning("Transcription failed: %s", exc)
+            await self._say_phrase("conversation.offline")
+            return
+        self.last_timing["transcribed_s"] = self._clock() - started
+        log.info("Driver asked: %s", text)
+        if not text.strip():
+            await self._say_phrase("conversation.not_understood")
+            return
+        await self.handle_question(text, started)
+
+    async def handle_question(self, question: str, started: float | None = None) -> None:
+        started = self._clock() if started is None else started
+        local = answer(question, self.state)
+        if local is REPEAT:
+            # TODO(area 3): needs a way to ask the radio to repeat (see the log).
+            await self._say_phrase("conversation.repeat")
+            return
+        if local is not None:
+            self.last_timing["answer_source"] = 0.0
+            text = await self._say_phrase(local.type, local.data)
+            self.last_timing["first_sentence_s"] = self._clock() - started
+            if text:
+                self._history.append((question, text))
+            return
+        await self._ask_model(question, started)
+
+    async def _ask_model(self, question: str, started: float) -> None:
+        messages = self._messages(question)
+        loop = asyncio.get_running_loop()
+        queue: asyncio.Queue[str | BaseException | None] = asyncio.Queue()
+
+        def produce() -> None:
+            try:
+                chunks = (c.text for c in self._llm.stream(messages, self._max_tokens))
+                for sentence in sentences(chunks):
+                    loop.call_soon_threadsafe(queue.put_nowait, sentence)
+            except BaseException as exc:  # handed to the event loop below
+                loop.call_soon_threadsafe(queue.put_nowait, exc)
+            finally:
+                loop.call_soon_threadsafe(queue.put_nowait, None)
+
+        worker = asyncio.create_task(asyncio.to_thread(produce))
+        spoken: list[str] = []
+        try:
+            while (item := await queue.get()) is not None:
+                if isinstance(item, BaseException):
+                    if isinstance(item, LLMError):
+                        log.warning("No language model answered: %s", item)
+                    else:
+                        log.error("Language model failed", exc_info=item)
+                    if not spoken:
+                        await self._say_phrase("conversation.offline")
+                    continue
+                if not spoken:
+                    self.last_timing["first_sentence_s"] = self._clock() - started
+                spoken.append(item)
+                await self._say(item, MessageSource.LLM)
+        finally:
+            await worker
+        if spoken:
+            self._history.append((question, " ".join(spoken)))
+            log.info("Answered by %s: %s", self._llm.last_provider, " ".join(spoken))
+
+    def _messages(self, question: str) -> list[dict[str, str]]:
+        prompt = SYSTEM_PROMPTS.get(self._lang, SYSTEM_PROMPTS["en"])
+        if self.state is not None:
+            brief = build_brief(self.state, list(self._radio))
+        else:
+            brief = "No race data yet."
+        messages = [{"role": "system", "content": f"{prompt}\n\nRace brief:\n{brief}"}]
+        for asked, answered in list(self._history)[-self._config.history_turns :]:
+            messages.append({"role": "user", "content": asked})
+            messages.append({"role": "assistant", "content": answered})
+        messages.append({"role": "user", "content": question})
+        return messages
+
+    async def _say_phrase(self, phrase: str, data: dict | None = None) -> str | None:
+        try:
+            text = self._catalog.render(phrase, data or {}, self._lang)
+        except CatalogError as exc:
+            log.warning("Answer not spoken: %s", exc)
+            return None
+        await self._say(text, MessageSource.SYSTEM)
+        return text
+
+    async def _say(self, text: str, source: MessageSource) -> None:
+        message = RadioMessage(
+            text=text, lang=self._lang, priority=Priority.CRITICAL,
+            valid_for_s=ANSWER_VALID_S, source=source,
+        )  # fmt: skip
+        await self._bus.publish(RADIO_MESSAGE, message)

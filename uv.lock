@@ -520,6 +520,9 @@ version = "0.1.0"
 source = { editable = "." }
 
 [package.optional-dependencies]
+conversation = [
+    { name = "sounddevice" },
+]
 dashboard = [
     { name = "aiohttp" },
 ]
@@ -537,6 +540,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "aiohttp", marker = "extra == 'dashboard'", specifier = ">=3.10" },
+    { name = "sounddevice", marker = "extra == 'conversation'", specifier = ">=0.5" },
     { name = "sounddevice", marker = "extra == 'radio'", specifier = ">=0.5" },
 ]
 provides-extras = ["telemetry", "radio", "conversation", "dashboard", "report", "discord"]

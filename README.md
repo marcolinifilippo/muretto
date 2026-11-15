@@ -26,6 +26,10 @@ To change the defaults, copy `config.example.toml` to `config.toml` and edit it.
 | `muretto record` | Saves the game's raw telemetry to a file in `recordings/` |
 | `muretto sim` | Sends a simulated race over UDP: safety car, rain, pit stops, button presses |
 | `muretto replay FILE` | Sends a recorded session again over UDP, as if the game were running |
+| `muretto mic devices` | Lists the microphones of this computer |
+| `muretto mic test` | Records a few seconds and plays them back |
+| `muretto ask QUESTION` | Asks the engineer a written question, on a sample race |
+| `muretto ask eval` | Runs the test questions and checks the answers |
 
 ## Game settings
 
@@ -82,6 +86,37 @@ To keep the radio quiet enough, at most four non-critical calls are made per lap
 max_events_per_lap = 4
 low_priority_reserve = 2
 ```
+
+## Asking the engineer
+
+Hold the talk button (UDP Action 1, see Game settings), ask, let go. A short beep tells you the engineer is listening and another that it stopped. If the game loses the release of the button, listening stops by itself after 15 seconds.
+
+- **Common questions are answered from the race data**, without a language model: gap ahead, behind and to the leader, position, tyres, fuel, weather.
+- **Radio commands**: "ripeti" (repeat the last call), "silenzio radio" and "riattiva la radio", "parla di meno" and "parla di più".
+- **Everything else goes to a language model**, with a short summary of the race. Strategy questions ("posso mettere le hard?") are answered with the strategy rules' own numbers, given as estimates: the model explains them, it does not compute them.
+
+### Setting it up
+
+It needs a free [Groq](https://console.groq.com) account: under API Keys create a key, then put it in `config.toml`:
+
+```toml
+[llm.groq]
+model = "qwen/qwen3.8-27b"
+api_key = "your key"
+```
+
+The same key is used to turn your voice into text. Free models and their limits change often: `muretto ask eval --provider groq --model NAME` compares them on the test questions and prints the limits Groq reports. With the free plan in November 2026, Groq allowed 1000 requests a day.
+
+Check the microphone with `muretto mic devices` and `muretto mic test`, and pick one by name with `input_device` in `[conversation]`.
+
+### What leaves your computer
+
+Only for a question you ask with the button:
+
+- **The audio of your question** goes to Groq, which turns it into text.
+- **The text of the question** goes to the language model, with **a summary of the race** (session, your position, gaps, tyres, fuel, damage, the cars around you, the strategy plan), the last few radio calls and your last few questions and answers.
+
+Nothing else is sent: no raw telemetry, no recording, no audio when the button is not held. Your API keys stay in `config.toml`. Common questions and radio commands still need the transcription, so **without internet you cannot ask questions**; the engineer says it cannot connect, and all the automatic radio calls keep working.
 
 ## Recording a session
 

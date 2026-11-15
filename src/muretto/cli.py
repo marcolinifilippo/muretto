@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import errno
 import logging
 import platform
 import socket
@@ -114,6 +115,20 @@ def cmd_run(args: argparse.Namespace) -> int:
         asyncio.run(App(ctx, modules).run())
     except KeyboardInterrupt:
         logger.info("Stopped")
+    except OSError as exc:
+        # A module could not open a port or a device. The module has already logged the
+        # details (which port); here the user gets the way out, without a traceback.
+        reason = exc.strerror or str(exc)
+        if exc.errno == errno.EADDRINUSE:
+            print(
+                f"Error: a network port is already in use ({reason}). Is another copy of "
+                "muretto, or another telemetry app, running? Close it, or change the port "
+                "in config.toml.",
+                file=sys.stderr,
+            )
+        else:
+            print(f"Error: muretto could not start ({reason}).", file=sys.stderr)
+        return EXIT_FAILED
     return EXIT_OK
 
 

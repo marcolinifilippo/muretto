@@ -105,6 +105,15 @@ uv run muretto sim --speed 10 # ...e questo in un altro: gara simulata
 uv run muretto replay tests/telemetry/data/silverstone_quali_race.murec.gz --speed 20   # ...e questo in un altro
 ```
 
+**Manutenzione** (ramo `maint/prima-passata`):
+
+- `test_the_talk_button_becomes_ptt_pressed_and_released` era segnalato instabile. Non sono riuscito a riprodurre il guasto (0 fallimenti su 100 esecuzioni, anche con la CPU sotto carico), quindi la causa è dedotta dal codice: il test mandava i datagrammi a raffica senza controllare che arrivassero e poi aspettava un tempo fisso per gli eventi. Ora l'invio aspetta la conferma di ogni gruppo di 20 e il test aspetta il numero di voci attese invece di una pausa. Se ricompare, il sospetto passa alla CI di Windows o macOS.
+- Pacchetto TyreSets (231 byte): `packets.py` lo legge (`PacketTyreSets`, 20 treni per vettura) e lo codifica, `state.py` ne fa `CarState.tyre_sets` per il pilota. Il gioco manda i treni di **una vettura alla volta, a rotazione**: sulla registrazione intera di Silverstone il pilota ne riceve uno ogni 20 pacchetti circa (827 volte), ma la versione ridotta in `tests/telemetry/data/` non ne contiene nessuno del pilota (solo di altre vetture). Per questo `tyre_sets` è `None` finché non ne arriva uno, e il test del pilota rimette a mano l'indice della vettura su un pacchetto vero.
+- `CarState.tyre_damage_pct`, dal campo `tyresDamage` di CarDamage, per ogni vettura che non nasconde i dati. **Attenzione**: in tutti i 8273 pacchetti della registrazione intera, e in quelli della seconda, `tyresDamage` è uguale all'usura arrotondata (16, 7, 8, 5 a fine gara, come `wear_pct`). Su una gara pulita non distingue una foratura da un'usura alta; non ho nessuna registrazione con una foratura, quindi non so cosa faccia il gioco in quel caso. Una regola che lo legga come "foratura" va provata prima su dati veri.
+- `lifeSpan` di TyreSets scende col consumo (12, 10, 8 sul treno montato): sono i giri rimasti, non quelli fatti. Il campo si chiama `life_left_laps`.
+- Il simulatore (`sim/`) non manda ancora TyreSets: nelle gare simulate `tyre_sets` resta `None`.
+- Verifica: `uv run pytest tests/telemetry` (test su `silverstone_quali_race.murec.gz`: lettura, ricodifica byte per byte, stato).
+
 **Da fare**, in ordine:
 
 1. Registrare una gara online con `muretto record` (non `run`): serve per decidere come trattare i nomi nascosti e per verificare i dati limitati degli altri piloti. Vedi "Prova dal vivo" qui sotto.

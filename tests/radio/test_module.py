@@ -92,6 +92,14 @@ def message(text: str, priority: Priority = Priority.NORMAL) -> RadioMessage:
                         source=MessageSource.LLM)  # fmt: skip
 
 
+async def wait_playing(output: FakeOutput, timeout: float = 2.0) -> None:
+    """RADIO_SPOKEN comes just before the clip starts on its thread. A stop() sent in
+    between is lost (play() clears it), which Windows' slower threads make likely."""
+    deadline = time.monotonic() + timeout
+    while not output.playing.is_set() and time.monotonic() < deadline:
+        await asyncio.sleep(0.005)
+
+
 class Harness:
     def __init__(self, tts: FakeTTS, output: FakeOutput, raw: dict | None = None) -> None:
         self.bus = EventBus()
@@ -147,6 +155,7 @@ async def test_critical_cuts_off_the_current_message(radio) -> None:
     await h.bus.publish(ENGINEER_EVENT, event("tyre.wear_high", Priority.NORMAL, "tyre",
                                               wear_pct=62.0))  # fmt: skip
     await h.wait_for(1)
+    await wait_playing(output)
     started = time.monotonic()
     await h.bus.publish(ENGINEER_EVENT, event("safety_car.deployed", Priority.CRITICAL, "sc"))
     await h.wait_for(2)
@@ -160,6 +169,7 @@ async def test_talk_button_stops_and_holds_the_radio(radio) -> None:
     h = await radio(output=output)
     await h.bus.publish(RADIO_MESSAGE, message("lungo"))
     await h.wait_for(1)
+    await wait_playing(output)
     await h.bus.publish(PTT_PRESSED, None)
     await asyncio.sleep(0.05)
     assert output.stopped == 1

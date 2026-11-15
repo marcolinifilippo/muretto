@@ -58,6 +58,11 @@ uv run muretto run            # avvisa che le aree mancano ed esce
 
 Criteri "Fatto quando": i primi quattro sono soddisfatti (la "macchina pulita" è stata provata con un clone in una cartella temporanea sullo stesso Mac). Anche il quinto: la repo è su GitHub, privata.
 
+**Manutenzione** (15 novembre 2026, ramo `maint/prima-passata`):
+
+- `muretto run` con la porta UDP occupata (o un altro `OSError` all'avvio di un modulo) non mostra più la traccia Python: stampa su stderr un messaggio con la via d'uscita ed esce con codice 1. La riga con il numero della porta la scrive il modulo di telemetria nel log. Test in `tests/test_cli.py`. Provato a mano su macOS occupando la 20777; su Windows lo prova solo la CI.
+- `CarState` ha `tyre_damage_pct` e `tyre_sets` (commit `core:`), vedi `CONTRACTS.md`.
+
 **Da fare**, in ordine:
 
 1. Unire la pull request numero 1 in `main` (lo fa Filippo). Da quel momento può partire l'area 1.

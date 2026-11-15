@@ -30,6 +30,7 @@ from muretto.core.types import (
     SessionInfo,
     SessionType,
     Stint,
+    TyreSet,
     VisualCompound,
 )
 from muretto.telemetry import gamedata
@@ -45,6 +46,7 @@ from muretto.telemetry.packets import (
     PacketParticipants,
     PacketSession,
     PacketSessionHistory,
+    PacketTyreSets,
 )
 
 _INVALID = 0  # LapData.result_status of an empty slot
@@ -146,6 +148,7 @@ class StateBuilder:
         self._telemetry: PacketCarTelemetry | None = None
         self._status: PacketCarStatus | None = None
         self._damage: PacketCarDamage | None = None
+        self._tyre_sets: dict[int, PacketTyreSets] = {}  # by car index
         self._history: dict[int, PacketSessionHistory] = {}
         self._stints: dict[int, _StintTracker] = {}
         self._laps: dict[int, LapRecord] = {}  # the player's completed laps
@@ -190,6 +193,9 @@ class StateBuilder:
             self._telemetry = packet
         elif isinstance(packet, PacketCarDamage):
             self._damage = packet
+        elif isinstance(packet, PacketTyreSets):
+            if packet.car_index < NUM_CARS:
+                self._tyre_sets[packet.car_index] = packet
         elif isinstance(packet, PacketParticipants):
             self._participants = packet
         elif isinstance(packet, PacketSessionHistory):
@@ -337,6 +343,26 @@ class StateBuilder:
             packet_format=session.header.packet_format,
         )
 
+    def _tyre_set_list(self, index: int) -> tuple[TyreSet, ...] | None:
+        """The sets the game lists for the car, or None if it has not sent them yet."""
+        packet = self._tyre_sets.get(index)
+        if packet is None:
+            return None
+        return tuple(
+            TyreSet(
+                compound_visual=gamedata.VISUAL_COMPOUND.get(one.visual_compound),
+                compound_actual=gamedata.ACTUAL_COMPOUND.get(one.actual_compound),
+                wear_pct=float(one.wear_pct),
+                available=bool(one.available),
+                fitted=number == packet.fitted_index,
+                life_left_laps=one.life_left_laps,
+                usable_laps=one.usable_life_laps,
+                lap_delta_ms=one.lap_delta_ms,
+            )
+            for number, one in enumerate(packet.sets)
+            if one.actual_compound in gamedata.ACTUAL_COMPOUND  # the rest is padding
+        )
+
     def _car(self, index: int, kind: SessionType, *, is_player: bool) -> CarState:
         assert self._lap_data is not None
         lap = self._lap_data.cars[index]
@@ -402,6 +428,8 @@ class StateBuilder:
             compound_actual=actual,
             tyre_age_laps=tyre_age,
             wear_pct=gamedata.wheels(damage.tyres_wear_pct) if damage else None,
+            tyre_damage_pct=gamedata.wheels(damage.tyres_damage_pct) if damage else None,
+            tyre_sets=self._tyre_set_list(index) if is_player else None,
             surface_temp_c=gamedata.wheels(telemetry.tyres_surface_temp_c) if telemetry else None,
             inner_temp_c=gamedata.wheels(telemetry.tyres_inner_temp_c) if telemetry else None,
             pit_status=gamedata.PIT_STATUS.get(lap.pit_status),

@@ -46,7 +46,7 @@ Sovrimpressione sopra il gioco. Grafici storici (area 6). Accesso da fuori casa.
 - `snapshot.py`: trasforma `RaceState` in JSON per la pagina (`None` resta `null`), calcola la tendenza dei distacchi (confronto con 8 secondi prima, soglia 0,15 s), tiene il registro radio (ultimi 20 da `radio.spoken`) e gli eventi `pit.*` (da `engineer.event`, finché valgono `valid_for_s`).
 - Pagina `static/index.html`: un solo file, senza compilazione, tema scuro, adatta al telefono. Posizione, giro, distacchi con tendenza, gomme (mescola, età, usura e temperature per ruota), carburante, meteo e previsione, banner di safety car e bandiere, piano soste, registro dell'ingegnere, classifica compatta, stato dei collegamenti. Dati mancanti: trattino. Si ricollega da sola se muretto si riavvia (provato: banner "collegamento perso", poi riprende).
 - Provato con `muretto sim` e il browser del Mac, anche a larghezza telefono. Non provato su un telefono vero in Wi-Fi.
-- Verifica: `uv run pytest` (218 test, 22 sono della dashboard), `uv run ruff check .`, `uv run ruff format --check .`. Per vederla:
+- Verifica: `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .`. Per vederla:
 
   ```
   # config.toml: [dashboard] enabled = true

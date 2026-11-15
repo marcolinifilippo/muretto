@@ -105,6 +105,10 @@ uv run muretto sim --speed 10 # ...e questo in un altro: gara simulata
 uv run muretto replay tests/telemetry/data/silverstone_quali_race.murec.gz --speed 20   # ...e questo in un altro
 ```
 
+**Manutenzione** (ramo `maint/prima-passata`):
+
+- `test_the_talk_button_becomes_ptt_pressed_and_released` era segnalato instabile. Non sono riuscito a riprodurre il guasto (0 fallimenti su 100 esecuzioni, anche con la CPU sotto carico), quindi la causa è dedotta dal codice: il test mandava i datagrammi a raffica senza controllare che arrivassero e poi aspettava un tempo fisso per gli eventi. Ora l'invio aspetta la conferma di ogni gruppo di 20 e il test aspetta il numero di voci attese invece di una pausa. Se ricompare, il sospetto passa alla CI di Windows o macOS.
+
 **Da fare**, in ordine:
 
 1. Registrare una gara online con `muretto record` (non `run`): serve per decidere come trattare i nomi nascosti e per verificare i dati limitati degli altri piloti. Vedi "Prova dal vivo" qui sotto.

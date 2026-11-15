@@ -37,12 +37,24 @@ def make_module(ptt_action: int = 1):
     return create_module(ctx), states
 
 
-async def send(port: int, datagrams) -> None:
+async def send(port: int, datagrams, receiver=None) -> None:
+    """Send the datagrams in bursts of 20.
+
+    With ``receiver`` every burst is acknowledged before the next one, so the socket
+    buffer cannot overflow and no datagram is lost, however slow the machine is.
+    """
+    already = receiver.stats.packets if receiver is not None else 0
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         for number, data in enumerate(datagrams):
             sock.sendto(data, ("127.0.0.1", port))
-            if number % 20 == 0:
+            if number % 20 != 19 and number != len(datagrams) - 1:
+                continue
+            if receiver is None:
                 await asyncio.sleep(0.001)  # let the receiver drain its buffer
+                continue
+            async with asyncio.timeout(5):
+                while receiver.stats.packets < already + number + 1:
+                    await asyncio.sleep(0.001)
 
 
 async def test_real_packets_over_udp_become_published_states(sample_datagrams):
@@ -92,7 +104,8 @@ def test_publish_rate_comes_from_the_config():
     assert replace(TelemetryConfig(), publish_hz=10.0).publish_hz == 10.0
 
 
-async def run_button_sample(button_datagrams, ptt_action: int) -> list[str]:
+async def run_button_sample(button_datagrams, ptt_action: int, expected: int) -> list[str]:
+    """Replay the buttons and return what the bus saw, once ``expected`` entries arrived."""
     module, _ = make_module(ptt_action)
     log: list[str] = []
     bus = module._bus
@@ -106,25 +119,28 @@ async def run_button_sample(button_datagrams, ptt_action: int) -> list[str]:
     )
     await module.start()
     try:
-        await send(module.receiver.port, button_datagrams)
+        await send(module.receiver.port, button_datagrams, module.receiver)
+        # The events are published a little after the datagrams arrive: wait for them
+        # instead of for a fixed time.
         async with asyncio.timeout(5):
-            while module.receiver.stats.packets < len(button_datagrams):
-                await asyncio.sleep(0.02)
-        await asyncio.sleep(0.05)
+            while len(log) < expected:
+                await asyncio.sleep(0.005)
+        await asyncio.sleep(0.02)  # and let anything unexpected show up too
     finally:
         await module.stop()
     return log
 
 
 async def test_the_talk_button_becomes_ptt_pressed_and_released(button_datagrams):
-    log = await run_button_sample(button_datagrams, ptt_action=1)
     # Six presses of action 1 with one of action 2 in between, see data/README.md.
     press = ["action1", "pressed", "action1", "released"]
-    assert log == press * 4 + ["action2", "action2"] + press * 2
+    expected = press * 4 + ["action2", "action2"] + press * 2
+    log = await run_button_sample(button_datagrams, ptt_action=1, expected=len(expected))
+    assert log == expected
 
 
 async def test_the_talk_button_follows_the_config(button_datagrams):
-    log = await run_button_sample(button_datagrams, ptt_action=2)
+    log = await run_button_sample(button_datagrams, ptt_action=2, expected=16)
     assert [entry for entry in log if not entry.startswith("action")] == ["pressed", "released"]
     assert log.count("action1") == 12
 

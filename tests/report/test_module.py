@@ -160,3 +160,61 @@ def test_the_area_plugs_into_the_app(tmp_path, bus):
     ctx = AppContext(config=Config(path=None), bus=bus, catalog=Catalog({}))
     modules, _missing = discover_modules(ctx, areas=("report",))
     assert isinstance(modules["report"], ReportModule)
+
+
+async def test_the_report_is_written_when_the_session_ends(tmp_path, bus, module):
+    await module.start()
+    state = sample_race_state(current_lap=4)
+    await bus.publish(SESSION_STARTED, state.session)
+    await play_lap(bus, 4)
+    await play_lap(bus, 5)
+    await bus.publish(SESSION_ENDED, state.session)
+    (folder,) = sessions(tmp_path)
+    page = (folder / "report.html").read_text(encoding="utf-8")
+    assert "<h2>Risultato</h2>" in page
+    assert "Report parziale" not in page
+
+
+async def test_stopping_mid_session_still_writes_a_partial_report(tmp_path, bus, module):
+    await module.start()
+    await bus.publish(SESSION_STARTED, sample_race_state(current_lap=4).session)
+    await play_lap(bus, 4)
+    await play_lap(bus, 5)
+    await module.stop()
+    (folder,) = sessions(tmp_path)
+    assert "Report parziale" in (folder / "report.html").read_text(encoding="utf-8")
+
+
+async def test_no_report_for_a_session_without_laps(tmp_path, bus, module):
+    await module.start()
+    await bus.publish(SESSION_STARTED, sample_race_state().session)
+    await bus.publish(SESSION_ENDED, sample_race_state().session)
+    (folder,) = sessions(tmp_path)
+    assert not (folder / "report.html").exists()
+
+
+async def test_no_report_when_automatic_reports_are_off(tmp_path, bus):
+    raw = {"report": {"directory": str(tmp_path / "sessions"), "auto_report": False}}
+    ctx = AppContext(config=Config(path=None, raw=raw), bus=bus, catalog=Catalog({}))
+    module = ReportModule(ctx, clock=lambda: SAMPLE_TIMESTAMP + 1000)
+    await module.start()
+    await bus.publish(SESSION_STARTED, sample_race_state(current_lap=4).session)
+    await play_lap(bus, 4)
+    await play_lap(bus, 5)
+    await bus.publish(SESSION_ENDED, None)
+    (folder,) = sessions(tmp_path)
+    assert not (folder / "report.html").exists()
+
+
+async def test_a_failing_report_does_not_break_the_session_end(tmp_path, bus, module, monkeypatch):
+    def broken(*args, **kwargs):
+        raise RuntimeError("template bug")
+
+    monkeypatch.setattr("muretto.report.module.write_report", broken)
+    await module.start()
+    await bus.publish(SESSION_STARTED, sample_race_state(current_lap=4).session)
+    await play_lap(bus, 4)
+    await play_lap(bus, 5)
+    await bus.publish(SESSION_ENDED, None)  # must not raise
+    (folder,) = sessions(tmp_path)
+    assert meta(folder)["status"] == "complete"

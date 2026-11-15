@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 from collections.abc import Callable
@@ -18,8 +19,11 @@ from muretto.core.bus import (
 )
 from muretto.core.types import EngineerEvent, GameEvent, RaceState, RadioMessage, SessionInfo
 from muretto.report import store
+from muretto.report.commands import open_in_browser, report_language
 from muretto.report.config import ReportConfig
 from muretto.report.recorder import STATUS_COMPLETE, STATUS_PARTIAL, SessionRecorder
+from muretto.report.render import write_report
+from muretto.report.session import load_session
 from muretto.report.store import SessionWriter
 
 logger = logging.getLogger(__name__)
@@ -29,6 +33,7 @@ class ReportModule:
     def __init__(self, ctx: AppContext, clock: Callable[[], float] = time.time) -> None:
         self._bus = ctx.bus
         self._driver_name = ctx.config.driver.name
+        self._language = ctx.config.driver.language
         self.config = ctx.config.section("report", ReportConfig)
         self.root = Path(self.config.directory)
         self._clock = clock
@@ -57,12 +62,12 @@ class ReportModule:
             unsubscribe()
         self._unsubscribe = []
         # Stopped in the middle of a session: what was recorded stays, marked partial.
-        self._close(STATUS_PARTIAL, None)
+        self._write_report(self._close(STATUS_PARTIAL, None))
 
     # -- bus handlers. They are quick: a few small appends to local files.
 
     def _on_session_started(self, info: SessionInfo | None) -> None:
-        self._close(STATUS_PARTIAL, None)  # the previous one never said goodbye
+        self._write_report(self._close(STATUS_PARTIAL, None))  # the previous one never said goodbye
         started_at = self._clock()
         try:
             writer = SessionWriter.create(self.root, _folder_name(info, started_at))
@@ -72,8 +77,11 @@ class ReportModule:
             return
         logger.info("Recording session in %s", self._recorder.directory)
 
-    def _on_session_ended(self, info: SessionInfo | None) -> None:
-        self._close(STATUS_COMPLETE, self._clock(), info)
+    async def _on_session_ended(self, info: SessionInfo | None) -> None:
+        folder = self._close(STATUS_COMPLETE, self._clock(), info)
+        if folder is not None:
+            # Off the main loop: building the page is quick, but it is not the bus's business.
+            await asyncio.to_thread(self._write_report, folder)
 
     def _on_state(self, state: RaceState) -> None:
         self._guarded(lambda recorder: recorder.on_state(state))
@@ -104,16 +112,36 @@ class ReportModule:
             self._recorder = None
             recorder.writer.close()
 
-    def _close(self, status: str, ended_at: float | None, info: SessionInfo | None = None) -> None:
+    def _close(
+        self, status: str, ended_at: float | None, info: SessionInfo | None = None
+    ) -> Path | None:
+        """Finish the open recording. Returns its folder, or ``None`` if there was none."""
         recorder, self._recorder = self._recorder, None
         if recorder is None:
-            return
+            return None
         try:
             recorder.finish(status, ended_at, info)
         except OSError:
             logger.exception("Could not finish the recording in %s", recorder.directory)
-        else:
-            logger.info("Session recorded in %s (%s)", recorder.directory, status)
+            return None
+        logger.info("Session recorded in %s (%s)", recorder.directory, status)
+        return recorder.directory
+
+    def _write_report(self, folder: Path | None) -> None:
+        """Write ``report.html`` for a finished recording. Never raises: a report is a bonus."""
+        if folder is None or not self.config.auto_report:
+            return
+        try:
+            data = load_session(folder)
+            if not data.laps:
+                logger.info("No lap was recorded in %s: no report written", folder)
+                return
+            path = write_report(data, None, report_language(self._language))
+            logger.info("Report written to %s", path)
+            if self.config.open_report:
+                open_in_browser(path)
+        except Exception:
+            logger.exception("Could not write the report of %s", folder)
 
 
 def _folder_name(info: SessionInfo | None, started_at: float) -> str:

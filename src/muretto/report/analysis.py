@@ -360,3 +360,16 @@ def summarise(data: SessionData) -> Summary:
             and index in (event.get("car_index"), (event.get("data") or {}).get("other_car_index"))
         ),
     )
+
+
+def lap_at(data: SessionData, timestamp: float | None) -> int | None:
+    """The lap the player was on at ``timestamp``, from when each lap was completed."""
+    if timestamp is None:
+        return None
+    rows = [row for row in data.player_laps if row.get("timestamp") is not None]
+    if not rows:
+        return None
+    for row in rows:
+        if timestamp <= row["timestamp"]:
+            return row["lap"]
+    return rows[-1]["lap"] + 1

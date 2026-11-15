@@ -40,11 +40,12 @@ Confronto tra due piloti (idea per dopo: qui si prepara solo il formato). Analis
 - **Giri "puliti"** (per ritmo, degrado e settori): non il primo giro, non giri con sosta o safety car, non giri oltre l'8% sopra la mediana.
 - **Lingua del report**: quella di `[driver] language` se esiste (`it`, `en`), altrimenti italiano; `--lang` la cambia per un singolo report.
 
+- **Apertura nel browser** (15 novembre 2026, deciso da Filippo): `open_report` è acceso di default; `muretto report --no-open` lo salta per una volta. Anche il report parziale, quando muretto si ferma, si apre.
+- **Report a fine gara e pulizia** (15 novembre 2026, deciso da Filippo): il report parte sia alla chiusura della sessione sia allo stop del programma; il limite di 500 MB con pulizia all'avvio resta.
+
 ## Decisioni aperte
 
-- Quando `muretto run` finisce la gara: il report parte da `session.ended` oppure allo stop del modulo? Per ora entrambi: a fine sessione se il gioco la chiude, e comunque quando si ferma il programma, marcato parziale.
-- Il limite di 500 MB e la pulizia automatica all'avvio vanno bene come predefiniti?
-- `open_report` (apre il report nel browser a fine sessione) è spento di default: lo si vuole acceso?
+Nessuna.
 
 ## Registro
 
@@ -54,7 +55,7 @@ Confronto tra due piloti (idea per dopo: qui si prepara solo il formato). Analis
 - Lettura e analisi: `session.py`, `analysis.py` (giri puliti, tratti con usura e tendenza, settori, classifica, riepilogo), `pitcompare.py` (soste fatte contro finestre `pit.*` suggerite).
 - Report: `render.py`, `charts.py`, `texts.py`. Un solo file HTML con tema chiaro e scuro, quattro grafici SVG, italiano e inglese.
 - Comandi: `muretto sessions`, `report`, `export`, `import`, `prune`; report automatico a fine sessione e quando il programma si ferma.
-- Configurazione `[report]` (`directory`, `auto_report`, `open_report`, `max_size_mb`) in `config.example.toml`.
+- Configurazione `[report]` (`directory`, `auto_report`, `open_report` acceso di default, `max_size_mb`) in `config.example.toml`.
 
 Come verificarlo (dalla cartella del ramo):
 
@@ -76,7 +77,7 @@ Provato: gara simulata dell'area 1 attraverso telemetria e report (completa e in
 3. Se le scritte dei grafici sono troppo piccole su un telefono vero, ingrandire i caratteri nel `viewBox`.
 4. Idea per dopo (fuori scopo): confronto tra due sessioni; il formato è già pronto.
 
-**Dubbi aperti**: i tre indicati in "Decisioni aperte".
+**Dubbi aperti**: nessuno.
 
 **Richieste ad altre aree**:
 

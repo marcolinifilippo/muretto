@@ -36,7 +36,11 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     report.add_argument("-o", "--output", type=Path, default=None, help="file to write")
     report.add_argument("--lang", choices=LANGUAGES, default=None, help="language of the report")
     report.add_argument(
-        "--open", dest="open_report", action="store_true", help="open it in the browser"
+        "--open",
+        dest="open_report",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="open it in the browser, or not (default: as set by open_report in the config)",
     )
     report.set_defaults(func=cmd_report)
 
@@ -94,7 +98,8 @@ def cmd_report(args: argparse.Namespace) -> int:
     print(f"Report written to {path}")
     if data.partial:
         print("The session did not finish: the report is partial.")
-    if args.open_report or settings.open_report:
+    wanted = settings.open_report if args.open_report is None else args.open_report
+    if wanted:
         open_in_browser(path)
     return EXIT_OK
 

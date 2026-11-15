@@ -99,24 +99,39 @@ def test_report_of_a_folder_from_a_newer_muretto(config_file, tmp_path, capsys):
     assert "Update muretto" in capsys.readouterr().err
 
 
-def test_report_opens_the_browser_only_when_asked(config_file, tmp_path, monkeypatch):
+def test_report_opens_the_browser_by_default(config_file, tmp_path, opened_urls):
     real_session(tmp_path / "sessions")
-    opened = []
-    monkeypatch.setattr(commands.webbrowser, "open", lambda url: opened.append(url))
     run(config_file, "report")
-    assert opened == []
-    run(config_file, "report", "--open")
-    assert len(opened) == 1 and opened[0].startswith("file://")
+    assert len(opened_urls) == 1 and opened_urls[0].startswith("file://")
+
+
+def test_no_open_keeps_the_browser_closed(config_file, tmp_path, opened_urls):
+    real_session(tmp_path / "sessions")
+    run(config_file, "report", "--no-open")
+    assert opened_urls == []
+
+
+def test_the_config_can_turn_opening_off_and_the_flag_overrides_it(tmp_path, opened_urls):
+    real_session(tmp_path / "sessions")
+    quiet = tmp_path / "quiet.toml"
+    quiet.write_text(
+        f'[report]\ndirectory = "{(tmp_path / "sessions").as_posix()}"\nopen_report = false\n',
+        encoding="utf-8",
+    )
+    run(quiet, "report")
+    assert opened_urls == []
+    run(quiet, "report", "--open")
+    assert len(opened_urls) == 1
 
 
 def test_a_browser_that_fails_does_not_fail_the_command(config_file, tmp_path, monkeypatch):
     real_session(tmp_path / "sessions")
 
-    def broken(url):
+    def broken(url, *args, **kwargs):
         raise RuntimeError("no browser")
 
     monkeypatch.setattr(commands.webbrowser, "open", broken)
-    assert run(config_file, "report", "--open") == cli.EXIT_OK
+    assert run(config_file, "report") == cli.EXIT_OK
 
 
 def test_a_bad_config_is_reported(tmp_path, capsys):

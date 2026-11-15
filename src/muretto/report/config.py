@@ -12,7 +12,7 @@ class ReportConfig:
     # Write the report as soon as a session ends (or muretto stops mid-session).
     auto_report: bool = True
     # Open the finished report in the default browser.
-    open_report: bool = False
+    open_report: bool = True
     # Upper limit for the space taken by recorded sessions, in megabytes.
     # The oldest sessions are removed first. 0 means no limit.
     max_size_mb: int = 500

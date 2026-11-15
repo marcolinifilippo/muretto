@@ -240,3 +240,27 @@ async def test_old_sessions_are_removed_but_never_the_one_being_recorded(tmp_pat
     live = module.recorder.directory
     await bus.publish(SESSION_ENDED, None)
     assert live.is_dir()  # the new session is the newest: kept
+
+
+async def test_the_report_opens_in_the_browser_when_the_session_ends(
+    tmp_path, bus, module, opened_urls
+):
+    await module.start()
+    await bus.publish(SESSION_STARTED, sample_race_state(current_lap=4).session)
+    await play_lap(bus, 4)
+    await play_lap(bus, 5)
+    assert opened_urls == []
+    await bus.publish(SESSION_ENDED, None)
+    assert len(opened_urls) == 1 and opened_urls[0].endswith("report.html")
+
+
+async def test_no_browser_when_open_report_is_off(tmp_path, bus, opened_urls):
+    raw = {"report": {"directory": str(tmp_path / "sessions"), "open_report": False}}
+    ctx = AppContext(config=Config(path=None, raw=raw), bus=bus, catalog=Catalog({}))
+    module = ReportModule(ctx, clock=lambda: SAMPLE_TIMESTAMP + 1000)
+    await module.start()
+    await bus.publish(SESSION_STARTED, sample_race_state(current_lap=4).session)
+    await play_lap(bus, 4)
+    await play_lap(bus, 5)
+    await bus.publish(SESSION_ENDED, None)
+    assert opened_urls == []

@@ -65,7 +65,7 @@ Aggiornato il 14 novembre 2026, ramo `area/02-strategia` (non ancora pubblicato 
 8. Penalità e danni. **Fatto.**
 9. Soste: una o due soste a confronto, finestra, undercut, traffico all'uscita. **Fatto.**
 10. Passo a fine giro e settore peggiore. **Fatto.**
-11. Qualifica e prove libere: solo l'essenziale.
+11. Qualifica e prove libere: solo l'essenziale. **Fatto.**
 12. Collaudo: cronologia di riferimento, registrazione di Silverstone, test con safety car e pioggia insieme, README e Registro.
 
 **Fatto** (provato su macOS, Python 3.12.13; non su Windows, non con la Xbox):
@@ -124,8 +124,14 @@ Aggiornato il 14 novembre 2026, ramo `area/02-strategia` (non ancora pubblicato 
   - `pace.personal_best` (`lap_time`, come "1:31.8"): il giro appena finito è il migliore della gara. Non il primo giro pulito, che lo è per forza.
   - `pace.slower` (`loss_s`, `sector`): il giro perde più di 0,5 s rispetto al migliore dello stesso treno di gomme, oltre a quello che spiega l'usura in più (0,018 s per punto, come il modello delle soste). Il settore è quello in cui si è perso di più rispetto a quel giro. Al massimo ogni 3 minuti.
   - Esclusi: il giro 1, i giri di entrata e uscita dai box, i giri con safety car all'inizio o alla fine, i giri passati in corsia box, i giri senza tempo o senza i tre settori.
+- `strategy/rules/session.py`, qualifica e prove libere (sessioni `qualifying` e `practice`):
+  - `session.fastest` (`lap_time`), `session.personal_best` (`lap_time`, `position`, `gap_s`): il miglior giro del pilota migliora (lo decide il gioco, che conta solo i giri validi). Tempi ai millesimi.
+  - `session.lap_invalidated` (HIGH): evento di penalità del pilota con `penalty` tra i giri annullati.
+  - `session.traffic` (`driver`, `gap_s`): un'auto in pista (non ai box) entro 4 s, all'inizio del primo giro lanciato di un'uscita, sopra 200 km/h. In queste sessioni il giro di uscita e il primo giro lanciato sono entrambi il giro 1 (il primo con distanza negativa): l'inizio si riconosce dalla distanza che passa per zero, oppure dal traguardo dopo un giro cominciato ai box. Dopo un giro in pista non si può sapere se il successivo è lanciato o di rallentamento, quindi niente avviso.
+  - `session.minutes_left` (`minutes`): mancano 3 minuti (come engenheiro).
+  - `strategy/rules/weather.py`: `weather.rain_soon`, `weather.dry_soon` e i cambi di pioggia valgono ora in gara, qualifica e prove (non in prova a tempo). Fuori dalla gara l'orizzonte è il tempo che resta alla sessione.
 - Gara simulata: la cronologia di riferimento ha 24 eventi (nessuna penalità né danno per il pilota; nessun riscontro sul passo, perché i giri puliti sono pochi tra safety car, soste e pioggia; nessun piano di soste, perché quando il tratto sulle dure ha tre giri piove già). Safety car al giro 3 con "box, box" (il pilota del simulatore si ferma davvero in quel giro), rientro annunciato al giro 5, bandiera verde al giro 6. Al giro 2 `weather.rain_soon` e `fuel.plenty` occupano i posti, e i sorpassi di quel giro restano fuori dal limite. Pioggia annunciata al giro 2, inizio pioggia al giro 5. Il cambio gomme non scatta: nel copione tutte le auto montano le intermedie negli stessi giri del pilota, quindi non c'è mai un giro pulito da confrontare prima della sua sosta. Nessun evento sulle gomme: nel simulatore l'usura arriva al 26% e la superficie non supera 97 °C. Con le auto molto vicine del simulatore escono avvisi di distacco quasi a ogni giro; dopo la safety car i sorpassi sono sette e ne passano tre, perché il limite per giro trattiene gli altri (sono LOW).
-- Gara vera di Silverstone (`tests/strategy/test_recording.py`): 14 eventi, uno trattenuto dal limite per giro. Al via `race.start_dry` con P2, morbide e 13 giri, 6,7 secondi prima dello spegnimento dei semafori (partenza senza giro di formazione). Poi: Piastri dietro a 0,3, carburante abbondante (+2,5 giri), Piastri che passa (P3), Piastri davanti a 0,6 e Hamilton dietro a 0,3, un sorpasso su Piastri segnalato pochi secondi prima della sosta, e il sorpasso vero su Piastri al giro 7 con le medie nuove (P11). I circa venti sorpassi durante le soste, del pilota e degli altri, sono scartati. Sulle gomme: all'inizio del giro 5 l'anteriore sinistra è al 44% e consuma 11-13 punti a giro, quindi "al 75 tra circa 2 giri" (Filippo si è fermato alla fine di quel giro); piano al giro 4, "una sosta al giro 7 per le medie, circa 15 secondi meglio di due soste", e al giro 5 "si apre la finestra, l'ideale è il giro 6"; al giro 5 anche "giro più lento di 1.0, soprattutto nel settore 1" (il giro 4 contro il 2, di cui solo 0,4 s spiegati dall'usura), che prende l'ultimo posto LOW del giro e lascia fuori il sorpasso dubbio su Piastri prima della sosta; al giro 8 "miglior giro personale, 1:31.8"; surriscaldamento dell'anteriore sinistra nei giri 3 e 7 (sopra 125 °C per il 9,5% e il 9,3% del giro; nel giro 4 l'11%, ma era nel tempo d'attesa).
+- Sessione vera di Silverstone (`tests/strategy/test_recording.py`): 15 eventi, uno trattenuto dal limite per giro. In qualifica: `session.fastest` con 1:29.905 (poi Norris ha fatto meglio). All'inizio del giro lanciato Hulkenberg era a 4,9 s, anche lui in un giro lanciato: nessun avviso di traffico, giusto. In gara: Al via `race.start_dry` con P2, morbide e 13 giri, 6,7 secondi prima dello spegnimento dei semafori (partenza senza giro di formazione). Poi: Piastri dietro a 0,3, carburante abbondante (+2,5 giri), Piastri che passa (P3), Piastri davanti a 0,6 e Hamilton dietro a 0,3, un sorpasso su Piastri segnalato pochi secondi prima della sosta, e il sorpasso vero su Piastri al giro 7 con le medie nuove (P11). I circa venti sorpassi durante le soste, del pilota e degli altri, sono scartati. Sulle gomme: all'inizio del giro 5 l'anteriore sinistra è al 44% e consuma 11-13 punti a giro, quindi "al 75 tra circa 2 giri" (Filippo si è fermato alla fine di quel giro); piano al giro 4, "una sosta al giro 7 per le medie, circa 15 secondi meglio di due soste", e al giro 5 "si apre la finestra, l'ideale è il giro 6"; al giro 5 anche "giro più lento di 1.0, soprattutto nel settore 1" (il giro 4 contro il 2, di cui solo 0,4 s spiegati dall'usura), che prende l'ultimo posto LOW del giro e lascia fuori il sorpasso dubbio su Piastri prima della sosta; al giro 8 "miglior giro personale, 1:31.8"; surriscaldamento dell'anteriore sinistra nei giri 3 e 7 (sopra 125 °C per il 9,5% e il 9,3% del giro; nel giro 4 l'11%, ma era nel tempo d'attesa).
 - `strategy/module.py`: `StrategyModule` (via `create_module`) ascolta `state.updated`, `game.event` e `session.started`, e pubblica su `engineer.event`. Nel log scrive una riga `Engineer: tipo [PRIORITÀ] dati` per ogni evento e, alla chiusura, i contatori (`EngineStats`).
 - `core`, approvato da Filippo: tabelle di termini nel catalogo (`[terms.<nome>]`, commit `core:` a parte, `CONTRACTS.md` sezione 6). Traducono i valori di `data` che sono parole del gioco: la tabella si sceglie dal nome della chiave (`compound`, ma anche `new_compound`). Un valore senza parola è un `CatalogError`, e `check_languages()` segnala le parole mancanti in una lingua. Le parole vanno senza articolo.
 - Catalogo: `catalog/it/strategy.toml` e `catalog/en/strategy.toml`, con `[terms.compound]` per le cinque mescole visive. `tests/strategy/test_catalog.py` controlla che per ogni `EventSpec` esistano frasi in it e in en, che usino solo chiavi dell'esempio, che ogni variante si renda, che in italiano ci siano almeno due varianti, e che ogni valore possibile di una chiave con termini (oggi `compound`) abbia la sua parola in it e in en.
@@ -135,14 +141,14 @@ Aggiornato il 14 novembre 2026, ramo `area/02-strategia` (non ancora pubblicato 
 Per verificare:
 
 ```
-uv run pytest                 # 641 test, circa 20 secondi
+uv run pytest                 # 676 test, circa 21 secondi
 uv run ruff check . && uv run ruff format --check .
 uv run python -m tests.strategy.timeline   # riscrive la cronologia di riferimento
 uv run muretto run            # in un terminale...
 uv run muretto sim --speed 10 # ...e questo nell'altro: righe "Engineer:" nel log
 ```
 
-**Da fare**, in ordine: passi 11 e 12 del piano qui sopra. Ogni passo aggiunge un modulo in `strategy/rules/`, le sue frasi in it e en, i test con stati costruiti a mano (anche con dati mancanti), e rigenera la cronologia di riferimento guardandone il diff.
+**Da fare**: passo 12 del piano qui sopra (collaudo). Ogni passo aggiunge un modulo in `strategy/rules/`, le sue frasi in it e en, i test con stati costruiti a mano (anche con dati mancanti), e rigenera la cronologia di riferimento guardandone il diff.
 
 **Dubbi aperti** (proposti a Filippo, in attesa di risposta):
 
@@ -163,7 +169,8 @@ uv run muretto sim --speed 10 # ...e questo nell'altro: righe "Engineer:" nel lo
 - Gomme fredde: non c'è una regola. Engenheiro non ne ha, e le finestre di temperatura per mescola non sono documentate. Nella gara vera la carcassa delle medie era a 67 °C all'uscita dai box e a 84 °C dopo mezzo giro. Si può aggiungere quando avremo più gare registrate.
 - Soglie delle gomme: sono quelle di engenheiro. A Silverstone le morbide di Filippo consumavano 11 punti a giro: gli avvisi a 40, 60 e 70 arrivano a un giro l'uno dall'altro. Da rivedere dopo qualche gara.
 - Il sorpasso del giro 5 nella gara vera: il gioco lo segnala pochi secondi prima che Piastri ripassi in corsia box, e l'ingegnere dice "P2". Non so se in pista sia successo davvero o se sia un effetto dell'ingresso ai box. Filippo se lo ricorda?
-- I tempi sul giro escono come "1:31.8". Da sentire con la sintesi vocale, come i distacchi.
+- Qualifica: non distinguo Q1, Q2 e Q3 né la zona di eliminazione (engenheiro la segnala). Il formato 2025 dà un solo tipo `qualifying` nello stato; servirebbe il tipo di sessione del gioco.
+- I tempi sul giro escono come "1:31.8" (in qualifica "1:29.905"). Da sentire con la sintesi vocale, come i distacchi.
 - I distacchi nelle frasi escono come "0.8" (punto, non virgola). Da sentire con la sintesi vocale: in italiano potrebbe servire "otto decimi".
 - La gara simulata è campionata a 2 stati al secondo, contro i 5 dal vivo, per tenere i test veloci. Le regole non devono dipendere dalla frequenza; se una ne avesse bisogno, va scritto qui.
 

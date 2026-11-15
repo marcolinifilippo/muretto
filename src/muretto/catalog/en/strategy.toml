@@ -236,3 +236,53 @@ variants = [
     "Cars on {compound} are {gain_s:.1f} seconds a lap faster. Time for slicks.",
     "Slicks are {gain_s:.1f} a lap quicker, the cars on {compound} are gaining. Think about boxing.",
 ]
+
+# --- Safety car, virtual safety car, red flag (strategy/rules/safety.py)
+
+[sc.deployed]
+variants = [
+    "Safety car, safety car. Slow down, no overtaking.",
+    "Safety car on track. Keep to the delta, no overtaking.",
+]
+
+[vsc.deployed]
+variants = [
+    "Virtual safety car. Keep to the delta.",
+    "VSC, VSC. Slow down and keep the delta positive.",
+]
+
+[sc.ending]
+variants = [
+    "Safety car in this lap. Get ready for the restart.",
+    "Safety car in at the end of the lap. Warm the tyres, we go again.",
+]
+
+[vsc.ending]
+variants = [
+    "The virtual safety car is ending. Get ready.",
+    "VSC ending soon, ready to push.",
+]
+
+[sc.green]
+variants = [
+    "Green flag, we're racing again. Push.",
+    "Green, green. Race resumed.",
+]
+
+[sc.box]
+variants = [
+    "A stop is cheap under the safety car. Box, box.",
+    "Chance to stop under the safety car. Box this lap.",
+]
+
+[vsc.box]
+variants = [
+    "A stop costs less under the virtual safety car. Think about boxing this lap.",
+    "VSC: we can stop and lose less time. Box if you can.",
+]
+
+[race.red_flag]
+variants = [
+    "Red flag, red flag. Slow down and come into the pits.",
+    "Race suspended, red flag. Easy into the pit lane.",
+]

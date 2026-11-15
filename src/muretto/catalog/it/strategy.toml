@@ -241,3 +241,53 @@ variants = [
     "Chi è passato alle {compound} gira {gain_s:.1f} secondi più veloce. È ora delle slick.",
     "Le slick sono più veloci di {gain_s:.1f} al giro, chi ha le {compound} ci guadagna. Valuta il box.",
 ]
+
+# --- Safety car, virtual safety car, bandiera rossa (strategy/rules/safety.py)
+
+[sc.deployed]
+variants = [
+    "Safety car, safety car. Rallenta e niente sorpassi.",
+    "Safety car in pista. Rispetta il delta, niente sorpassi.",
+]
+
+[vsc.deployed]
+variants = [
+    "Virtual safety car. Rispetta il delta.",
+    "VSC, VSC. Rallenta e tieni il delta positivo.",
+]
+
+[sc.ending]
+variants = [
+    "La safety car rientra in questo giro. Preparati alla ripartenza.",
+    "Safety car dentro a fine giro. Scalda le gomme, si riparte.",
+]
+
+[vsc.ending]
+variants = [
+    "La virtual safety car sta per finire. Preparati.",
+    "Fine VSC in arrivo, preparati a spingere.",
+]
+
+[sc.green]
+variants = [
+    "Bandiera verde, si riparte. Spingi.",
+    "Verde, verde. Gara ripresa.",
+]
+
+[sc.box]
+variants = [
+    "Con la safety car la sosta costa poco. Box, box.",
+    "Occasione per fermarci sotto safety car. Box in questo giro.",
+]
+
+[vsc.box]
+variants = [
+    "Con la virtual safety car la sosta costa meno. Valuta il box in questo giro.",
+    "VSC: possiamo fermarci perdendo meno tempo. Box se puoi.",
+]
+
+[race.red_flag]
+variants = [
+    "Bandiera rossa, bandiera rossa. Rallenta e rientra ai box.",
+    "Gara sospesa, bandiera rossa. Piano fino alla corsia box.",
+]

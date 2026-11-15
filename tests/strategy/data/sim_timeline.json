@@ -66,11 +66,43 @@
   }
  },
  {
+  "t": 232.5,
+  "lap": 3,
+  "type": "sc.deployed",
+  "priority": "CRITICAL",
+  "key": "sc.deployed",
+  "data": {}
+ },
+ {
+  "t": 232.5,
+  "lap": 3,
+  "type": "sc.box",
+  "priority": "HIGH",
+  "key": "sc.box",
+  "data": {}
+ },
+ {
+  "t": 532.5,
+  "lap": 5,
+  "type": "sc.ending",
+  "priority": "HIGH",
+  "key": "sc.ending",
+  "data": {}
+ },
+ {
   "t": 605.5,
   "lap": 5,
   "type": "weather.rain_started",
   "priority": "NORMAL",
   "key": "weather.rain_started",
+  "data": {}
+ },
+ {
+  "t": 610.5,
+  "lap": 6,
+  "type": "sc.green",
+  "priority": "HIGH",
+  "key": "sc.green",
   "data": {}
  },
  {
@@ -93,17 +125,6 @@
   "data": {
    "driver": "STROLL",
    "position": 8
-  }
- },
- {
-  "t": 641.5,
-  "lap": 6,
-  "type": "overtake.made",
-  "priority": "LOW",
-  "key": "overtake.made:13",
-  "data": {
-   "driver": "LAWSON",
-   "position": 7
   }
  },
  {

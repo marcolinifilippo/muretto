@@ -58,14 +58,14 @@ Sovrimpressione sopra il gioco. Grafici storici (area 6). Accesso da fuori casa.
 **Da fare**:
 
 1. Prova su un telefono vero in Wi-Fi per tutta una gara simulata (criterio "Fatto quando").
-2. Parola d'ordine sulla rete locale: rimandata, vedi dubbi.
+2. (Deciso da Filippo il 2026-11-15: niente parola d'ordine nella prima versione.)
 3. Quando l'area 2 fissa i `type` dei `pit.*`, scrivere i testi del piano soste (oggi `PLAN_TEXT` in `index.html` conosce solo due nomi inventati, gli altri compaiono col nome grezzo).
 4. Provare la pagina con registro radio e piano soste veri quando le aree 2 e 3 sono in `main` (oggi provati solo con dati finti iniettati nel browser).
 5. Una riga nel README su come attivarla (il README è in inglese).
 
 **Dubbi aperti**:
 
-- Parola d'ordine semplice sulla rete locale: serve? La dashboard è in sola lettura e spenta di base. Proposta: lasciarla fuori dalla prima versione.
+- Parola d'ordine sulla rete locale: decisa, resta fuori dalla prima versione (dashboard in sola lettura e spenta di base).
 - `CarState.fuel_remaining_laps`: la pagina lo mostra com'è, come margine in giri (è così nel gioco e nel simulatore, e `monitor.py` lo stampa col segno). Ma `sample_race_state` lo riempie come "giri di benzina" (`total - completed + 0.4`). Va confermato con una registrazione vera, e chiarito in `docs/CONTRACTS.md` (area 0).
 - Il prezzo di `aiohttp` è un'altra dipendenza (Apache-2.0) per chi installa l'extra `dashboard`.
 

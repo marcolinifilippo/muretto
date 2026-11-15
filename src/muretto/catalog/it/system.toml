@@ -15,3 +15,18 @@ variants = ["Ricevuto, silenzio radio. Ti chiamo solo per le cose critiche."]
 
 [system.radio_unmuted]
 variants = ["Radio di nuovo attiva.", "Eccomi, radio attiva."]
+
+[system.verbosity_essential]
+variants = ["Ricevuto, ti dico solo l'essenziale."]
+
+[system.verbosity_normal]
+variants = ["Ricevuto, torno alle chiamate normali."]
+
+[system.verbosity_full]
+variants = ["Ricevuto, ti racconto tutto."]
+
+[system.verbosity_min]
+variants = ["Sono già al minimo, ti dico solo l'essenziale."]
+
+[system.verbosity_max]
+variants = ["Sono già al massimo, ti racconto tutto."]

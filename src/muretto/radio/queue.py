@@ -24,7 +24,7 @@ from enum import StrEnum
 
 from muretto.core.types import Priority, RadioMessage
 
-from .config import RadioConfig
+from .config import VERBOSITY_LEVELS, RadioConfig
 
 
 class PushResult(StrEnum):
@@ -55,6 +55,8 @@ class MessageQueue:
     def __init__(self, config: RadioConfig, clock: Callable[[], float] = time.time) -> None:
         self._config = config
         self._clock = clock
+        # Starts from the config; the radio may change it during the session.
+        self.verbosity = config.verbosity
         self._waiting: list[QueuedMessage] = []
         self._current: QueuedMessage | None = None
         self._last_said: dict[str, float] = {}  # dedupe key -> when it started playing
@@ -83,7 +85,7 @@ class MessageQueue:
             created_at=now if created_at is None else created_at,
             seq=next(self._seq),
         )
-        if message.priority > self._config.least_urgent_spoken:
+        if message.priority > VERBOSITY_LEVELS[self.verbosity]:
             return PushResult.FILTERED
         if self.is_expired(item, now):
             return PushResult.EXPIRED

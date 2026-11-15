@@ -3,9 +3,327 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
 <title>Muretto</title>
+<style>
+  :root {
+    --bg: #0d0f12; --card: #171a1f; --line: #262b33; --text: #f1f3f5; --dim: #8a929d;
+    --good: #3ddc84; --warn: #ffc53d; --bad: #ff5c5c;
+    --soft: #ff4d4d; --medium: #ffd23f; --hard: #f1f3f5; --intermediate: #3ddc84; --wet: #4c8dff;
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); }
+  body {
+    margin: 0; padding: 12px; background: var(--bg); color: var(--text);
+    font: 18px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 12px; }
+  header h1 { font-size: 20px; margin: 0; letter-spacing: .08em; text-transform: uppercase; }
+  #session { color: var(--dim); flex: 1; min-width: 8em; }
+  .links { display: flex; gap: 12px; color: var(--dim); font-size: 15px; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px;
+         background: var(--dim); }
+  .dot.ok { background: var(--good); } .dot.down { background: var(--bad); }
+  #banner { display: none; padding: 14px; margin-bottom: 12px; border-radius: 10px; font-size: 26px;
+            font-weight: 700; text-align: center; }
+  #banner.show { display: block; }
+  #banner.warn { background: var(--warn); color: #000; }
+  #banner.bad { background: var(--bad); color: #000; }
+  #banner.info { background: #1d3a52; color: var(--text); }
+  main { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  section.wide { grid-column: 1 / -1; }
+  h2 { margin: 0 0 8px; font-size: 13px; font-weight: 600; letter-spacing: .1em;
+       text-transform: uppercase; color: var(--dim); }
+  .big { font-size: 64px; font-weight: 700; line-height: 1; }
+  .mid { font-size: 34px; font-weight: 700; }
+  .dim { color: var(--dim); }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .gaps { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+  .gap-name { color: var(--dim); font-size: 15px; white-space: nowrap; overflow: hidden;
+              text-overflow: ellipsis; }
+  .good { color: var(--good); } .bad { color: var(--bad); } .steady { color: var(--dim); }
+  .tyre-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+  .tyre-badge { width: 44px; height: 44px; border-radius: 50%; border: 6px solid var(--dim);
+                display: grid; place-items: center; font-weight: 700; font-size: 16px; }
+  .wheels { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .wheel { background: #0f1216; border-radius: 8px; padding: 8px; }
+  .wheel .val { font-size: 26px; font-weight: 700; }
+  .bar { height: 6px; background: var(--line); border-radius: 3px; margin: 4px 0; overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; }
+  .temps { font-size: 14px; color: var(--dim); }
+  .forecast { display: flex; gap: 8px; margin-top: 10px; overflow-x: auto; }
+  .fc { background: #0f1216; border-radius: 8px; padding: 6px 10px; min-width: 96px; text-align: center;
+        font-size: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 16px; }
+  td { padding: 5px 6px; border-bottom: 1px solid var(--line); }
+  td.num { text-align: right; } td.pos { width: 2.2em; color: var(--dim); }
+  tr.me { background: #1d3a52; font-weight: 700; } tr.out { opacity: .45; }
+  .chip { display: inline-block; min-width: 1.6em; text-align: center; border-radius: 4px;
+          padding: 0 5px; font-weight: 700; color: #000; font-size: 14px; }
+  #radio { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow-y: auto; }
+  #radio li { padding: 7px 0; border-bottom: 1px solid var(--line); }
+  #radio .when { color: var(--dim); font-size: 13px; margin-right: 8px; }
+  #radio .CRITICAL { color: var(--bad); } #radio .HIGH { color: var(--warn); }
+  #plan { list-style: none; margin: 0; padding: 0; }
+  #plan li { padding: 4px 0; }
+  #conn { display: none; background: var(--bad); color: #000; text-align: center; padding: 8px;
+          border-radius: 8px; margin-bottom: 12px; font-weight: 700; }
+  #conn.show { display: block; }
+  body.stale main { opacity: .5; }
+  @media (max-width: 480px) { body { padding: 8px; } .big { font-size: 56px; } }
+</style>
 </head>
 <body>
-<p>Muretto dashboard: page coming in the next step.</p>
+<div id="conn">Collegamento con muretto perso, riprovo…</div>
+<header>
+  <h1>Muretto</h1>
+  <div id="session">—</div>
+  <div class="links">
+    <span><i class="dot" id="link-telemetry"></i>Telemetria</span>
+    <span><i class="dot" id="link-model"></i>Modello</span>
+    <span><i class="dot" id="link-audio"></i>Audio</span>
+  </div>
+</header>
+<div id="banner"></div>
+<main>
+  <section>
+    <h2>Gara</h2>
+    <div class="row"><div class="big" id="position">—</div><div class="mid" id="lap">—</div></div>
+    <div class="gaps">
+      <div><div class="gap-name" id="ahead-name">Davanti</div>
+           <div class="mid" id="ahead-gap">—</div></div>
+      <div><div class="gap-name" id="behind-name">Dietro</div>
+           <div class="mid" id="behind-gap">—</div></div>
+    </div>
+  </section>
+  <section>
+    <h2>Gomme</h2>
+    <div class="tyre-head">
+      <div class="tyre-badge" id="tyre-badge">—</div>
+      <div><div class="mid" id="tyre-age">—</div><div class="dim" id="tyre-name">—</div></div>
+    </div>
+    <div class="wheels" id="wheels"></div>
+  </section>
+  <section>
+    <h2>Carburante</h2>
+    <div class="row"><div class="big" id="fuel-margin">—</div><div class="dim">giri di margine</div></div>
+    <div class="dim" id="fuel-detail">—</div>
+  </section>
+  <section>
+    <h2>Meteo</h2>
+    <div class="mid" id="weather-now">—</div>
+    <div class="dim" id="temps">—</div>
+    <div class="forecast" id="forecast"></div>
+  </section>
+  <section>
+    <h2>Piano soste</h2>
+    <ul id="plan"></ul>
+    <div class="dim" id="plan-empty">Nessun suggerimento al momento.</div>
+  </section>
+  <section>
+    <h2>Ingegnere</h2>
+    <ul id="radio"></ul>
+    <div class="dim" id="radio-empty">Nessun messaggio ancora.</div>
+  </section>
+  <section class="wide">
+    <h2>Classifica</h2>
+    <table><tbody id="standings"></tbody></table>
+  </section>
+</main>
+<script>
+"use strict";
+const DASH = "—";
+const $ = (id) => document.getElementById(id);
+const COMPOUND = { soft: ["S", "--soft"], medium: ["M", "--medium"], hard: ["H", "--hard"],
+                   intermediate: ["I", "--intermediate"], wet: ["W", "--wet"] };
+const WEATHER = { clear: "Sereno", light_cloud: "Poco nuvoloso", overcast: "Coperto",
+                  light_rain: "Pioggia leggera", heavy_rain: "Pioggia forte", storm: "Temporale" };
+const TREND = { closing: "▼", opening: "▲", steady: "=" };
+const WHEELS = [["front_left", "ant. sx"], ["front_right", "ant. dx"],
+                ["rear_left", "post. sx"], ["rear_right", "post. dx"]];
+
+// Every value goes through these: a missing value is a dash, never a zero.
+// Text is always set with textContent: names come from the game, never trusted as HTML.
+const has = (v) => v !== null && v !== undefined;
+const num = (v, d = 0, unit = "") => has(v) ? v.toFixed(d) + unit : DASH;
+const gap = (ms) => has(ms) ? "+" + (ms / 1000).toFixed(1) + " s" : DASH;
+const text = (id, value) => { $(id).textContent = has(value) ? String(value) : DASH; };
+
+function mk(tag, cls, content) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (content !== undefined) node.textContent = content;
+  return node;
+}
+
+function chip(compound) {
+  const info = COMPOUND[compound];
+  const node = mk("span", "chip", info ? info[0] : DASH);
+  node.style.background = info ? `var(${info[1]})` : "var(--line)";
+  if (!info) node.style.color = "var(--dim)";
+  return node;
+}
+
+function setLink(id, value) {
+  $(id).className = "dot" + (value === true ? " ok" : value === false ? " down" : "");
+}
+
+function renderGap(key, label, g) {
+  $(key + "-name").textContent = has(g.driver_name) ? label + " · " + g.driver_name : label;
+  const node = $(key + "-gap");
+  node.textContent = gap(g.gap_ms);
+  if (!g.trend) return;
+  // Ahead: a closing gap is good news. Behind: a closing gap is bad news.
+  const closing = g.trend === "closing", opening = g.trend === "opening";
+  const good = key === "ahead" ? closing : opening;
+  const cls = g.trend === "steady" ? "steady" : good ? "good" : "bad";
+  node.append(" ", mk("span", cls, TREND[g.trend]));
+}
+
+function renderTyres(p) {
+  const info = COMPOUND[p.compound_visual];
+  $("tyre-badge").textContent = info ? info[0] : DASH;
+  $("tyre-badge").style.borderColor = info ? `var(${info[1]})` : "var(--dim)";
+  text("tyre-age", has(p.tyre_age_laps) ? p.tyre_age_laps + " giri" : null);
+  text("tyre-name", has(p.compound_actual) ? p.compound_actual.toUpperCase() : null);
+  const wheels = $("wheels");
+  wheels.replaceChildren();
+  for (const [key, label] of WHEELS) {
+    const wear = has(p.wear_pct) ? p.wear_pct[key] : null;
+    const box = mk("div", "wheel");
+    box.append(mk("div", "dim", label), mk("div", "val", num(wear, 0, "%")));
+    const bar = mk("div", "bar"), fill = mk("i");
+    fill.style.width = has(wear) ? Math.min(100, wear) + "%" : "0";
+    fill.style.background = wear >= 70 ? "var(--bad)" : wear >= 45 ? "var(--warn)" : "var(--good)";
+    bar.append(fill);
+    const surf = has(p.surface_temp_c) ? p.surface_temp_c[key] : null;
+    const inner = has(p.inner_temp_c) ? p.inner_temp_c[key] : null;
+    box.append(bar, mk("div", "temps", "sup. " + num(surf, 0, "°") + " · int. " + num(inner, 0, "°")));
+    wheels.append(box);
+  }
+}
+
+function renderFuel(p) {
+  // The game's "fuel remaining laps" is already the margin on the race distance
+  // (positive: spare fuel, negative: will run dry), as the MFD of the game shows it.
+  const margin = p.fuel_remaining_laps;
+  const node = $("fuel-margin");
+  node.textContent = has(margin) ? (margin >= 0 ? "+" : "") + margin.toFixed(1) : DASH;
+  node.style.color = !has(margin) ? "" : margin < 0 ? "var(--bad)" : margin < 1 ? "var(--warn)" : "var(--good)";
+  text("fuel-detail", has(p.fuel_kg) ? "Nel serbatoio " + p.fuel_kg.toFixed(1) + " kg" : null);
+}
+
+function renderWeather(s) {
+  text("weather-now", has(s.weather_now) ? (WEATHER[s.weather_now] || s.weather_now) : null);
+  text("temps", "Pista " + num(s.track_temp_c, 0, "°") + " · Aria " + num(s.air_temp_c, 0, "°"));
+  const fc = $("forecast");
+  fc.replaceChildren();
+  for (const f of s.forecast) {
+    const box = mk("div", "fc");
+    box.append(mk("div", "dim", "tra " + f.minutes_ahead + " min"),
+               mk("div", "", has(f.weather) ? (WEATHER[f.weather] || f.weather) : DASH),
+               mk("div", "dim", "pioggia " + num(f.rain_probability_pct, 0, "%")));
+    fc.append(box);
+  }
+}
+
+function renderBanner(s) {
+  let msg = null, cls = "";
+  if (s.flag === "red") { msg = "BANDIERA ROSSA"; cls = "bad"; }
+  else if (s.safety_car === "full") { msg = "SAFETY CAR"; cls = "warn"; }
+  else if (s.safety_car === "virtual") { msg = "VIRTUAL SAFETY CAR"; cls = "warn"; }
+  else if (s.safety_car === "formation") { msg = "GIRO DI FORMAZIONE"; cls = "info"; }
+  else if (s.flag === "yellow") { msg = "BANDIERA GIALLA"; cls = "warn"; }
+  $("banner").className = msg ? "show " + cls : "";
+  $("banner").textContent = msg || "";
+}
+
+function renderStandings(rows) {
+  const body = $("standings");
+  body.replaceChildren();
+  for (const r of rows) {
+    const out = ["dnf", "dsq", "retired", "not_classified"].includes(r.result_status);
+    const tr = mk("tr", (r.is_player ? "me " : "") + (out ? "out" : ""));
+    const tyre = mk("td");
+    tyre.append(chip(r.compound_visual), " ",
+                mk("span", "dim", has(r.tyre_age_laps) ? r.tyre_age_laps + " giri" : DASH));
+    const pit = r.pit_status && r.pit_status !== "none" ? "BOX"
+              : has(r.pit_stops) ? r.pit_stops + (r.pit_stops === 1 ? " sosta" : " soste") : DASH;
+    tr.append(mk("td", "pos", has(r.position) ? r.position : DASH),
+              mk("td", "", r.driver_name || DASH),
+              tyre,
+              mk("td", "num", r.position === 1 ? "leader" : gap(r.gap_to_leader_ms)),
+              mk("td", "num dim", pit));
+    body.append(tr);
+  }
+}
+
+// Strategy has not fixed the pit event names yet: unknown ones are shown as they are.
+const PLAN_TEXT = { "pit.window_open": "Finestra per la sosta aperta", "pit.box_now": "Rientra ai box" };
+function renderPlan(items) {
+  const list = $("plan");
+  list.replaceChildren();
+  for (const it of items) {
+    const lap = it.data && has(it.data.lap) ? it.data.lap : it.lap;
+    list.append(mk("li", "", (PLAN_TEXT[it.type] || it.type) + (has(lap) ? " · giro " + lap : "")));
+  }
+  $("plan-empty").style.display = items.length ? "none" : "";
+}
+
+function renderRadio(items, now) {
+  const list = $("radio");
+  list.replaceChildren();
+  for (const m of items.slice().reverse()) {
+    const ago = Math.max(0, Math.round(now - m.at));
+    const li = mk("li", m.priority);
+    li.append(mk("span", "when", ago < 60 ? ago + " s fa" : Math.round(ago / 60) + " min fa"), m.text);
+    list.append(li);
+  }
+  $("radio-empty").style.display = items.length ? "none" : "";
+}
+
+function render(msg) {
+  setLink("link-telemetry", msg.links.telemetry);
+  setLink("link-model", msg.links.model);
+  setLink("link-audio", msg.links.audio);
+  document.body.classList.toggle("stale", msg.links.telemetry === false);
+  renderRadio(msg.radio, msg.now);
+  renderPlan(msg.pit_plan);
+  const st = msg.state;
+  if (!st) return;
+  const s = st.session, p = st.player;
+  text("session", [s.track_name, s.session_type].filter(has).join(" · ") || null);
+  text("position", has(p.position) ? "P" + p.position : null);
+  text("lap", has(p.current_lap)
+    ? "Giro " + p.current_lap + (has(s.total_laps) ? "/" + s.total_laps : "") : null);
+  renderGap("ahead", "Davanti", st.ahead);
+  renderGap("behind", "Dietro", st.behind);
+  renderTyres(p);
+  renderFuel(p);
+  renderWeather(s);
+  renderBanner(s);
+  renderStandings(st.standings);
+}
+
+// Connection: reconnect by itself with a growing pause, so a restart of muretto
+// (or a phone that went to sleep) heals without touching the page.
+let retry = 500;
+function connect() {
+  const proto = location.protocol === "https:" ? "wss://" : "ws://";
+  const ws = new WebSocket(proto + location.host + "/ws");
+  ws.onopen = () => { retry = 500; $("conn").className = ""; };
+  ws.onmessage = (ev) => { try { render(JSON.parse(ev.data)); } catch (e) { console.error(e); } };
+  ws.onclose = () => {
+    $("conn").className = "show";
+    document.body.classList.add("stale");
+    setTimeout(connect, retry);
+    retry = Math.min(retry * 2, 5000);
+  };
+  ws.onerror = () => ws.close();
+}
+connect();
+</script>
 </body>
 </html>

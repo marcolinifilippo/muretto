@@ -260,9 +260,12 @@ L'audio viaggia come `AudioClip`: `pcm` (bytes, PCM a 16 bit con segno, little-e
 |---|---|---|
 | `TextToSpeech` | `synthesize(text, lang) -> audio` | scelta nell'area 3 |
 | `AudioOutput` | `play(audio)`, `stop()` | `local` (area 3), `discord` (area 8) |
+
 | `MicInput` | `start()`, `stop() -> audio` | dispositivo locale (area 4) |
 | `SpeechToText` | `transcribe(audio, lang) -> text` | Whisper locale, API (area 4) |
 | `LLMClient` | `complete(messages, max_tokens) -> text`, con `messages` nella forma `{"role", "content"}` | compatibile OpenAI con catena di riserva (area 4) |
+
+`stop()` ferma il clip in corso oppure annulla quello che sta per partire: se arriva prima di `play`, il `play` successivo la consuma e ritorna senza suonare. Un clip che finisce da solo scarta le richieste rimaste.
 
 ## 8. Bus degli eventi
 

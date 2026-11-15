@@ -201,6 +201,8 @@ uv run muretto sim --speed 10 # ...e questo nell'altro: righe "Engineer:" nel lo
 
 **Note per chi riparte**:
 
+- Una regola nuova va anche nella tabella di `docs/CONTRACTS.md` sezione 3 (tipo, priorità, chiavi di `data`): `tests/strategy/test_contracts.py` confronta la tabella con le `EventSpec` e fallisce se non coincidono.
+
 - Una regola nuova: dichiara le `EventSpec` e le `Rule` in un modulo di `strategy/rules/`, aggiungilo a `FAMILIES`, scrivi le frasi in `catalog/it/strategy.toml` e `catalog/en/strategy.toml` con gli stessi segnaposto dell'`example`.
 - Gli eventi causati da un evento di gioco vanno costruiti con `timestamp=event.timestamp`: l'attesa e il limite per giro usano quel tempo.
 - I test dei distacchi (`test_gaps.py`) usano `lap_start(giro, davanti_s, dietro_s, cars=...)`; `run()` fa vedere al motore un giro prima del primo stato dato, altrimenti il primo stato non è un inizio giro e i test "non dice nulla" passerebbero senza provare niente.

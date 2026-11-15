@@ -90,6 +90,138 @@ Fatto derivato dalle regole di `strategy`. **Contiene dati, non frasi.**
 
 La frase si ottiene dal catalogo (sezione 6) usando `type` e `data`.
 
+### Tipi di evento
+
+Elenco dei `type` che le regole di `strategy` producono oggi, con la priorità e le chiavi di `data` (la fonte è `EventSpec` in `src/muretto/strategy/rules/`: `tests/strategy/test_contracts.py` fallisce se questa tabella e il codice non coincidono). Chi aggiunge una regola aggiunge anche la riga qui.
+
+- Una chiave di `data` c'è sempre e non è mai `None`: un evento senza il dato non viene creato.
+- Le unità stanno nel nome della chiave (`gap_s`, `wear_pct`, `laps`, `minutes`).
+- I valori che sono parole del gioco (`compound`, `wheel`) arrivano come enum o come testo del gioco e la frase li traduce con le tabelle `terms` del catalogo (sezione 6).
+- `type` è anche la chiave della frase in `catalog/<lingua>/strategy.toml`.
+
+**Inizio e fine gara**
+
+| `type` | Priorità | Chiavi di `data` |
+|---|---|---|
+| `race.start` | NORMAL | `compound`, `position`, `total_laps` |
+| `race.start_dry` | NORMAL | `compound`, `position`, `total_laps` |
+| `race.start_rain` | NORMAL | `compound`, `minutes`, `position`, `total_laps` |
+| `race.start_wet` | NORMAL | `compound`, `position`, `total_laps` |
+| `race.laps_to_go` | NORMAL | `laps` |
+| `race.last_lap` | HIGH | nessuna |
+| `race.won` | HIGH | nessuna |
+| `race.finished_podium` | HIGH | `position` |
+| `race.finished_points` | HIGH | `position` |
+| `race.finished` | HIGH | `position` |
+
+**Distacchi e sorpassi**
+
+| `type` | Priorità | Chiavi di `data` |
+|---|---|---|
+| `gap.ahead_close` | NORMAL | `driver`, `gap_s` |
+| `gap.behind_close` | NORMAL | `driver`, `gap_s` |
+| `gap.ahead_closing` | NORMAL | `driver`, `gap_s`, `rate_s` |
+| `gap.ahead_pulling_away` | LOW | `driver`, `gap_s`, `rate_s` |
+| `gap.behind_closing` | NORMAL | `driver`, `gap_s`, `rate_s` |
+| `gap.behind_dropping` | LOW | `driver`, `gap_s`, `rate_s` |
+| `overtake.made` | LOW | `driver`, `position` |
+| `overtake.lost` | NORMAL | `driver`, `position` |
+
+**Gomme**
+
+| `type` | Priorità | Chiavi di `data` |
+|---|---|---|
+| `tyre.wear` | NORMAL | `wear_pct`, `wheel` |
+| `tyre.wear_to_finish` | NORMAL | `finish_pct`, `wear_pct`, `wheel` |
+| `tyre.wear_limit_in` | NORMAL | `laps`, `limit_pct`, `wear_pct`, `wheel` |
+| `tyre.at_limit` | CRITICAL | `wear_pct` |
+| `tyre.overheating_front` | NORMAL | `wheel` |
+| `tyre.overheating_rear` | NORMAL | `wheel` |
+
+**Carburante**
+
+| `type` | Priorità | Chiavi di `data` |
+|---|---|---|
+| `fuel.save` | HIGH | `short_laps` |
+| `fuel.on_target` | LOW | nessuna |
+| `fuel.plenty` | LOW | `margin_laps` |
+
+**Meteo e cambio gomme**
+
+| `type` | Priorità | Chiavi di `data` |
+|---|---|---|
+| `weather.rain_soon` | NORMAL | `minutes` |
+| `weather.dry_soon` | NORMAL | `minutes` |
+| `weather.rain_started` | NORMAL | nessuna |
+| `weather.rain_heavier` | NORMAL | nessuna |
+| `weather.rain_lighter` | LOW | nessuna |
+| `weather.rain_stopped` | NORMAL | nessuna |
+| `tyre.crossover_wet` | HIGH | `compound`, `gain_s` |
+| `tyre.crossover_dry` | HIGH | `compound`, `gain_s` |
+
+**Safety car e bandiera rossa**
+
+| `type` | Priorità | Chiavi di `data` |
+|---|---|---|
+| `sc.deployed` | CRITICAL | nessuna |
+| `vsc.deployed` | CRITICAL | nessuna |
+| `sc.ending` | HIGH | nessuna |
+| `vsc.ending` | HIGH | nessuna |
+| `sc.green` | HIGH | nessuna |
+| `sc.box` | HIGH | nessuna |
+| `vsc.box` | HIGH | nessuna |
+| `race.red_flag` | CRITICAL | nessuna |
+
+**Penalità e danni**
+
+| `type` | Priorità | Chiavi di `data` |
+|---|---|---|
+| `penalty.time` | HIGH | `seconds`, `total_s` |
+| `penalty.warnings` | NORMAL | `count` |
+| `penalty.drive_through` | HIGH | nessuna |
+| `penalty.stop_go` | HIGH | nessuna |
+| `penalty.drive_through_due` | HIGH | nessuna |
+| `penalty.stop_go_due` | HIGH | nessuna |
+| `damage.wing` | NORMAL | `damage_pct`, `wing` |
+| `damage.wing_box` | HIGH | `damage_pct`, `wing` |
+| `damage.floor` | NORMAL | `damage_pct` |
+| `damage.engine` | NORMAL | `damage_pct` |
+| `damage.gearbox` | NORMAL | `damage_pct` |
+
+**Soste**
+
+| `type` | Priorità | Chiavi di `data` |
+|---|---|---|
+| `pit.plan_none` | NORMAL | `finish_pct` |
+| `pit.plan_one` | NORMAL | `compound`, `lap` |
+| `pit.plan_two` | NORMAL | `compound`, `lap`, `second_compound`, `second_lap` |
+| `pit.plan_none_vs` | NORMAL | `alt_stops`, `finish_pct`, `gain_s` |
+| `pit.plan_one_vs` | NORMAL | `alt_stops`, `compound`, `gain_s`, `lap` |
+| `pit.plan_two_vs` | NORMAL | `alt_stops`, `compound`, `gain_s`, `lap`, `second_compound`, `second_lap` |
+| `pit.window_open` | NORMAL | `compound`, `lap` |
+| `pit.box_now` | HIGH | `compound` |
+| `pit.box_now_rejoin` | HIGH | `compound`, `position` |
+| `pit.exit_traffic` | NORMAL | `driver` |
+| `pit.undercut_risk` | HIGH | `driver` |
+| `pit.rival_ahead_pitted` | NORMAL | `driver` |
+
+**Passo**
+
+| `type` | Priorità | Chiavi di `data` |
+|---|---|---|
+| `pace.personal_best` | LOW | `lap_time` |
+| `pace.slower` | LOW | `loss_s`, `sector` |
+
+**Qualifica e prove libere**
+
+| `type` | Priorità | Chiavi di `data` |
+|---|---|---|
+| `session.personal_best` | NORMAL | `gap_s`, `lap_time`, `position` |
+| `session.fastest` | NORMAL | `lap_time` |
+| `session.lap_invalidated` | HIGH | nessuna |
+| `session.traffic` | NORMAL | `driver`, `gap_s` |
+| `session.minutes_left` | NORMAL | `minutes` |
+
 ## 4. RadioMessage
 
 Quello che la radio deve pronunciare.
@@ -198,3 +330,4 @@ In `core/testing.py`, senza gioco, audio o rete, e sempre uguali a parità di ar
 - 2026-11-14 (area 2): sezione 10, aggiunta `[strategy]` all'elenco delle sezioni previste. Le sue chiavi le documenta `config.example.toml`. Nessun campo esistente cambia.
 - 2026-11-14 (area 2, approvato da Filippo): sezione 6, tabelle `[terms.<nome>]` nel catalogo per tradurre i valori di `data`. `render()` e `check_languages()` le usano; un catalogo senza tabelle si comporta come prima.
 - 2026-11-15 (manutenzione, richiesta dall'area 2): `CarState` ha due campi nuovi, `tyre_damage_pct` (`Wheels`, dal campo `tyresDamage` di CarDamage) e `tyre_sets` (tuple di `TyreSet`, dal pacchetto TyreSets, solo per il pilota). Entrambi `None` se il dato manca. Nessun campo esistente cambia significato.
+- 2026-11-15 (manutenzione): sezione 3, aggiunto l'elenco dei tipi di `EngineerEvent` con priorità e chiavi di `data`, controllato da un test. Nessun tipo cambia.

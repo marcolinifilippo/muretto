@@ -1,0 +1,324 @@
+"""Pit stops: the plan, the window, the rivals stopping, and the traffic at the exit.
+
+The plan comes from ``pitmodel`` with the wear measured in the race. It is made
+at the line, only in the dry, on dry tyres, under green flag, and once the stint
+has three laps to measure the wear on: before that there is nothing to go on.
+Under a safety car the box calls come from ``safety``.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+
+from muretto.core.types import CarState, EngineerEvent, Priority, RaceState
+from muretto.strategy import pitmodel
+from muretto.strategy.engine import Rule, RuleContext
+from muretto.strategy.events import ONCE, EventSpec
+from muretto.strategy.pitloss import pit_loss_s
+from muretto.strategy.pitmodel import Plan
+from muretto.strategy.rules.common import (
+    RAIN,
+    car_by_index,
+    display_name,
+    green_flag,
+    in_pits,
+    is_racing,
+    laps_to_go,
+)
+from muretto.strategy.rules.tyres import stint_laps, wear_rate, worst_wheel
+from muretto.strategy.rules.weather import WET_TYRES
+
+PLAN_SHIFT_LAPS = 3  # a planned stop moving by this much is news
+WINDOW_LAPS = 3  # the window opens this many laps before the planned stop
+UNDERCUT_GAP_S = 5.0  # a rival this close that stops can jump us
+UNDERCUT_MIN_STINT_LAPS = 5  # on tyres this old a stop of ours is due soon too
+UNDERCUT_MIN_LAPS_TO_GO = 4
+TRAFFIC_GAP_S = 1.5  # rejoining this close behind a car is traffic
+MIN_GAIN_S = 1.0  # a smaller edge over the other plan is not worth mentioning
+
+_ONE = {"lap": 18, "compound": "hard"}
+_TWO = {"lap": 12, "compound": "medium", "second_lap": 28, "second_compound": "soft"}
+_VS = {"alt_stops": 2, "gain_s": 4.5}
+
+PLAN_NONE = EventSpec(
+    type="pit.plan_none",
+    priority=Priority.NORMAL,
+    valid_for_s=60,
+    cooldown_s=300,
+    example={"finish_pct": 68},
+)
+PLAN_ONE = EventSpec(
+    type="pit.plan_one", priority=Priority.NORMAL, valid_for_s=60, cooldown_s=300, example=_ONE
+)
+PLAN_TWO = EventSpec(
+    type="pit.plan_two", priority=Priority.NORMAL, valid_for_s=60, cooldown_s=300, example=_TWO
+)
+PLAN_NONE_VS = EventSpec(  # with how much better it is than the best other number of stops
+    type="pit.plan_none_vs",
+    priority=Priority.NORMAL,
+    valid_for_s=60,
+    cooldown_s=300,
+    example={"finish_pct": 68, "alt_stops": 1, "gain_s": 6.0},
+)
+PLAN_ONE_VS = EventSpec(
+    type="pit.plan_one_vs",
+    priority=Priority.NORMAL,
+    valid_for_s=60,
+    cooldown_s=300,
+    example=_ONE | _VS,
+)
+PLAN_TWO_VS = EventSpec(
+    type="pit.plan_two_vs",
+    priority=Priority.NORMAL,
+    valid_for_s=60,
+    cooldown_s=300,
+    example=_TWO | _VS | {"alt_stops": 1},
+)
+WINDOW_OPEN = EventSpec(
+    type="pit.window_open",
+    priority=Priority.NORMAL,
+    valid_for_s=60,
+    cooldown_s=ONCE,
+    example={"lap": 18, "compound": "hard"},
+)
+BOX_NOW = EventSpec(
+    type="pit.box_now",
+    priority=Priority.HIGH,
+    valid_for_s=40,
+    cooldown_s=240,
+    example={"compound": "hard"},
+)
+BOX_NOW_REJOIN = EventSpec(
+    type="pit.box_now_rejoin",
+    priority=Priority.HIGH,
+    valid_for_s=40,
+    cooldown_s=240,
+    example={"compound": "hard", "position": 9},
+)
+EXIT_TRAFFIC = EventSpec(
+    type="pit.exit_traffic",
+    priority=Priority.NORMAL,
+    valid_for_s=40,
+    cooldown_s=240,
+    example={"driver": "Russell"},
+)
+UNDERCUT_RISK = EventSpec(  # the car behind stops
+    type="pit.undercut_risk",
+    priority=Priority.HIGH,
+    valid_for_s=30,
+    cooldown_s=120,
+    example={"driver": "Russell"},
+)
+RIVAL_AHEAD_PITTED = EventSpec(  # the car ahead stops
+    type="pit.rival_ahead_pitted",
+    priority=Priority.NORMAL,
+    valid_for_s=30,
+    cooldown_s=120,
+    example={"driver": "Russell"},
+)
+
+SPECS = (PLAN_NONE, PLAN_ONE, PLAN_TWO, PLAN_NONE_VS, PLAN_ONE_VS, PLAN_TWO_VS, WINDOW_OPEN,
+         BOX_NOW, BOX_NOW_REJOIN, EXIT_TRAFFIC, UNDERCUT_RISK, RIVAL_AHEAD_PITTED)  # fmt: skip
+
+_WITH_ALTERNATIVE = {PLAN_NONE.type: PLAN_NONE_VS, PLAN_ONE.type: PLAN_ONE_VS,
+                     PLAN_TWO.type: PLAN_TWO_VS}  # fmt: skip
+
+
+# --------------------------------------------------------------------------- plan
+
+
+def plan_for(state: RaceState) -> tuple[Plan, dict[int, Plan]] | None:
+    """The quickest plan from here, and the quickest for each number of stops."""
+    player, session = state.player, state.session
+    compound = player.compound_visual
+    if session.weather_now in RAIN or compound not in pitmodel.DRY:
+        return None
+    if player.wear_pct is None:
+        return None
+    rate = wear_rate(stint_laps(state))
+    left = laps_to_go(session, player)
+    if rate is None or left is None or left < 2:
+        return None
+    used = {stint.compound_visual for stint in player.stints if stint.compound_visual}
+    found = pitmodel.plans(
+        left,
+        compound,  # type: ignore[arg-type]
+        worst_wheel(player.wear_pct)[1],
+        pitmodel.wear_rates(compound, rate),  # type: ignore[arg-type]
+        pit_loss_s(session.track_id),
+        used,  # type: ignore[arg-type]
+        compound_rule=not (used & WET_TYRES),
+    )
+    if not found:
+        return None
+    return found[0], pitmodel.best_by_stops(found)
+
+
+def _stop_lap(state: RaceState, plan: Plan, n: int = 0) -> int:
+    """The lap at the end of which the n-th stop of the plan is made."""
+    lap = state.player.current_lap
+    assert lap is not None  # a plan exists only with a lap
+    return lap + plan.stops[n].after_laps - 1
+
+
+def _usable(ctx: RuleContext) -> bool:
+    player = ctx.state.player
+    return (
+        ctx.new_lap
+        and green_flag(ctx.state.session)
+        and not in_pits(player)
+        and is_racing(player)
+        and (player.current_lap or 0) >= 2
+    )
+
+
+def describe(state: RaceState, best: Plan, by_stops: dict[int, Plan]) -> EngineerEvent:
+    others = [plan for stops, plan in by_stops.items() if stops != len(best.stops)]
+    alternative = min(others, key=lambda plan: plan.time_s) if others else None
+    if not best.stops:
+        spec, data = PLAN_NONE, {"finish_pct": round(best.finish_wear_pct)}
+    elif len(best.stops) == 1:
+        spec = PLAN_ONE
+        data = {"lap": _stop_lap(state, best), "compound": str(best.stops[0].compound)}
+    else:
+        spec = PLAN_TWO
+        data = {
+            "lap": _stop_lap(state, best),
+            "compound": str(best.stops[0].compound),
+            "second_lap": _stop_lap(state, best, 1),
+            "second_compound": str(best.stops[1].compound),
+        }
+    if alternative is not None and alternative.time_s - best.time_s >= MIN_GAIN_S:
+        spec = _WITH_ALTERNATIVE[spec.type]
+        data |= {
+            "alt_stops": len(alternative.stops),
+            "gain_s": round(alternative.time_s - best.time_s, 1),
+        }
+    return spec.make(state, data)
+
+
+def _changed(state: RaceState, now: Plan, before_state: RaceState, before: Plan) -> bool:
+    if len(now.stops) != len(before.stops):
+        return True
+    if not now.stops:
+        return False
+    moved = _stop_lap(state, now) - _stop_lap(before_state, before)
+    return abs(moved) >= PLAN_SHIFT_LAPS
+
+
+def plan(ctx: RuleContext) -> Iterator[EngineerEvent]:
+    """The plan, when it is first known and when it changes."""
+    if not _usable(ctx):
+        return
+    state = ctx.state
+    found = plan_for(state)
+    if found is None:
+        return
+    lap = state.player.current_lap
+    assert lap is not None
+    before_state = ctx.lap_starts.get(lap - 1)
+    before = plan_for(before_state) if before_state is not None else None
+    if before is None or _changed(state, found[0], before_state, before[0]):  # type: ignore[arg-type]
+        yield describe(state, *found)
+
+
+def rejoin(state: RaceState, loss_s: float) -> tuple[int, CarState | None, float] | None:
+    """Where the player would be after a stop now: position, the car just ahead then,
+    and how far behind it. None without the gaps to work it out."""
+    player = state.player
+    if player.position is None:
+        return None
+    mine = 0 if player.position == 1 else player.gap_to_leader_ms
+    if mine is None:
+        return None
+    passing: list[tuple[float, CarState]] = []
+    for car in state.cars:
+        if car.is_player or car.position is None or car.position < player.position:
+            continue
+        if not is_racing(car) or in_pits(car):
+            continue
+        if car.gap_to_leader_ms is None:
+            return None
+        behind_s = (car.gap_to_leader_ms - mine) / 1000
+        if 0 <= behind_s < loss_s:
+            passing.append((behind_s, car))
+    if not passing:
+        return player.position, None, 0.0
+    behind_s, car = max(passing, key=lambda item: item[0])
+    return player.position + len(passing), car, round(loss_s - behind_s, 1)
+
+
+def window(ctx: RuleContext) -> Iterator[EngineerEvent]:
+    """The planned stop gets close: the window opens, then box this lap."""
+    if not _usable(ctx):
+        return
+    state = ctx.state
+    found = plan_for(state)
+    if found is None or not found[0].stops:
+        return
+    best = found[0]
+    stop = best.stops[0]
+    compound = str(stop.compound)
+    stint = str(state.player.pit_stops or 0)
+    if 1 < stop.after_laps <= WINDOW_LAPS:
+        data = {"lap": _stop_lap(state, best), "compound": compound}
+        yield WINDOW_OPEN.make(state, data, key=stint)
+        return
+    if stop.after_laps != 1:
+        return
+    where = rejoin(state, pit_loss_s(state.session.track_id))
+    if where is None:
+        yield BOX_NOW.make(state, {"compound": compound})
+        return
+    position, car, gap_s = where
+    yield BOX_NOW_REJOIN.make(state, {"compound": compound, "position": position})
+    if car is not None and gap_s < TRAFFIC_GAP_S:
+        name = display_name(state, car)
+        if name is not None:
+            yield EXIT_TRAFFIC.make(state, {"driver": name})
+
+
+# ------------------------------------------------------------------------- rivals
+
+
+def rivals(ctx: RuleContext) -> Iterator[EngineerEvent]:
+    """The car just ahead or just behind turns into the pit lane."""
+    previous, state = ctx.previous, ctx.state
+    if previous is None or not (green_flag(previous.session) and green_flag(state.session)):
+        return
+    player = state.player
+    lap = player.current_lap
+    left = laps_to_go(state.session, player)
+    if lap is None or left is None or left < UNDERCUT_MIN_LAPS_TO_GO:
+        return
+    if in_pits(player) or not is_racing(player):
+        return
+    start = player.stints[-1].start_lap if player.stints else None
+    if start is None or lap - start < UNDERCUT_MIN_STINT_LAPS:
+        return  # our own tyres are fresh: their stop does not threaten us
+    sides = (
+        (previous.car_ahead, previous.player.gap_to_ahead_ms, RIVAL_AHEAD_PITTED),
+        (
+            previous.car_behind,
+            previous.car_behind.gap_to_ahead_ms if previous.car_behind else None,
+            UNDERCUT_RISK,
+        ),
+    )
+    for before, gap_ms, spec in sides:
+        if before is None or gap_ms is None or gap_ms / 1000 >= UNDERCUT_GAP_S:
+            continue
+        if in_pits(before):
+            continue
+        now = car_by_index(state, before.index)
+        if now is None or not in_pits(now):
+            continue
+        name = display_name(state, now)
+        if name is not None:
+            yield spec.make(state, {"driver": name}, key=str(now.index))
+
+
+RULES = (
+    Rule(name="pits.plan", on_state=plan),
+    Rule(name="pits.window", on_state=window),
+    Rule(name="pits.rivals", on_state=rivals),
+)

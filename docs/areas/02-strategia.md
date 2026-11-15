@@ -62,7 +62,7 @@ Aggiornato il 14 novembre 2026, ramo `area/02-strategia` (non ancora pubblicato 
 5. Carburante: giri di margine, risparmio, via libera a spingere. **Fatto.**
 6. Meteo: cambio previsto, inizio pioggia, passaggio tra slick, intermedie e full wet. **Fatto.**
 7. Safety car, virtual safety car, bandiera rossa: ingresso, sosta economica, rientro. **Fatto.**
-8. Penalità e danni.
+8. Penalità e danni. **Fatto.**
 9. Soste: una o due soste a confronto, finestra, undercut, traffico all'uscita. Prima leggere `estrategia.py` di engenheiro e verificare la licenza di TracingInsights.
 10. Passo a fine giro e settore peggiore.
 11. Qualifica e prove libere: solo l'essenziale.
@@ -102,7 +102,16 @@ Aggiornato il 14 novembre 2026, ramo `area/02-strategia` (non ancora pubblicato 
   - `sc.ending`, `vsc.ending` (HIGH): fase `returning`. `sc.green` (HIGH): lo stato torna `none` dopo una safety car o una VSC.
   - `sc.box`, `vsc.box` (HIGH): insieme all'ingresso, se fermarsi conviene. Servono almeno 3 giri alla fine, nessuna sosta nel giro in corso o in quello prima, il pilota fuori dalla corsia box, e una di queste due cose: la sosta obbligatoria ancora da fare (una sola mescola da asciutto usata finora), oppure gomme consumate almeno al 25% con la safety car o al 40% con la VSC.
   - `race.red_flag` (CRITICAL): dall'evento del gioco.
-- Gara simulata: la cronologia di riferimento ha 24 eventi. Safety car al giro 3 con "box, box" (il pilota del simulatore si ferma davvero in quel giro), rientro annunciato al giro 5, bandiera verde al giro 6. Al giro 2 `weather.rain_soon` e `fuel.plenty` occupano i posti, e i sorpassi di quel giro restano fuori dal limite. Pioggia annunciata al giro 2, inizio pioggia al giro 5. Il cambio gomme non scatta: nel copione tutte le auto montano le intermedie negli stessi giri del pilota, quindi non c'è mai un giro pulito da confrontare prima della sua sosta. Nessun evento sulle gomme: nel simulatore l'usura arriva al 26% e la superficie non supera 97 °C. Con le auto molto vicine del simulatore escono avvisi di distacco quasi a ogni giro; dopo la safety car i sorpassi sono sette e ne passano tre, perché il limite per giro trattiene gli altri (sono LOW).
+- `strategy/rules/penalties.py`, penalità e danni del pilota:
+  - Penalità lette dai contatori dello stato, non dagli eventi (online arrivano a decine, quasi tutti avvisi e giri annullati). Un contatore che scende (penalità scontata) non è una notizia.
+  - `penalty.time` (`seconds`, `total_s`, HIGH): `penalties_s` sale.
+  - `penalty.warnings` (`count`): `warnings` sale, dal secondo avviso in poi (il primo il pilota lo vede a schermo). Una raffica diventa un solo messaggio (attesa 60 s).
+  - `penalty.drive_through`, `penalty.stop_go` (HIGH): il contatore delle penalità da scontare sale. Finché resta sopra zero, `penalty.drive_through_due` / `penalty.stop_go_due` sul traguardo, al massimo ogni 150 s, non in corsia box. Le frasi non dicono entro quanti giri va scontata: non è verificato.
+  - `damage.wing` (`wing`, `damage_pct`): ala anteriore (la peggiore delle due metà) o posteriore oltre il 25% (NORMAL) o il 50% (HIGH). Oltre il 50% con più di 3 giri alla fine diventa `damage.wing_box` ("box per l'ala nuova").
+  - `damage.floor` (25/50), `damage.engine`, `damage.gearbox` (70/85, come engenheiro) (`damage_pct`).
+  - Solo quando una soglia viene superata rispetto allo stato prima, e solo la più alta. Una soglia vale una volta fino alla sosta successiva. Un danno già presente quando muretto si accende non viene detto.
+  - Catalogo: `[terms.wing]` (anteriore, posteriore).
+- Gara simulata: la cronologia di riferimento ha 24 eventi (nessuna penalità né danno per il pilota). Safety car al giro 3 con "box, box" (il pilota del simulatore si ferma davvero in quel giro), rientro annunciato al giro 5, bandiera verde al giro 6. Al giro 2 `weather.rain_soon` e `fuel.plenty` occupano i posti, e i sorpassi di quel giro restano fuori dal limite. Pioggia annunciata al giro 2, inizio pioggia al giro 5. Il cambio gomme non scatta: nel copione tutte le auto montano le intermedie negli stessi giri del pilota, quindi non c'è mai un giro pulito da confrontare prima della sua sosta. Nessun evento sulle gomme: nel simulatore l'usura arriva al 26% e la superficie non supera 97 °C. Con le auto molto vicine del simulatore escono avvisi di distacco quasi a ogni giro; dopo la safety car i sorpassi sono sette e ne passano tre, perché il limite per giro trattiene gli altri (sono LOW).
 - Gara vera di Silverstone (`tests/strategy/test_recording.py`): 11 eventi. Al via `race.start_dry` con P2, morbide e 13 giri, 6,7 secondi prima dello spegnimento dei semafori (partenza senza giro di formazione). Poi: Piastri dietro a 0,3, carburante abbondante (+2,5 giri), Piastri che passa (P3), Piastri davanti a 0,6 e Hamilton dietro a 0,3, un sorpasso su Piastri segnalato pochi secondi prima della sosta, e il sorpasso vero su Piastri al giro 7 con le medie nuove (P11). I circa venti sorpassi durante le soste, del pilota e degli altri, sono scartati. Sulle gomme: all'inizio del giro 5 l'anteriore sinistra è al 44% e consuma 11-13 punti a giro, quindi "al 75 tra circa 2 giri" (Filippo si è fermato alla fine di quel giro); surriscaldamento dell'anteriore sinistra nei giri 3 e 7 (sopra 125 °C per il 9,5% e il 9,3% del giro; nel giro 4 l'11%, ma era nel tempo d'attesa).
 - `strategy/module.py`: `StrategyModule` (via `create_module`) ascolta `state.updated`, `game.event` e `session.started`, e pubblica su `engineer.event`. Nel log scrive una riga `Engineer: tipo [PRIORITÀ] dati` per ogni evento e, alla chiusura, i contatori (`EngineStats`).
 - `core`, approvato da Filippo: tabelle di termini nel catalogo (`[terms.<nome>]`, commit `core:` a parte, `CONTRACTS.md` sezione 6). Traducono i valori di `data` che sono parole del gioco: la tabella si sceglie dal nome della chiave (`compound`, ma anche `new_compound`). Un valore senza parola è un `CatalogError`, e `check_languages()` segnala le parole mancanti in una lingua. Le parole vanno senza articolo.
@@ -113,14 +122,14 @@ Aggiornato il 14 novembre 2026, ramo `area/02-strategia` (non ancora pubblicato 
 Per verificare:
 
 ```
-uv run pytest                 # 509 test, circa 19 secondi
+uv run pytest                 # 559 test, circa 20 secondi
 uv run ruff check . && uv run ruff format --check .
 uv run python -m tests.strategy.timeline   # riscrive la cronologia di riferimento
 uv run muretto run            # in un terminale...
 uv run muretto sim --speed 10 # ...e questo nell'altro: righe "Engineer:" nel log
 ```
 
-**Da fare**, in ordine: passi da 8 a 12 del piano qui sopra. Ogni passo aggiunge un modulo in `strategy/rules/`, le sue frasi in it e en, i test con stati costruiti a mano (anche con dati mancanti), e rigenera la cronologia di riferimento guardandone il diff.
+**Da fare**, in ordine: passi da 9 a 12 del piano qui sopra. Ogni passo aggiunge un modulo in `strategy/rules/`, le sue frasi in it e en, i test con stati costruiti a mano (anche con dati mancanti), e rigenera la cronologia di riferimento guardandone il diff.
 
 **Dubbi aperti** (proposti a Filippo, in attesa di risposta):
 
@@ -131,6 +140,8 @@ uv run muretto sim --speed 10 # ...e questo nell'altro: righe "Engineer:" nel lo
 - Frasi in inglese: le scrivo subito insieme a quelle italiane, perché `check_languages()` (e quindi `muretto doctor`) segnala ogni frase mancante.
 - Nomi nascosti online ("Utente"): negli eventi sui piloti metto `driver` e `team`. Il riconoscimento del nome generico spetta all'area 1.
 - Foratura: `CarState` non ha il danno delle gomme. Il pacchetto CarDamage del gioco lo manda (`tyresDamage`, per ruota; engenheiro lo legge): vedi Richieste ad altre aree. Senza quello una foratura non si riconosce con sicurezza.
+- Penalità e danni del pilota non sono mai comparsi in una registrazione: nella gara online seguita dal vivo dall'area 1 c'erano molti eventi di penalità, ma senza pacchetti salvati. Da verificare che `penalties_s`, `warnings` e i contatori da scontare si muovano come la specifica dice.
+- Danni a motore e cambio: nel gioco crescono con l'usura (0-3% in sette giri a Silverstone) e in carriera si portano da una gara all'altra. Per questo si dice solo quando una soglia viene superata durante la sessione.
 - Safety car e bandiera rossa non sono mai comparse in una gara vera registrata (vale anche per l'area 1): le fasi `returning`, `returned` e `resume_race` vengono dalla specifica e dal simulatore. Non so se nel gioco la bandiera rossa permetta di cambiare gomme: per prudenza le frasi non lo dicono.
 - Sosta obbligatoria: la deduco dalle mescole usate (due mescole da asciutto diverse, nessun obbligo con le gomme da bagnato). Il gioco ha un'opzione per toglierla, che non arriva nella telemetria.
 - Previsione meteo: quanto fidarsi resta aperto. Nel simulatore la previsione dà la pioggia a 15 minuti dal via e arriva al decimo. Nessuna gara vera con pioggia registrata: servirebbe per tarare `weather.rain_soon` e il confronto dei tempi.

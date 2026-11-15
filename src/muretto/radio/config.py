@@ -44,7 +44,7 @@ class RadioConfig:
     repeat_action: int = 2
     mute_action: int = 4
     # Team-radio sound: narrow band and a little grit. Beeps before and after each call.
-    radio_effect: bool = False
+    radio_effect: bool = True
     radio_beeps: bool = True
 
     def __post_init__(self) -> None:

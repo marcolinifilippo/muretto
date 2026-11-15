@@ -84,6 +84,6 @@ def test_wrapper_and_builder(monkeypatch) -> None:
             return "Eddy"
 
     monkeypatch.setattr("muretto.radio.speech.system_voice", lambda voices: FakeVoice())
-    _, plain = build_speech(RadioConfig(), "it")
-    _, radio = build_speech(RadioConfig(radio_effect=True), "it")
+    _, plain = build_speech(RadioConfig(radio_effect=False), "it")
+    _, radio = build_speech(RadioConfig(), "it")  # on by default
     assert plain.synthesize("x", "it").duration_s < radio.synthesize("x", "it").duration_s

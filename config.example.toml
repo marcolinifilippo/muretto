@@ -70,8 +70,8 @@ repeat_action = 2
 # Mute: press once to silence the radio (critical calls still come through), again to undo.
 mute_action = 4
 # Team-radio sound: narrow band like a real radio, with beeps before and after.
-# Try it with: muretto audio test --effect
-radio_effect = false
+# Try it without: muretto audio test --no-effect
+radio_effect = true
 radio_beeps = true
 
 [audio]

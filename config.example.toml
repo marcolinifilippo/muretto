@@ -53,9 +53,65 @@ low_priority_reserve = 2
 
 # The sections below belong to the other areas. Each area adds and documents
 # its own keys here when it lands.
-# [radio]
-# [audio]
+
+[radio]
+# How much the engineer talks: "essential" (only critical and important calls),
+# "normal", or "full" (also the minor remarks).
+verbosity = "normal"
+# Seconds before the same call can be repeated.
+repeat_window_s = 60.0
+# Most messages waiting at once; beyond this the least important are dropped.
+max_queued = 20
+# Minor calls wait for a quiet stretch: throttle open at least quiet_throttle_min
+# (0 to 1), steering within quiet_steer_max of straight (0 to 1), brake at most
+# quiet_brake_max, all held for quiet_hold_s seconds. Critical calls never wait.
+quiet_throttle_min = 0.9
+quiet_steer_max = 0.15
+quiet_brake_max = 0.05
+quiet_hold_s = 0.5
+# With no data from the game for this many seconds (pause, menus) the radio talks freely.
+state_stale_s = 2.0
+# The radio stays silent while you hold the talk button, for at most this many seconds.
+ptt_max_s = 30.0
+# The engineer speaks with a voice of the operating system. Set it by name:
+# on macOS "say -v '?'" lists them (Italian: Eddy, Reed, Rocko, Alice...), on
+# Windows see Settings > Time & language > Speech (Italian: Microsoft Cosimo,
+# Microsoft Elsa). Empty: Eddy on macOS, Microsoft Cosimo on Windows, or the
+# first voice installed for the language if those are missing.
+voice_it = ""
+voice_en = ""
+# How many phrases already spoken are kept in memory to be repeated instantly.
+cached_phrases = 64
+# Controller buttons, as UDP Actions (1 to 12) assigned in the game under
+# Settings > Controls. 0 turns a control off. Must differ from [telemetry] ptt_action.
+# Repeat: the engineer says the last message again.
+repeat_action = 2
+# Mute: press once to silence the radio (critical calls still come through), again to undo.
+mute_action = 4
+# Team-radio sound: narrow band like a real radio, with beeps before and after.
+# Try it without: muretto audio test --no-effect
+radio_effect = true
+radio_beeps = true
+
+[audio]
+# Where the engineer's voice comes out: "local" (this computer). Discord comes later.
+output = "local"
+# Output device by name, or a unique part of it (for example "AirPods").
+# "muretto audio devices" lists them; "muretto audio test" tries the one set here.
+# Empty: the system default output.
+output_device = ""
+
 # [conversation]
 # [llm]
-# [report]
 # [discord]
+
+[report]
+# Folder for recorded sessions, relative to where muretto is started.
+directory = "sessions"
+# Write the end-of-session report automatically.
+auto_report = true
+# Open the report in the default browser once written.
+open_report = true
+# Upper limit for the space taken by recorded sessions, in megabytes.
+# The oldest ones are removed first. 0 means no limit.
+max_size_mb = 500

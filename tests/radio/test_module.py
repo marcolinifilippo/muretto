@@ -1,0 +1,278 @@
+from __future__ import annotations
+
+import asyncio
+import threading
+import time
+from dataclasses import replace
+
+import pytest
+
+from muretto.app import AppContext
+from muretto.core.bus import (
+    ENGINEER_EVENT,
+    GAME_EVENT,
+    PTT_PRESSED,
+    PTT_RELEASED,
+    RADIO_MESSAGE,
+    RADIO_SPOKEN,
+    STATE_UPDATED,
+    EventBus,
+)
+from muretto.core.catalog import Catalog
+from muretto.core.config import Config
+from muretto.core.interfaces import AudioClip
+from muretto.core.testing import sample_race_state
+from muretto.core.types import (
+    EngineerEvent,
+    GameEvent,
+    GameEventType,
+    MessageSource,
+    Priority,
+    RadioMessage,
+)
+from muretto.radio.module import RadioModule
+
+PHRASES = {
+    "it": {
+        "gap.ahead_closing": ("{driver} a {gap_s:.1f}.",),
+        "tyre.wear_high": ("Gomme al {wear_pct:.0f}%.",),
+        "safety_car.deployed": ("Safety car!",),
+        "system.nothing_to_repeat": ("Niente da ripetere.",),
+        "system.radio_muted": ("Silenzio radio.",),
+        "system.radio_unmuted": ("Radio attiva.",),
+    }
+}
+
+
+def button(action: int, pressed: bool = True) -> GameEvent:
+    return GameEvent(type=GameEventType.UDP_ACTION, timestamp=time.time(),
+                     data={"action": action, "pressed": pressed})  # fmt: skip
+
+
+class FakeTTS:
+    def __init__(self, delay_s: float = 0.0) -> None:
+        self.delay_s = delay_s
+        self.texts: list[str] = []
+
+    def synthesize(self, text: str, lang: str) -> AudioClip:
+        time.sleep(self.delay_s)
+        self.texts.append(text)
+        return AudioClip(pcm=b"\x00\x00" * 100, sample_rate_hz=1000)
+
+
+class FakeOutput:
+    """Each clip "plays" for play_s seconds unless stopped."""
+
+    def __init__(self, play_s: float = 0.05) -> None:
+        self.play_s = play_s
+        self.played = 0
+        self.stopped = 0
+        self.playing = threading.Event()
+        self._stop = threading.Event()
+
+    def play(self, audio: AudioClip) -> None:
+        self._stop.clear()
+        self.playing.set()
+        self._stop.wait(self.play_s)
+        self.playing.clear()
+        self.played += 1
+
+    def stop(self) -> None:
+        self.stopped += 1
+        self._stop.set()
+
+
+def event(kind: str, priority: Priority, key: str, valid_for_s: float = 30.0, **data):
+    return EngineerEvent(type=kind, priority=priority, timestamp=time.time(),
+                         valid_for_s=valid_for_s, dedupe_key=key, data=data)  # fmt: skip
+
+
+def message(text: str, priority: Priority = Priority.NORMAL) -> RadioMessage:
+    return RadioMessage(text=text, lang="it", priority=priority, valid_for_s=30,
+                        source=MessageSource.LLM)  # fmt: skip
+
+
+class Harness:
+    def __init__(self, tts: FakeTTS, output: FakeOutput, raw: dict | None = None) -> None:
+        self.bus = EventBus()
+        ctx = AppContext(config=Config(path=None, raw=raw or {"radio": {"verbosity": "full"}}),
+                         bus=self.bus, catalog=Catalog(PHRASES))  # fmt: skip
+        self.module = RadioModule(ctx, tts=tts, output=output)
+        self.spoken: list[str] = []
+        self.bus.subscribe(RADIO_SPOKEN, lambda m: self.spoken.append(m.text))
+
+    async def wait_for(self, count: int, timeout: float = 2.0) -> None:
+        deadline = time.monotonic() + timeout
+        while len(self.spoken) < count and time.monotonic() < deadline:
+            await asyncio.sleep(0.01)
+
+
+@pytest.fixture
+async def radio():
+    harnesses: list[Harness] = []
+
+    async def make(tts=None, output=None, raw=None) -> Harness:
+        harness = Harness(tts or FakeTTS(), output or FakeOutput(), raw)
+        await harness.module.start()
+        harnesses.append(harness)
+        return harness
+
+    yield make
+    for harness in harnesses:
+        await harness.module.stop()
+
+
+async def test_engineer_event_is_rendered_and_spoken(radio) -> None:
+    h = await radio()
+    await h.bus.publish(ENGINEER_EVENT, event("gap.ahead_closing", Priority.HIGH, "gap",
+                                              driver="Russell", gap_s=1.43))  # fmt: skip
+    await h.wait_for(1)
+    assert h.spoken == ["Russell a 1.4."]
+
+
+async def test_most_urgent_goes_first(radio) -> None:
+    output = FakeOutput(play_s=0.2)
+    h = await radio(output=output)
+    await h.bus.publish(RADIO_MESSAGE, message("primo"))
+    await asyncio.sleep(0.05)  # "primo" is playing now
+    await h.bus.publish(RADIO_MESSAGE, message("basso", Priority.LOW))
+    await h.bus.publish(RADIO_MESSAGE, message("alto", Priority.HIGH))
+    await h.wait_for(3)
+    assert h.spoken == ["primo", "alto", "basso"]
+
+
+async def test_critical_cuts_off_the_current_message(radio) -> None:
+    output = FakeOutput(play_s=5.0)
+    h = await radio(output=output)
+    await h.bus.publish(ENGINEER_EVENT, event("tyre.wear_high", Priority.NORMAL, "tyre",
+                                              wear_pct=62.0))  # fmt: skip
+    await h.wait_for(1)
+    started = time.monotonic()
+    await h.bus.publish(ENGINEER_EVENT, event("safety_car.deployed", Priority.CRITICAL, "sc"))
+    await h.wait_for(2)
+    assert h.spoken == ["Gomme al 62%.", "Safety car!"]
+    assert time.monotonic() - started < 1.0
+    assert output.stopped >= 1
+
+
+async def test_talk_button_stops_and_holds_the_radio(radio) -> None:
+    output = FakeOutput(play_s=5.0)
+    h = await radio(output=output)
+    await h.bus.publish(RADIO_MESSAGE, message("lungo"))
+    await h.wait_for(1)
+    await h.bus.publish(PTT_PRESSED, None)
+    await asyncio.sleep(0.05)
+    assert output.stopped == 1
+    await h.bus.publish(RADIO_MESSAGE, message("dopo", Priority.CRITICAL))
+    await asyncio.sleep(0.4)
+    assert h.spoken == ["lungo"]  # nothing while the driver talks, not even critical
+    await h.bus.publish(PTT_RELEASED, None)
+    await h.wait_for(2)
+    assert h.spoken == ["lungo", "dopo"]
+
+
+async def test_non_critical_waits_for_a_straight(radio) -> None:
+    h = await radio()
+    base = sample_race_state()
+    corner = replace(base, player=replace(base.player, throttle=0.2, steer=0.7))
+    await h.bus.publish(STATE_UPDATED, corner)
+    await h.bus.publish(RADIO_MESSAGE, message("normale"))
+    await h.bus.publish(RADIO_MESSAGE, message("critico", Priority.CRITICAL))
+    await h.wait_for(1)
+    await asyncio.sleep(0.3)
+    assert h.spoken == ["critico"]
+    for _ in range(8):  # straight for 0.8 s
+        await h.bus.publish(STATE_UPDATED, base)
+        await asyncio.sleep(0.1)
+    await h.wait_for(2)
+    assert h.spoken == ["critico", "normale"]
+
+
+async def test_message_stale_after_synthesis_is_dropped(radio) -> None:
+    h = await radio(tts=FakeTTS(delay_s=0.3))
+    stale = RadioMessage(text="vecchio", lang="it", priority=Priority.NORMAL,
+                         valid_for_s=0.2, source=MessageSource.RULE)  # fmt: skip
+    await h.bus.publish(RADIO_MESSAGE, stale)
+    await h.bus.publish(RADIO_MESSAGE, message("fresco"))
+    await h.wait_for(1)
+    assert h.spoken == ["fresco"]
+
+
+async def test_unknown_phrase_is_skipped(radio, caplog) -> None:
+    h = await radio()
+    await h.bus.publish(ENGINEER_EVENT, event("pit.unknown", Priority.HIGH, "pit"))
+    await h.bus.publish(RADIO_MESSAGE, message("ok"))
+    await h.wait_for(1)
+    assert h.spoken == ["ok"]
+    assert "pit.unknown" in caplog.text
+
+
+async def test_failing_synthesis_does_not_stop_the_radio(radio) -> None:
+    class Flaky(FakeTTS):
+        def synthesize(self, text: str, lang: str) -> AudioClip:
+            if text == "rotto":
+                raise RuntimeError("say crashed")
+            return super().synthesize(text, lang)
+
+    h = await radio(tts=Flaky())
+    await h.bus.publish(RADIO_MESSAGE, message("rotto", Priority.HIGH))
+    await h.bus.publish(RADIO_MESSAGE, message("ok"))
+    await h.wait_for(1)
+    assert h.spoken == ["ok"]
+
+
+async def test_repeat_button_says_the_last_message_again(radio) -> None:
+    h = await radio()
+    await h.bus.publish(GAME_EVENT, button(2))
+    await h.wait_for(1)
+    await h.bus.publish(RADIO_MESSAGE, message("Box questo giro."))
+    await h.wait_for(2)
+    await h.bus.publish(GAME_EVENT, button(2, pressed=False))  # release does nothing
+    await h.bus.publish(GAME_EVENT, button(2))
+    await h.wait_for(3)
+    await h.bus.publish(GAME_EVENT, button(2))  # a repeat is not what gets repeated
+    await h.wait_for(4)
+    assert h.spoken == ["Niente da ripetere.", "Box questo giro.", "Box questo giro.",
+                        "Box questo giro."]  # fmt: skip
+
+
+async def test_repeat_does_not_wait_for_a_straight(radio) -> None:
+    h = await radio()
+    await h.bus.publish(RADIO_MESSAGE, message("Gomme ok."))
+    await h.wait_for(1)
+    base = sample_race_state()
+    await h.bus.publish(STATE_UPDATED, replace(base, player=replace(base.player, steer=0.8)))
+    await h.bus.publish(GAME_EVENT, button(2))
+    await h.wait_for(2)
+    assert h.spoken == ["Gomme ok.", "Gomme ok."]
+
+
+async def test_mute_keeps_only_critical_calls(radio) -> None:
+    output = FakeOutput(play_s=5.0)
+    h = await radio(output=output)
+    await h.bus.publish(RADIO_MESSAGE, message("lungo"))
+    await h.wait_for(1)
+    await h.bus.publish(RADIO_MESSAGE, message("in attesa"))
+    await h.bus.publish(GAME_EVENT, button(4))
+    await h.wait_for(2)
+    assert h.module.muted
+    assert output.stopped >= 1  # the long message was cut off
+    output.play_s = 0.05
+    await h.bus.publish(RADIO_MESSAGE, message("normale", Priority.HIGH))
+    await h.bus.publish(ENGINEER_EVENT, event("safety_car.deployed", Priority.CRITICAL, "sc"))
+    await h.wait_for(3)
+    await h.bus.publish(GAME_EVENT, button(4))
+    await h.wait_for(4)
+    assert not h.module.muted
+    assert h.spoken == ["lungo", "Silenzio radio.", "Safety car!", "Radio attiva."]
+
+
+async def test_controls_follow_the_config(radio) -> None:
+    h = await radio(raw={"radio": {"repeat_action": 7, "mute_action": 0}})
+    await h.bus.publish(GAME_EVENT, button(4))
+    await h.bus.publish(GAME_EVENT, button(2))
+    await asyncio.sleep(0.3)
+    assert h.spoken == []
+    await h.bus.publish(GAME_EVENT, button(7))
+    await h.wait_for(1)
+    assert h.spoken == ["Niente da ripetere."]

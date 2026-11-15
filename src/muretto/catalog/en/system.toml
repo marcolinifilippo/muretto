@@ -15,3 +15,18 @@ variants = ["Copy, radio silence. I'll only call you for critical things."]
 
 [system.radio_unmuted]
 variants = ["Radio back on.", "I'm back, radio on."]
+
+[system.verbosity_essential]
+variants = ["Copy, essentials only."]
+
+[system.verbosity_normal]
+variants = ["Copy, back to normal calls."]
+
+[system.verbosity_full]
+variants = ["Copy, I'll tell you everything."]
+
+[system.verbosity_min]
+variants = ["Already at the minimum, essentials only."]
+
+[system.verbosity_max]
+variants = ["Already at the maximum, you get everything."]

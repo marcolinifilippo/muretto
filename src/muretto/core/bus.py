@@ -21,6 +21,7 @@ GAME_EVENT = "game.event"  # GameEvent
 ENGINEER_EVENT = "engineer.event"  # EngineerEvent
 RADIO_MESSAGE = "radio.message"  # RadioMessage to enqueue
 RADIO_SPOKEN = "radio.spoken"  # RadioMessage actually spoken
+RADIO_CONTROL = "radio.control"  # str: repeat, mute, unmute, less, more
 PTT_PRESSED = "ptt.pressed"  # None
 PTT_RELEASED = "ptt.released"  # None
 SESSION_STARTED = "session.started"  # SessionInfo

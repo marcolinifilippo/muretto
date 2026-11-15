@@ -57,6 +57,8 @@ Microfono e domande (area 4). Uscita su Discord (area 8): l'interfaccia `AudioOu
 - Passo 4: uscita audio locale in `radio/output.py` (`LocalOutput`, con `sounddevice` nell'extra `radio`). Il dispositivo si sceglie per nome in `[audio] output_device`: un nome esatto vince, altrimenti basta una parte del nome purché sia unica; vuoto vuol dire l'uscita predefinita del sistema. `play` scrive a blocchi di 50 ms, così `stop`, chiamato da un altro thread, interrompe entro circa 50 ms. Comandi: `uv run muretto audio devices` elenca le uscite e segna la predefinita; `uv run muretto audio test` pronuncia la prova radio del catalogo. Con `--device` si prova un'altra uscita, con `--text` un'altra frase. **Provato su Mac il 15/11/2026**: Eddy sugli altoparlanti del MacBook Air, sintesi in 1044 ms per 3,7 s di audio; `--device teams` sceglie "Microsoft Teams Audio"; un nome sbagliato elenca le uscite disponibili. Windows non è provato.
 - Passo 2: `TalkGate` in `radio/gate.py`. Col tasto "parla" premuto non si parla mai, nemmeno per un critico; dopo `ptt_max_s` (30 s) la pressione si considera rilasciata, nel caso il pacchetto del rilascio sia andato perso. I messaggi non critici aspettano un tratto tranquillo: gas almeno 0,9, sterzo entro 0,15, freno al massimo 0,05, il tutto per 0,5 s. Contano come tranquilli anche la corsia box, l'auto ferma, gli input di guida sconosciuti e lo stato fermo da più di 2 s (pausa, menu), così la radio non resta muta per mancanza di dati. Soglie in `[radio]`. Verifica: `uv run pytest tests/radio`.
 
+- Comandi da altre aree e anti-ripetizione delle risposte (15/11/2026, richiesta dell'area 4). Argomento nuovo `radio.control` (`RADIO_CONTROL` in `core/bus.py`, descritto in CONTRACTS.md) con una stringa: `repeat` ripete l'ultimo messaggio come il tasto; `mute` e `unmute` sono espliciti (se la radio è già in quello stato si ripete solo la conferma); `less` e `more` spostano la loquacità di un livello (essential, normal, full) per la sessione, partendo da `verbosity`, con conferma a voce; agli estremi rispondono "già al minimo/massimo". Un comando sconosciuto va nel log come avviso. La loquacità corrente sta in `MessageQueue.verbosity`. Frasi nuove in `system.toml` (it, en): `system.verbosity_essential`, `_normal`, `_full`, `_min`, `_max`. I `RadioMessage` del bus con `source` `llm` o `system` hanno ognuno una chiave propria, quindi non sono mai scartati come doppioni; quelli con `source` `rule` usano ancora il testo. Le risposte diventano "l'ultimo messaggio" e si possono ripetere. Verifica: `uv run pytest tests/radio`.
+
 **Da fare**
 
 1. Quando l'area 2 è in `main`: unirla in questo ramo e rifare la gara simulata con le regole vere (`uv run muretto sim --laps 8` in un terminale, `uv run muretto run` nell'altro), poi una gara vera su Xbox.
@@ -67,10 +69,12 @@ Microfono e domande (area 4). Uscita su Discord (area 8): l'interfaccia `AudioOu
 - Nome dell'ingegnere (non urgente).
 - Messaggi NORMAL che scadono in attesa del rettilineo: è successo una volta col simulatore, mai nel replay di Silverstone con la guida vera. Per ora non si aggiunge un'attesa massima; da riguardare dopo una gara vera con le regole dell'area 2.
 - Silenzio radio: per ora lascia passare i critici (safety car, bandiera rossa). Se lo vuoi totale, si aggiunge una chiave.
-- Loquacità: va bene cambiarla solo da configurazione, o serve un tasto durante la gara?
+- Loquacità: ora si cambia a voce (via area 4). Serve anche un tasto?
 - Le soglie del tratto tranquillo sono stime: vanno provate in una gara vera. Se un messaggio NORMAL resta troppo a lungo in attesa scade e non viene detto; per ora va bene così.
 
 **Richieste ad altre aree**
+
+- Area 4: `radio.control` e l'anti-ripetizione per le risposte sono pronti; pubblicare `repeat`, `mute`, `unmute`, `less`, `more` per i comandi a voce.
 
 - Area 2: ogni `type` di `EngineerEvent` deve avere la sua frase in `strategy.toml`; quelli senza frase la radio li salta con un avviso nel log.
 

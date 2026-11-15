@@ -13,6 +13,7 @@ from muretto.core.bus import (
     GAME_EVENT,
     PTT_PRESSED,
     PTT_RELEASED,
+    RADIO_CONTROL,
     RADIO_MESSAGE,
     RADIO_SPOKEN,
     STATE_UPDATED,
@@ -40,6 +41,11 @@ PHRASES = {
         "system.nothing_to_repeat": ("Niente da ripetere.",),
         "system.radio_muted": ("Silenzio radio.",),
         "system.radio_unmuted": ("Radio attiva.",),
+        "system.verbosity_essential": ("Essenziale.",),
+        "system.verbosity_normal": ("Normale.",),
+        "system.verbosity_full": ("Tutto.",),
+        "system.verbosity_min": ("Minimo.",),
+        "system.verbosity_max": ("Massimo.",),
     }
 }
 
@@ -87,9 +93,10 @@ def event(kind: str, priority: Priority, key: str, valid_for_s: float = 30.0, **
                          valid_for_s=valid_for_s, dedupe_key=key, data=data)  # fmt: skip
 
 
-def message(text: str, priority: Priority = Priority.NORMAL) -> RadioMessage:
+def message(text: str, priority: Priority = Priority.NORMAL,
+            source: MessageSource = MessageSource.LLM) -> RadioMessage:  # fmt: skip
     return RadioMessage(text=text, lang="it", priority=priority, valid_for_s=30,
-                        source=MessageSource.LLM)  # fmt: skip
+                        source=source)  # fmt: skip
 
 
 class Harness:
@@ -276,3 +283,83 @@ async def test_controls_follow_the_config(radio) -> None:
     await h.bus.publish(GAME_EVENT, button(7))
     await h.wait_for(1)
     assert h.spoken == ["Niente da ripetere."]
+
+
+async def test_identical_answers_are_both_spoken(radio) -> None:
+    h = await radio()
+    answer = RadioMessage(text="Gomme al 40%.", lang="it", priority=Priority.CRITICAL,
+                          valid_for_s=30, source=MessageSource.LLM)  # fmt: skip
+    await h.bus.publish(RADIO_MESSAGE, answer)
+    await h.wait_for(1)
+    await h.bus.publish(RADIO_MESSAGE, answer)
+    await h.wait_for(2)
+    assert h.spoken == ["Gomme al 40%.", "Gomme al 40%."]
+
+
+async def test_rule_messages_on_the_bus_keep_dedupe(radio) -> None:
+    h = await radio()
+    await h.bus.publish(RADIO_MESSAGE, message("uguale", source=MessageSource.RULE))
+    await h.wait_for(1)
+    await h.bus.publish(RADIO_MESSAGE, message("uguale", source=MessageSource.RULE))
+    await asyncio.sleep(0.3)
+    assert h.spoken == ["uguale"]
+
+
+async def test_control_repeat_says_the_last_answer(radio) -> None:
+    h = await radio()
+    await h.bus.publish(RADIO_CONTROL, "repeat")
+    await h.wait_for(1)
+    await h.bus.publish(RADIO_MESSAGE, message("risposta"))
+    await h.wait_for(2)
+    await h.bus.publish(RADIO_CONTROL, "repeat")
+    await h.wait_for(3)
+    assert h.spoken == ["Niente da ripetere.", "risposta", "risposta"]
+
+
+async def test_control_mute_and_unmute_are_explicit(radio) -> None:
+    h = await radio()
+    for command in ("unmute", "mute", "mute"):
+        await h.bus.publish(RADIO_CONTROL, command)
+        await h.wait_for(len(h.spoken) + 1)
+    assert h.module.muted
+    await h.bus.publish(RADIO_MESSAGE, message("taciuto", Priority.HIGH))
+    await h.bus.publish(RADIO_CONTROL, "unmute")
+    await h.wait_for(4)
+    assert not h.module.muted
+    assert h.spoken == ["Radio attiva.", "Silenzio radio.", "Silenzio radio.", "Radio attiva."]
+
+
+async def test_control_less_and_more_change_verbosity(radio) -> None:
+    h = await radio(raw={"radio": {"verbosity": "normal"}})
+    expected = []
+    for command, said, level in (
+        ("less", "Essenziale.", "essential"),
+        ("less", "Minimo.", "essential"),
+        ("more", "Normale.", "normal"),
+        ("more", "Tutto.", "full"),
+        ("more", "Massimo.", "full"),
+    ):
+        await h.bus.publish(RADIO_CONTROL, command)
+        expected.append(said)
+        await h.wait_for(len(expected))
+        assert h.module.verbosity == level
+    await h.bus.publish(RADIO_MESSAGE, message("basso", Priority.LOW))
+    await h.wait_for(len(expected) + 1)
+    assert h.spoken == [*expected, "basso"]
+
+
+async def test_less_filters_normal_messages(radio) -> None:
+    h = await radio(raw={"radio": {"verbosity": "normal"}})
+    await h.bus.publish(RADIO_CONTROL, "less")
+    await h.wait_for(1)
+    await h.bus.publish(RADIO_MESSAGE, message("normale"))
+    await asyncio.sleep(0.3)
+    assert h.spoken == ["Essenziale."]
+
+
+async def test_unknown_control_is_ignored(radio, caplog) -> None:
+    h = await radio()
+    await h.bus.publish(RADIO_CONTROL, "louder")
+    await asyncio.sleep(0.2)
+    assert h.spoken == []
+    assert "louder" in caplog.text

@@ -33,7 +33,7 @@ Struttura della catena vocale e impianto di valutazione delle risposte di agenti
 - Con il simulatore in corsa: tasto, domanda detta al microfono, risposta corretta a voce.
 - Tempo tra rilascio del tasto e primo suono misurato e annotato: obiettivo 3 secondi con il modello, 1 secondo con le risposte locali.
 - Il passaggio al fornitore di riserva è provato simulando un errore di limite.
-- Senza internet le risposte locali funzionano e le altre domande ricevono un "non riesco a collegarmi".
+- Senza internet ogni domanda riceve un "non riesco a collegarmi" e gli avvisi automatici continuano. (Cambiato il 15/11/2026 con Filippo: la trascrizione è solo via API, quindi senza rete nessuna domanda arriva, nemmeno quelle con risposta locale.)
 - Un insieme di domande di prova con risposta attesa, eseguibile a comando, per confrontare modelli diversi.
 - Prova vera: il microfono del Mac capisce Filippo alla distanza a cui gioca. Se non basta, annotarlo e proporre l'alternativa.
 - Ai servizi esterni vanno solo testo e riassunto di gara, oltre all'audio della domanda se la trascrizione è via API. È scritto nel README.
@@ -69,17 +69,18 @@ Lavoro nel worktree `../muretto-conversazione`, ramo `area/04-conversazione` (pa
 - Prova con la voce di Filippo (15/11): domande registrate col microfono del MacBook Air alla distanza di gioco (picco -19 dBFS), poi trascritte e risposte sulla registrazione di Silverstone al giro 4. «Dimmi il distacco da Hamilton» e «A che giro ci dobbiamo fermare?» trascritte perfettamente in 0,32 s. Primo suono dalla fine della registrazione: 1,6 s per tutte e due, sia locale sia modello. Per la risposta locale l'obiettivo di 1 s non è raggiunto: 0,3 s di trascrizione, il resto è la sintesi della voce Eddy con l'effetto radio (area 3). La prova ha portato a: distacco da un pilota nominato (`_gap_to`, dalla differenza dei distacchi dal primo), domande su un altro pilota diverse dal distacco mandate al modello, nomi in maiuscolo scritti normalmente (`display_name` dell'area 2 nelle risposte locali, titolo nel riassunto).
 - **Blocco del microfono, corretto (15/11)**. Alla terza domanda registrata lo script si era fermato dentro PortAudio: `FinishStoppingStream` → `AudioOutputUnitStop`, che aspetta per sempre un mutex di CoreAudio (PortAudio V19.7.0 di `sounddevice` 0.5.6, macOS 27.0.1, MacBook Air). Riprodotto senza voce: aprendo e chiudendo lo stream ogni 0,6 s si blocca al ciclo 8 con `stop()` e al 38 con `abort()`. Soluzione scelta da Filippo: `LocalMic` apre lo stream una volta (`open`, all'avvio del modulo, in un thread) e lo chiude solo a `close` (alla fine). `start` e `stop` decidono soltanto quale audio tenere, senza chiamare PortAudio: l'audio fuori dalla pressione del tasto viene scartato subito. Apertura e chiusura girano in un thread di aiuto con `timeout_s` (3 s): se CoreAudio si blocca, muretto smette di aspettare e va avanti. Prova sul Mac, 4 volte 100 domande: nessun blocco, start più stop al massimo 85 ms; la chiusura finale si è bloccata 2 volte su 4, abbandonata dopo 3 s, e il programma è uscito normalmente. Conseguenza: l'indicatore del microfono di macOS resta acceso finché muretto gira (scritto nel README). Verifica: `uv run pytest tests/conversation/test_mic.py`.
 
+- Chiusura (15/11): Filippo ha approvato il cambio di `docs/PLAN.md` (riconoscimento vocale solo via API) e del criterio "senza internet". La prova completa col simulatore (tasto del simulatore, microfono, risposta a voce, tutto insieme) non è stata fatta: Filippo ha deciso di aprire la PR fidandosi delle prove a pezzi (tasto con i test, microfono e trascrizione con la sua voce, risposte sulla registrazione di Silverstone).
+
 **Da fare**
 
-1. Passo 10: prova vera con simulatore, chiavi di Filippo e microfono alla distanza di gioco; misurare il tempo tra rilascio e primo suono (obiettivo 1 s locale, 3 s modello); README su cosa va ai servizi esterni (fatto).
+1. Prova completa col simulatore e con una gara vera su Xbox: tasto del gioco, microfono, risposta a voce, tutto insieme. Annotare i tempi tra rilascio e primo suono (obiettivo 1 s locale, 3 s modello; nelle prove a pezzi 1,3–2,9 s).
+2. Quando Filippo vuole: Gemini come riserva (vedi Dubbi).
+3. Ridurre il tempo delle risposte locali (1,6 s contro 1 s), che oggi va quasi tutto nella sintesi della voce (area 3).
 
 **Dubbi aperti**
 
-
-- Limiti gratuiti (ricerca del 15/11, solo fonti non ufficiali): Gemini Flash-Lite circa 15 al minuto e 500 al giorno, Flash circa 20 al giorno; Groq Whisper 20 al minuto e 2000 al giorno; Groq testo discordante. Da confermare con le intestazioni di Groq, salvate in `llm_usage.json`, e dalla pagina di Google.
 - Gemini rimandato da Filippo (15/11): per ora nessuna riserva, solo Groq. Quando si riprende: chiave nuova da AI Studio (quella attuale, che comincia con `AQ.`, è rifiutata), scegliere il Flash-Lite e provare il passaggio di riserva. Il passaggio è già provato con server finti.
 - Idea rimandata da Filippo: far imparare all'area 2 il passo vero di ogni mescola e l'usura per pista dalle gare registrate di Filippo, al posto dei valori fissi di `strategy/pitmodel.py`. Oggi i secondi del confronto mescole sono stime e l'ingegnere li dice come tali.
-- Con la trascrizione solo via API, **senza internet le domande a voce non funzionano del tutto**, anche quelle con risposta locale. Il criterio "senza internet le risposte locali funzionano" va cambiato, e `docs/PLAN.md` (riconoscimento vocale "locale oppure API") va aggiornato: in attesa dell'ok di Filippo.
 - `sample_race_state` riempie `fuel_remaining_laps` come giri di benzina, mentre nei dati veri è il margine (già segnalato dalle aree 2 e 5). Le risposte locali lo trattano come margine.
 
 **Richieste ad altre aree**

@@ -45,10 +45,33 @@ Struttura della catena vocale e impianto di valutazione delle risposte di agenti
 
 ## Registro
 
-**Fatto**: niente ancora.
+Lavoro nel worktree `../muretto-conversazione`, ramo `area/04-conversazione` (partito da `origin/main` il 15/11/2026). Verifica di tutto: `uv sync --all-extras`, poi `uv run pytest tests/conversation` e `uv run ruff check src tests`.
 
-**Da fare**: tutto.
+**Fatto**
 
-**Dubbi aperti**: nessuno.
+- Passo 1: `[conversation]` e `[llm]` in `conversation/config.py`, documentate in `config.example.toml`. Una tabella per fornitore (`[llm.groq]`, `[llm.gemini]`, `[llm.ollama]`) con `model`, `api_key`, `base_url`, `daily_requests`. Un fornitore senza modello, o senza chiave (tranne ollama), si salta con un avviso. I nomi dei modelli sono vuoti apposta: si scelgono dopo aver letto i limiti veri (vedi Dubbi).
+- Passo 2: `conversation/ptt.py`, tasto "tieni premuto" o "premi/premi". Dopo `max_listen_s` (15 s) la registrazione si chiude da sola anche se il rilascio si perde; il rilascio che arriva dopo viene ignorato. Le pressioni sotto `min_listen_s` sono scartate. Bip di inizio e fine in `beeps.py`.
+- Passo 3: `conversation/mic.py`, microfono a 16 kHz mono scelto per nome come l'uscita audio; resta aperto solo mentre ascolta. `uv run muretto mic devices` e `uv run muretto mic test` (registra e riascolta). Provato sul Mac di Filippo il 15/11: trova "Microfono MacBook Air", registrazione e riascolto vanno. **Non provato alla distanza di gioco.**
+- Passo 4: trascrizione **solo via API**, Groq Whisper (`stt.py`, `GroqWhisper`, chiave di `[llm.groq]`). Decisione di Filippo del 15/11: Whisper locale rallenterebbe il PC dell'amico. faster-whisper è escluso anche per licenza (PyAV carica FFmpeg con x264 e x265 GPL, vedi `docs/SOURCES.md`). pywhispercpp (MIT) era stato provato e poi tolto, modelli cancellati. Nota dalla prova: la voce Eddy di macOS è trascritta malissimo da ogni Whisper, Alice benissimo. **Non provato con la chiave vera.**
+- Passo 5: risposte locali in `local.py` (distacco davanti e dietro, posizione, gomme, carburante, meteo), frasi in `catalog/<lingua>/conversation.toml`. Le domande di consiglio ("conviene", "quando", "devo"…) e quelle con più argomenti vanno sempre al modello. Un dato mancante si dice mancante.
+- Passo 6: `brief.py`, RaceBrief di circa 270 token con `sample_race_state`; si accorcia da solo fino a stare sotto i 600.
+- Passo 7: `llm.py`, `ChainClient` compatibile OpenAI solo con `urllib`, a pezzi (SSE). Passa al fornitore successivo con 429, errori del server, chiave rifiutata, rete assente o nessun primo pezzo entro `timeout_s`. `sentences()` dà ogni frase appena è completa. `usage.py`: richieste e token del giorno per fornitore in `sessions/llm_usage.json`, con i limiti dichiarati da Groq nelle intestazioni (`x-ratelimit-*`) e un avviso nel log al `warn_at_pct`. Provato con un server HTTP finto, compreso il limite raggiunto.
+- Passo 8 (in parte): `module.py` e `create_module`. Tasto, microfono, trascrizione, risposta locale o modello, frasi alla radio come `RadioMessage` CRITICAL senza `interrupts`. Senza rete: "non riesco a collegarmi". Test con bus vero e oggetti finti.
 
-**Richieste ad altre aree**: nessuna.
+**Da fare**
+
+1. Comandi a voce e "ripeti": servono modifiche all'area 3 (vedi Richieste).
+2. Passo 9: domande di prova con risposta attesa, eseguibili a comando, per confrontare modelli.
+3. Passo 10: prova vera con simulatore, chiavi di Filippo e microfono alla distanza di gioco; misurare il tempo tra rilascio e primo suono (obiettivo 1 s locale, 3 s modello); README su cosa va ai servizi esterni (audio della domanda a Groq, testo e riassunto al modello).
+
+**Dubbi aperti**
+
+- Limiti gratuiti (ricerca del 15/11, solo fonti non ufficiali): Gemini Flash-Lite circa 15 al minuto e 500 al giorno, Flash circa 20 al giorno; Groq Whisper 20 al minuto e 2000 al giorno; Groq testo discordante. Da confermare con le intestazioni di Groq, salvate in `llm_usage.json`, e dalla pagina di Google.
+- Modelli predefiniti per Groq e Gemini (Flash-Lite): da scegliere con Filippo.
+- Con la trascrizione solo via API, **senza internet le domande a voce non funzionano del tutto**, anche quelle con risposta locale. Il criterio "senza internet le risposte locali funzionano" va cambiato, e `docs/PLAN.md` (riconoscimento vocale "locale oppure API") va aggiornato: in attesa dell'ok di Filippo.
+- `sample_race_state` riempie `fuel_remaining_laps` come giri di benzina, mentre nei dati veri è il margine (già segnalato dalle aree 2 e 5). Le risposte locali lo trattano come margine.
+
+**Richieste ad altre aree**
+
+- Area 3: la radio scarta un messaggio del bus con lo stesso testo di uno detto da meno di `repeat_window_s` (60 s). Una risposta uguale a una domanda ripetuta verrebbe persa. Serve un'eccezione per le risposte (per esempio non applicarla a `source` `llm` e alle risposte), oppure un modo per passare una `dedupe_key`.
+- Area 3: un modo per chiedere alla radio da un'altra area "ripeti l'ultimo messaggio", "silenzio" e "parla di meno / di più" (per esempio un argomento del bus `radio.control`). Oggi esistono solo coi tasti, e la loquacità solo da configurazione.

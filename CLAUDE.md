@@ -31,6 +31,7 @@ Muretto è un ingegnere di pista virtuale per il gioco F1 25: legge la telemetri
 - Ogni funzione di logica ha test che girano senza Xbox, senza microfono e senza internet. Usa il simulatore e i pacchetti registrati.
 - Commit piccoli, messaggio in inglese all'imperativo. Ramo `area/NN-nome`.
 - Prima di dichiarare finito qualcosa: esegui i test e i controlli, e dillo chiaramente se qualcosa non passa o non è stato provato su hardware vero.
+- Una pull request è pronta solo quando `gh pr checks` è verde (macOS e Windows), non quando i test passano in locale. Finché la CI non è verde la PR resta in bozza; se un controllo fallisce, leggi il log con `gh run view --log-failed` e dillo a Filippo.
 - Se una libreria o un servizio non si comporta come previsto, fermati e segnalalo invece di aggirarlo con una soluzione fragile.
 
 ## A fine sessione

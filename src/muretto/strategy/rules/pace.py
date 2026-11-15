@@ -41,11 +41,14 @@ SLOWER = EventSpec(
 SPECS = (PERSONAL_BEST, SLOWER)
 
 
-def lap_time_text(ms: int) -> str:
-    """1:31.844 as "1:31.8": what the driver sees on the dashboard, to the tenth."""
-    tenths = round(ms / 100)
-    minutes, tenths = divmod(tenths, 600)
-    return f"{minutes}:{tenths // 10:02d}.{tenths % 10}"
+def lap_time_text(ms: int, digits: int = 1) -> str:
+    """91844 ms as "1:31.8" (or "1:31.844" with three digits, for qualifying)."""
+    unit = 10 ** (3 - digits)
+    units = round(ms / unit)
+    per_second = 10**digits
+    minutes, units = divmod(units, 60 * per_second)
+    seconds, fraction = divmod(units, per_second)
+    return f"{minutes}:{seconds:02d}.{fraction:0{digits}d}"
 
 
 def _pit_laps(state: RaceState) -> set[int]:

@@ -8,8 +8,12 @@ from tests.strategy.timeline import feed, recording_inputs
 def test_the_real_session_gives_the_expected_calls():
     engine = StrategyEngine(rules.all_rules(), rules.all_specs())
     said = [(event.lap, event.type, dict(event.data)) for event in feed(engine, recording_inputs())]
-    # Practice and qualifying say nothing yet. The race, as Filippo drove it:
     assert said == [
+        # The few seconds of practice say nothing. In qualifying, the one timed lap is
+        # the fastest when it is set (Norris beat it afterwards). Hulkenberg was 4.9 s
+        # ahead as it began, on his own timed lap: no traffic call.
+        (2, "session.fastest", {"lap_time": "1:29.905"}),
+        # The race, as Filippo drove it:
         # second on the grid, softs, clear sky
         (1, "race.start_dry", {"position": 2, "total_laps": 13, "compound": "soft"}),
         (2, "gap.behind_close", {"driver": "PIASTRI", "gap_s": 0.3}),

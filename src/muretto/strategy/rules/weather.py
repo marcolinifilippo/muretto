@@ -21,10 +21,11 @@ from muretto.core.types import (
     GameEventType,
     Priority,
     RaceState,
+    SessionType,
     VisualCompound,
     Weather,
 )
-from muretto.strategy.engine import Rule, RuleContext
+from muretto.strategy.engine import RACE_SESSIONS, Rule, RuleContext
 from muretto.strategy.events import EventSpec
 from muretto.strategy.rules.common import (
     RAIN,
@@ -39,6 +40,8 @@ DRY_SOON_WITHIN_MIN = 10
 DRY_FOR_MIN = 15  # "drying soon" only if no rain is forecast for this long
 CROSSOVER_GAIN_S = 1.0
 CROSSOVER_MIN_CARS = 2
+# Weather is told in the race and in qualifying and practice (not in time trial).
+WEATHER_SESSIONS = RACE_SESSIONS | {SessionType.QUALIFYING, SessionType.PRACTICE}
 
 DRY_TYRES = frozenset({VisualCompound.SOFT, VisualCompound.MEDIUM, VisualCompound.HARD})
 WET_TYRES = frozenset({VisualCompound.INTERMEDIATE, VisualCompound.WET})
@@ -99,20 +102,25 @@ def rain_level(weather: Weather | None) -> int | None:
 
 
 def _horizon(state: RaceState, minutes: float) -> float:
-    """``minutes``, or less if the race ends before."""
-    left = race_minutes_left(state.session, state.player)
+    """``minutes``, or less if the race (or the session clock) ends before."""
+    session = state.session
+    if session.session_type in RACE_SESSIONS:
+        left = race_minutes_left(session, state.player)
+    else:
+        left = session.time_left_s / 60 if session.time_left_s is not None else None
     return minutes if left is None else min(minutes, left)
 
 
 def forecast(ctx: RuleContext) -> Iterator[EngineerEvent]:
     """Rain coming while it is dry, or dry weather coming while it rains.
 
-    Only from lap 2: before the start the race briefing tells the forecast, and the
-    first lap is no time to talk about it.
+    In a race only from lap 2: before the start the race briefing tells the
+    forecast, and the first lap is no time to talk about it.
     """
     state = ctx.state
     lap = state.player.current_lap
-    if GameEventType.LIGHTS_OUT not in ctx.seen or lap is None or lap < 2:
+    racing = state.session.session_type in RACE_SESSIONS
+    if racing and (GameEventType.LIGHTS_OUT not in ctx.seen or lap is None or lap < 2):
         return
     level = rain_level(state.session.weather_now)
     if level == 0:
@@ -215,7 +223,7 @@ def crossover(ctx: RuleContext) -> Iterator[EngineerEvent]:
 
 
 RULES = (
-    Rule(name="weather.forecast", on_state=forecast),
-    Rule(name="weather.rain_changes", on_state=rain_changes),
+    Rule(name="weather.forecast", on_state=forecast, sessions=WEATHER_SESSIONS),
+    Rule(name="weather.rain_changes", on_state=rain_changes, sessions=WEATHER_SESSIONS),
     Rule(name="weather.crossover", on_state=crossover),
 )

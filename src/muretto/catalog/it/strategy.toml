@@ -456,3 +456,35 @@ variants = [
     "Giro più lento di {loss_s:.1f} rispetto al tuo riferimento, soprattutto nel settore {sector}.",
     "Abbiamo perso {loss_s:.1f} in questo giro, la parte più grossa nel settore {sector}.",
 ]
+
+# --- Qualifica e prove libere (strategy/rules/session.py)
+
+[session.personal_best]
+variants = [
+    "{lap_time}, tuo miglior giro. Sei P{position}, a {gap_s:.3f} dal più veloce.",
+    "Miglioramento: {lap_time}. P{position}, {gap_s:.3f} dalla vetta.",
+]
+
+[session.fastest]
+variants = [
+    "{lap_time}! Sei il più veloce.",
+    "Giro in {lap_time}, primo tempo. Ottimo.",
+]
+
+[session.lap_invalidated]
+variants = [
+    "Giro cancellato per i limiti della pista.",
+    "Questo giro non vale, cancellato.",
+]
+
+[session.traffic]
+variants = [
+    "Traffico: {driver} a {gap_s:.1f} secondi davanti.",
+    "Attenzione, {driver} poco davanti, a {gap_s:.1f}.",
+]
+
+[session.minutes_left]
+variants = [
+    "Mancano {minutes} minuti alla fine della sessione.",
+    "Ultimi {minutes} minuti. Organizziamo l'ultimo tentativo.",
+]

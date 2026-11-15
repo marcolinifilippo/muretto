@@ -18,11 +18,13 @@ from muretto.strategy.rules import (
     pits,
     race,
     safety,
+    session,
     tyres,
     weather,
 )
 
-FAMILIES: tuple[ModuleType, ...] = (race, gaps, tyres, fuel, weather, safety, penalties, pits, pace)
+FAMILIES: tuple[ModuleType, ...] = (race, gaps, tyres, fuel, weather, safety, penalties, pits, pace,
+                                     session)  # fmt: skip
 
 
 def all_rules() -> tuple[Rule, ...]:

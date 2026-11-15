@@ -451,3 +451,35 @@ variants = [
     "That lap was {loss_s:.1f} off your reference, mostly in sector {sector}.",
     "We lost {loss_s:.1f} that lap, most of it in sector {sector}.",
 ]
+
+# --- Qualifying and practice (strategy/rules/session.py)
+
+[session.personal_best]
+variants = [
+    "{lap_time}, your best lap. You're P{position}, {gap_s:.3f} off the fastest.",
+    "Improvement: {lap_time}. P{position}, {gap_s:.3f} off the top.",
+]
+
+[session.fastest]
+variants = [
+    "{lap_time}! You're the fastest.",
+    "That's a {lap_time}, top of the times. Great.",
+]
+
+[session.lap_invalidated]
+variants = [
+    "Lap deleted for track limits.",
+    "That lap won't count, it's been deleted.",
+]
+
+[session.traffic]
+variants = [
+    "Traffic: {driver} {gap_s:.1f} seconds ahead.",
+    "Careful, {driver} just ahead, {gap_s:.1f}.",
+]
+
+[session.minutes_left]
+variants = [
+    "{minutes} minutes left in the session.",
+    "Last {minutes} minutes. Let's set up the final run.",
+]

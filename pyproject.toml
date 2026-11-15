@@ -15,7 +15,7 @@ dependencies = []
 telemetry = []
 radio = ["sounddevice>=0.5"]
 conversation = []
-dashboard = []
+dashboard = ["aiohttp>=3.10"]
 report = []
 discord = []
 

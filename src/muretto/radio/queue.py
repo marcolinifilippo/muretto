@@ -120,6 +120,13 @@ class MessageQueue:
         valid = [item for item in self._waiting if not self.is_expired(item, now)]
         return min(valid, key=QueuedMessage.sort_key).message.priority if valid else None
 
+    def put_back(self, item: QueuedMessage) -> None:
+        """Return a popped message to the queue with its original place in line,
+        for example when something more urgent arrived while it was synthesized."""
+        if not any(waiting.dedupe_key == item.dedupe_key for waiting in self._waiting):
+            self._waiting.append(item)
+            self._trim()
+
     def start(self, item: QueuedMessage) -> None:
         """Mark ``item`` as being spoken from now."""
         self._current = item

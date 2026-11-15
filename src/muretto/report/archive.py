@@ -106,9 +106,7 @@ def _members(archive: zipfile.ZipFile, path: Path) -> dict[str, zipfile.ZipInfo]
     for info in archive.infolist():
         if info.is_dir():
             continue
-        # The name as written in the file: on Windows ``filename`` already turns a
-        # backslash into a slash, which would let ``run\\meta.json`` through.
-        name = info.orig_filename
+        name = info.filename
         parts = PurePosixPath(name).parts
         if "\\" in name or name.startswith("/") or ".." in parts or len(parts) != 2:
             raise ArchiveError(f"{path} contains an unexpected path ({name!r}): refused")

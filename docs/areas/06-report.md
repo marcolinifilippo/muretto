@@ -70,8 +70,6 @@ Provato: gara simulata dell'area 1 attraverso telemetria e report (completa e in
 
 **Non provato**: gara vera dalla Xbox; doppio clic sul file su Windows; lettura su un telefono vero (le scritte dei grafici sono circa 10 px a 375 px); export su un computer e import su un altro; `--open` con un browser vero; `muretto run` con il simulatore in esecuzione (la catena completa a processi separati).
 
-**Manutenzione** (15 novembre 2026, ramo `maint/prima-passata`): su Windows `zipfile` trasforma subito una barra rovesciata in una barra normale in `ZipInfo.filename`, quindi `archive.import_session` non rifiutava un membro chiamato `run\\meta.json` (lo mostrava la CI di Windows con `test_paths_that_escape_are_refused`). Ora il controllo guarda `orig_filename`, il nome scritto nel file, uguale su ogni sistema. Una riga di codice, fuori dalla mia area: da rivedere.
-
 **Da fare**:
 
 1. Prova con una gara vera dalla Xbox e con `muretto run` + `muretto sim` insieme; guardare il report e correggere ciò che non torna.

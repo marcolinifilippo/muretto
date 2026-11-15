@@ -114,8 +114,9 @@ Riassunto testuale compatto di `RaceState` per il modello linguistico, al massim
   ```
 
 - `Catalog.load()` carica tutto, `catalog.render(type, data, lang)` sceglie una variante diversa dall'ultima usata. Un segnaposto senza valore in `data` è un `CatalogError`.
+- **Termini**: alcuni valori di `data` sono parole del gioco in inglese (una mescola, una ruota). Una tabella `[terms.<nome>]`, in qualsiasi file della lingua, le traduce: ad esempio `[terms.compound]` con `soft = "morbide"`. `render()` sceglie la tabella dal nome della chiave: `compound` usa `terms.compound`, e così `new_compound` o `from_compound` (vale la parte finale più lunga, separata da `_`, che ha una tabella). Un valore che manca nella sua tabella è un `CatalogError`, perché la frase direbbe la parola inglese. Gli enum si cercano per `value`. Lo stesso nome di tabella in due file della stessa lingua è un errore; `catalog.terms(lang, nome)` restituisce la tabella. Le parole vanno senza articolo: le preposizioni articolate ("alle", "dalle") le scrive la frase.
 - Le frasi delle regole le scrive l'area 2 (`strategy.toml`). I messaggi di sistema li scrive l'area 3 (`system.toml`, che oggi contiene solo `system.radio_check` come esempio).
-- `it` è la lingua di riferimento. `catalog.check_languages()` restituisce l'elenco dei problemi: frase mancante in una lingua, frase presente solo fuori da `it`, segnaposto che `it` non usa. Deve essere vuoto: lo controllano un test di `core` e `muretto doctor`.
+- `it` è la lingua di riferimento. `catalog.check_languages()` restituisce l'elenco dei problemi: frase mancante in una lingua, frase presente solo fuori da `it`, segnaposto che `it` non usa. Lo stesso per le tabelle di termini e le loro parole. Deve essere vuoto: lo controllano un test di `core` e `muretto doctor`.
 
 ## 7. Interfacce a moduli
 
@@ -163,7 +164,7 @@ Assegnazione predefinita, modificabile da configurazione. L'azione 1 è `telemet
 
 ## 10. Configurazione
 
-Un solo file `config.toml` locale, escluso da git. Nella repo c'è `config.example.toml`. Sezioni previste: `[driver]`, `[telemetry]`, `[logging]`, `[radio]`, `[audio]`, `[conversation]`, `[llm]`, `[dashboard]`, `[report]`, `[discord]`. Ogni area aggiunge e documenta le proprie chiavi in `config.example.toml`.
+Un solo file `config.toml` locale, escluso da git. Nella repo c'è `config.example.toml`. Sezioni previste: `[driver]`, `[telemetry]`, `[logging]`, `[strategy]`, `[radio]`, `[audio]`, `[conversation]`, `[llm]`, `[dashboard]`, `[report]`, `[discord]`. Ogni area aggiunge e documenta le proprie chiavi in `config.example.toml`.
 
 - Il file si cerca in quest'ordine: opzione `--config`, variabile d'ambiente `MURETTO_CONFIG`, `./config.toml`. Se manca valgono i valori predefiniti.
 - `core` conosce solo le proprie sezioni: `config.driver` (`name`, `language`), `config.telemetry` (`host`, `port`, `publish_hz`, `ptt_action`, `recordings_directory`), `config.logging` (`level`, `directory`).
@@ -194,3 +195,5 @@ In `core/testing.py`, senza gioco, audio o rete, e sempre uguali a parità di ar
 - 2026-11-14 (area 1): dopo la prima gara online, `penalty_issued` ha in più `penalty` in chiaro, e `overtake` non viene pubblicato fuori dalla gara.
 - 2026-11-14 (area 1): sezione 2, aggiunta la tabella del contenuto di `data` per ogni tipo di `GameEvent` e l'avviso sul rilascio del tasto. Nessun tipo cambia.
 - 2026-11-14 (area 1): `[telemetry]` ha tre chiavi nuove: `publish_hz` (frequenza di `state.updated`, predefinita 5), `ptt_action` (UDP Action del tasto "parla", predefinita 1), `recordings_directory` (predefinita `recordings`). Nessun campo esistente cambia significato.
+- 2026-11-14 (area 2): sezione 10, aggiunta `[strategy]` all'elenco delle sezioni previste. Le sue chiavi le documenta `config.example.toml`. Nessun campo esistente cambia.
+- 2026-11-14 (area 2, approvato da Filippo): sezione 6, tabelle `[terms.<nome>]` nel catalogo per tradurre i valori di `data`. `render()` e `check_languages()` le usano; un catalogo senza tabelle si comporta come prima.

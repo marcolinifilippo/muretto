@@ -59,7 +59,7 @@ Sovrimpressione sopra il gioco. Grafici storici (area 6). Accesso da fuori casa.
 
 1. Prova su un telefono vero in Wi-Fi per tutta una gara simulata (criterio "Fatto quando").
 2. (Deciso da Filippo il 2026-11-15: niente parola d'ordine nella prima versione.)
-3. Quando l'area 2 fissa i `type` dei `pit.*`, scrivere i testi del piano soste (oggi `PLAN_TEXT` in `index.html` conosce solo due nomi inventati, gli altri compaiono col nome grezzo).
+3. L'area 2 è in `main` (2026-11-15) con i `type` veri: `pit.plan_none`, `plan_one`, `plan_two` (+ varianti `_vs`), `window_open`, `box_now`, `box_now_rejoin`, `exit_traffic`, `undercut_risk`, `rival_ahead_pitted`. La pagina li mostra ancora col nome grezzo (solo due nomi in `PLAN_TEXT` sono giusti) e li tiene solo per `valid_for_s` (60 s per i piani): scrivere i testi dal campo `data` (`lap`, `compound`, `second_lap`, `second_compound`, `finish_pct`, `driver`, `position`) e tenere l'ultimo piano finché non cambia.
 4. Provare la pagina con registro radio e piano soste veri quando le aree 2 e 3 sono in `main` (oggi provati solo con dati finti iniettati nel browser).
 5. Una riga nel README su come attivarla (il README è in inglese).
 

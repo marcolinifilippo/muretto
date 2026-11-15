@@ -40,7 +40,7 @@ Fotografia coerente della sessione, prodotta solo da `telemetry`.
 - gara: `position`, `grid_position`, `current_lap`, `sector`, `lap_distance_m`, `result_status`
 - tempi: `last_lap_ms`, `best_lap_ms`, `current_lap_ms`, `sector_times_ms` (i settori già conclusi del giro in corso: zero, uno o due valori)
 - distacchi: `gap_to_leader_ms`, `gap_to_ahead_ms`
-- gomme: `compound_visual`, `compound_actual`, `tyre_age_laps`, `wear_pct`, `surface_temp_c`, `inner_temp_c` (gli ultimi tre sono `Wheels`)
+- gomme: `compound_visual`, `compound_actual`, `tyre_age_laps`, `wear_pct`, `surface_temp_c`, `inner_temp_c` (gli ultimi tre sono `Wheels`), `tyre_damage_pct` (`Wheels`, 0 = integra), `tyre_sets` (solo `player`: i treni di gomme elencati dal gioco, un `TyreSet` ciascuno con mescola visiva e reale, `wear_pct`, `available`, `fitted`, `life_left_laps`, `usable_laps` (i giri di vita consigliati per la mescola), `lap_delta_ms`; `None` finché non è noto)
 - box: `pit_status` (none, pitting, in_pit_area), `pit_stops`, `stints` (per ogni tratto un `Stint`: mescola, `start_lap`, `end_lap`, che è `None` finché il tratto è in corso)
 - carburante: `fuel_kg`, `fuel_remaining_laps`
 - energia: `ers_store_pct`, `ers_mode`, `drs_allowed`
@@ -197,3 +197,4 @@ In `core/testing.py`, senza gioco, audio o rete, e sempre uguali a parità di ar
 - 2026-11-14 (area 1): `[telemetry]` ha tre chiavi nuove: `publish_hz` (frequenza di `state.updated`, predefinita 5), `ptt_action` (UDP Action del tasto "parla", predefinita 1), `recordings_directory` (predefinita `recordings`). Nessun campo esistente cambia significato.
 - 2026-11-14 (area 2): sezione 10, aggiunta `[strategy]` all'elenco delle sezioni previste. Le sue chiavi le documenta `config.example.toml`. Nessun campo esistente cambia.
 - 2026-11-14 (area 2, approvato da Filippo): sezione 6, tabelle `[terms.<nome>]` nel catalogo per tradurre i valori di `data`. `render()` e `check_languages()` le usano; un catalogo senza tabelle si comporta come prima.
+- 2026-11-15 (manutenzione, richiesta dall'area 2): `CarState` ha due campi nuovi, `tyre_damage_pct` (`Wheels`, dal campo `tyresDamage` di CarDamage) e `tyre_sets` (tuple di `TyreSet`, dal pacchetto TyreSets, solo per il pilota). Entrambi `None` se il dato manca. Nessun campo esistente cambia significato.

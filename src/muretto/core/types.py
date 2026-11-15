@@ -186,6 +186,20 @@ class SessionInfo:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class TyreSet:
+    """One set of tyres of the player, as the game lists them (new or used, fitted or not)."""
+
+    compound_visual: VisualCompound | None = None
+    compound_actual: ActualCompound | None = None
+    wear_pct: float | None = None  # 0 = new
+    available: bool | None = None  # False once used up or not in the garage
+    fitted: bool | None = None  # True for the set on the car now
+    life_left_laps: int | None = None  # laps the game says the set can still do
+    usable_laps: int | None = None  # laps the game recommends for this compound
+    lap_delta_ms: int | None = None  # lap time against the fitted set, as the game estimates
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Stint:
     """One stretch on a set of tyres. ``end_lap`` is None while the stint is running."""
 
@@ -236,6 +250,10 @@ class CarState:
     wear_pct: Wheels | None = None
     surface_temp_c: Wheels | None = None
     inner_temp_c: Wheels | None = None
+    # Structural damage of each tyre, 0 = intact. A puncture shows here first.
+    tyre_damage_pct: Wheels | None = None
+    # The sets still listed by the game (player only). None = not known yet.
+    tyre_sets: tuple[TyreSet, ...] | None = None
 
     # pit
     pit_status: PitStatus | None = None

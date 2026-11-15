@@ -437,3 +437,17 @@ variants = [
     "{driver} ahead has pitted. Push now, let's try the overcut.",
     "{driver} has stopped. Quick laps now, we can get them with our stop.",
 ]
+
+# --- Pace (strategy/rules/pace.py)
+
+[pace.personal_best]
+variants = [
+    "Personal best, {lap_time}. Great pace.",
+    "{lap_time}, your fastest lap. Keep it up.",
+]
+
+[pace.slower]
+variants = [
+    "That lap was {loss_s:.1f} off your reference, mostly in sector {sector}.",
+    "We lost {loss_s:.1f} that lap, most of it in sector {sector}.",
+]

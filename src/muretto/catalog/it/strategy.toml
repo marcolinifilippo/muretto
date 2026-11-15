@@ -442,3 +442,17 @@ variants = [
     "{driver} davanti è ai box. Spingi adesso, proviamo l'overcut.",
     "{driver} si è fermato. Giri veloci ora, possiamo passarlo con la sosta.",
 ]
+
+# --- Passo (strategy/rules/pace.py)
+
+[pace.personal_best]
+variants = [
+    "Miglior giro personale, {lap_time}. Ottimo ritmo.",
+    "{lap_time}, il tuo giro più veloce. Continua così.",
+]
+
+[pace.slower]
+variants = [
+    "Giro più lento di {loss_s:.1f} rispetto al tuo riferimento, soprattutto nel settore {sector}.",
+    "Abbiamo perso {loss_s:.1f} in questo giro, la parte più grossa nel settore {sector}.",
+]

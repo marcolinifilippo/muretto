@@ -30,12 +30,17 @@ def test_the_real_session_gives_the_expected_calls():
             "tyre.wear_limit_in",
             {"wheel": "front_left", "wear_pct": 44, "limit_pct": 75, "laps": 2},
         ),
-        # the game reports a pass on Piastri seconds before the pit stop...
-        (5, "overtake.made", {"driver": "PIASTRI", "position": 2}),
-        # ...and again on track on fresh mediums, while Piastri has not stopped yet.
+        # lap 4 lost 1.0 s to lap 2, beyond what the wear explains (0.4 s), most in sector 1
+        (5, "pace.slower", {"loss_s": 1.0, "sector": 1}),
+        # (the game then reports a pass on Piastri seconds before the stop: a LOW event,
+        # and the lap's LOW places are taken, so the limit keeps it out.)
+        # The pass on Piastri on track on fresh mediums, while he has not stopped yet.
         # The twenty moves through the pit stops are not said.
         (7, "overtake.made", {"driver": "PIASTRI", "position": 11}),
         # the front left again on lap 7, on the mediums (lap 4 fell within the cooldown)
         (8, "tyre.overheating_front", {"wheel": "front_left"}),
+        # lap 7, the first full lap on the mediums
+        (8, "pace.personal_best", {"lap_time": "1:31.8"}),
     ]
+    assert engine.stats.over_budget == 1
     assert engine.stats.rule_failures == 0

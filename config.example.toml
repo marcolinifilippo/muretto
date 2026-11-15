@@ -64,7 +64,14 @@ voice_en = ""
 # How many phrases already spoken are kept in memory to be repeated instantly.
 cached_phrases = 64
 
-# [audio]
+[audio]
+# Where the engineer's voice comes out: "local" (this computer). Discord comes later.
+output = "local"
+# Output device by name, or a unique part of it (for example "AirPods").
+# "muretto audio devices" lists them; "muretto audio test" tries the one set here.
+# Empty: the system default output.
+output_device = ""
+
 # [conversation]
 # [llm]
 # [dashboard]

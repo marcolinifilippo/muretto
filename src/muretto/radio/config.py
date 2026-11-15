@@ -64,3 +64,18 @@ class RadioConfig:
     @property
     def voices(self) -> dict[str, str]:
         return {"it": self.voice_it, "en": self.voice_en}
+
+
+@dataclass(frozen=True, slots=True)
+class AudioConfig:
+    """The ``[audio]`` section: where the engineer's voice comes out."""
+
+    # "local" (a device of this computer). "discord" arrives with area 8.
+    output: str = "local"
+    # Output device by name, or a unique part of it ("AirPods"). Empty: system default.
+    # "muretto audio devices" lists them.
+    output_device: str = ""
+
+    def __post_init__(self) -> None:
+        if self.output not in ("local",):
+            raise ValueError(f"output must be 'local', not {self.output!r}")

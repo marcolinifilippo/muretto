@@ -51,7 +51,7 @@ Decidere quando parlare e con che voce (area 3). Consigli sull'assetto. Coaching
 
 ## Registro
 
-Aggiornato il 14 novembre 2026, ramo `area/02-strategia` (non ancora pubblicato su GitHub).
+Aggiornato il 15 novembre 2026, ramo `area/02-strategia` (non ancora pubblicato su GitHub).
 
 **Piano a passi** (approvato da Filippo il 14 novembre 2026):
 
@@ -66,7 +66,14 @@ Aggiornato il 14 novembre 2026, ramo `area/02-strategia` (non ancora pubblicato 
 9. Soste: una o due soste a confronto, finestra, undercut, traffico all'uscita. **Fatto.**
 10. Passo a fine giro e settore peggiore. **Fatto.**
 11. Qualifica e prove libere: solo l'essenziale. **Fatto.**
-12. Collaudo: cronologia di riferimento, registrazione di Silverstone, test con safety car e pioggia insieme, README e Registro.
+12. Collaudo: cronologia di riferimento, registrazione di Silverstone, test con safety car e pioggia insieme, README e Registro. **Fatto.**
+
+**Criteri "Fatto quando"**: tutti soddisfatti, su macOS e senza hardware vero.
+
+- Ogni regola ha test con stati costruiti a mano, compresi i dati mancanti (`None` in ogni campo usato): `tests/strategy/test_*.py`, uno per famiglia.
+- La gara simulata con seme fisso produce una cronologia sensata (24 eventi, letta per intero in italiano il 15 novembre), salvata in `tests/strategy/data/sim_timeline.json` e controllata da `test_timeline.py`. La sessione vera di Silverstone ha la sua cronologia attesa in `test_recording.py`.
+- Nessuna raffica: `test_noise.py` prova un giro con safety car, pioggia, distacchi, carburante corto, gomme al limite, avvisi, penalità e danni tutti insieme (passano tutti i CRITICAL e solo 4 altri, nessuno LOW), una gara di 40 giri di caos casuale con seme fisso, e le due cronologie di riferimento.
+- Tutte le frasi italiane esistono, con almeno due varianti, e i segnaposto corrispondono ai dati: `test_catalog.py` le rende tutte con l'esempio di ogni `EventSpec`; `muretto doctor` dice "Phrase catalog is consistent (en: 74, it: 74)".
 
 **Fatto** (provato su macOS, Python 3.12.13; non su Windows, non con la Xbox):
 
@@ -131,33 +138,40 @@ Aggiornato il 14 novembre 2026, ramo `area/02-strategia` (non ancora pubblicato 
   - `session.minutes_left` (`minutes`): mancano 3 minuti (come engenheiro).
   - `strategy/rules/weather.py`: `weather.rain_soon`, `weather.dry_soon` e i cambi di pioggia valgono ora in gara, qualifica e prove (non in prova a tempo). Fuori dalla gara l'orizzonte è il tempo che resta alla sessione.
 - Gara simulata: la cronologia di riferimento ha 24 eventi (nessuna penalità né danno per il pilota; nessun riscontro sul passo, perché i giri puliti sono pochi tra safety car, soste e pioggia; nessun piano di soste, perché quando il tratto sulle dure ha tre giri piove già). Safety car al giro 3 con "box, box" (il pilota del simulatore si ferma davvero in quel giro), rientro annunciato al giro 5, bandiera verde al giro 6. Al giro 2 `weather.rain_soon` e `fuel.plenty` occupano i posti, e i sorpassi di quel giro restano fuori dal limite. Pioggia annunciata al giro 2, inizio pioggia al giro 5. Il cambio gomme non scatta: nel copione tutte le auto montano le intermedie negli stessi giri del pilota, quindi non c'è mai un giro pulito da confrontare prima della sua sosta. Nessun evento sulle gomme: nel simulatore l'usura arriva al 26% e la superficie non supera 97 °C. Con le auto molto vicine del simulatore escono avvisi di distacco quasi a ogni giro; dopo la safety car i sorpassi sono sette e ne passano tre, perché il limite per giro trattiene gli altri (sono LOW).
-- Sessione vera di Silverstone (`tests/strategy/test_recording.py`): 15 eventi, uno trattenuto dal limite per giro. In qualifica: `session.fastest` con 1:29.905 (poi Norris ha fatto meglio). All'inizio del giro lanciato Hulkenberg era a 4,9 s, anche lui in un giro lanciato: nessun avviso di traffico, giusto. In gara: Al via `race.start_dry` con P2, morbide e 13 giri, 6,7 secondi prima dello spegnimento dei semafori (partenza senza giro di formazione). Poi: Piastri dietro a 0,3, carburante abbondante (+2,5 giri), Piastri che passa (P3), Piastri davanti a 0,6 e Hamilton dietro a 0,3, un sorpasso su Piastri segnalato pochi secondi prima della sosta, e il sorpasso vero su Piastri al giro 7 con le medie nuove (P11). I circa venti sorpassi durante le soste, del pilota e degli altri, sono scartati. Sulle gomme: all'inizio del giro 5 l'anteriore sinistra è al 44% e consuma 11-13 punti a giro, quindi "al 75 tra circa 2 giri" (Filippo si è fermato alla fine di quel giro); piano al giro 4, "una sosta al giro 7 per le medie, circa 15 secondi meglio di due soste", e al giro 5 "si apre la finestra, l'ideale è il giro 6"; al giro 5 anche "giro più lento di 1.0, soprattutto nel settore 1" (il giro 4 contro il 2, di cui solo 0,4 s spiegati dall'usura), che prende l'ultimo posto LOW del giro e lascia fuori il sorpasso dubbio su Piastri prima della sosta; al giro 8 "miglior giro personale, 1:31.8"; surriscaldamento dell'anteriore sinistra nei giri 3 e 7 (sopra 125 °C per il 9,5% e il 9,3% del giro; nel giro 4 l'11%, ma era nel tempo d'attesa).
+- Sessione vera di Silverstone (`tests/strategy/test_recording.py`): 15 eventi, uno trattenuto dal limite per giro. In qualifica: `session.fastest` con 1:29.905 (poi Norris ha fatto meglio). All'inizio del giro lanciato Hulkenberg era a 4,9 s, anche lui in un giro lanciato: nessun avviso di traffico, giusto. In gara: Al via `race.start_dry` con P2, morbide e 13 giri, 6,7 secondi prima dello spegnimento dei semafori (partenza senza giro di formazione). Poi: Piastri dietro a 0,3, carburante abbondante (+2,5 giri), Piastri che passa (P3), Piastri davanti a 0,6 e Hamilton dietro a 0,3, e il sorpasso vero su Piastri al giro 7 con le medie nuove (P11). I circa venti sorpassi durante le soste, del pilota e degli altri, sono scartati. Sulle gomme: all'inizio del giro 5 l'anteriore sinistra è al 44% e consuma 11-13 punti a giro, quindi "al 75 tra circa 2 giri" (Filippo si è fermato alla fine di quel giro); piano al giro 4, "una sosta al giro 7 per le medie, circa 15 secondi meglio di due soste", e al giro 5 "si apre la finestra, l'ideale è il giro 6"; al giro 5 anche "giro più lento di 1.0, soprattutto nel settore 1" (il giro 4 contro il 2, di cui solo 0,4 s spiegati dall'usura), che prende l'ultimo posto LOW del giro e lascia fuori il sorpasso dubbio su Piastri prima della sosta; al giro 8 "miglior giro personale, 1:31.8"; surriscaldamento dell'anteriore sinistra nei giri 3 e 7 (sopra 125 °C per il 9,5% e il 9,3% del giro; nel giro 4 l'11%, ma era nel tempo d'attesa).
 - `strategy/module.py`: `StrategyModule` (via `create_module`) ascolta `state.updated`, `game.event` e `session.started`, e pubblica su `engineer.event`. Nel log scrive una riga `Engineer: tipo [PRIORITÀ] dati` per ogni evento e, alla chiusura, i contatori (`EngineStats`).
 - `core`, approvato da Filippo: tabelle di termini nel catalogo (`[terms.<nome>]`, commit `core:` a parte, `CONTRACTS.md` sezione 6). Traducono i valori di `data` che sono parole del gioco: la tabella si sceglie dal nome della chiave (`compound`, ma anche `new_compound`). Un valore senza parola è un `CatalogError`, e `check_languages()` segnala le parole mancanti in una lingua. Le parole vanno senza articolo.
 - Catalogo: `catalog/it/strategy.toml` e `catalog/en/strategy.toml`, con `[terms.compound]` per le cinque mescole visive. `tests/strategy/test_catalog.py` controlla che per ogni `EventSpec` esistano frasi in it e in en, che usino solo chiavi dell'esempio, che ogni variante si renda, che in italiano ci siano almeno due varianti, e che ogni valore possibile di una chiave con termini (oggi `compound`) abbia la sua parola in it e in en.
 - Banco di prova: `tests/strategy/timeline.py` fa passare la gara simulata (12 giri, seme 1) per parser, stato e traduttore veri, senza rete, e la dà al motore. La cronologia di riferimento è `tests/strategy/data/sim_timeline.json`. `recording_inputs()` e `feed()` fanno lo stesso con una registrazione vera. Gli ingressi si calcolano una volta per sessione di test (circa 3 secondi), poi ogni motore li rilegge in pochi millisecondi.
-- Prova insieme: `muretto run` più `muretto sim --laps 8 --speed 50`, il modulo parte, riceve tutta la gara e si ferma pulito (`EngineStats(emitted=0, ...)`, nessun errore).
+- Prova insieme (15 novembre): `muretto run` più `muretto sim --laps 12 --speed 40`. 23 righe `Engineer:` nel log, dalla safety car al risultato, nessun errore, uscita pulita. A 40x mancano il riepilogo di partenza (lo spegnimento dei semafori arriva prima del primo stato pubblicato, quindi la partenza risulta già avvenuta) e la posizione giusta in un sorpasso (lo stato pubblicato è indietro di 8 secondi di gara): sono effetti della velocità, a 1x non succedono.
+- Costo: in mediana 0,015 ms per stato, al massimo 3,8 ms (quando ricalcola il piano delle soste). Trascurabile anche sul PC dell'amico.
+- Nomi: il gioco li scrive in maiuscolo ("PIASTRI"); `display_name` li porta a "Piastri", altrimenti una voce sintetica potrebbe leggerli come sigle.
+- README: sezione "What the engineer tells you", stato del progetto aggiornato.
 
 Per verificare:
 
 ```
-uv run pytest                 # 676 test, circa 21 secondi
+uv run pytest                 # 680 test, circa 21 secondi
 uv run ruff check . && uv run ruff format --check .
 uv run python -m tests.strategy.timeline   # riscrive la cronologia di riferimento
 uv run muretto run            # in un terminale...
 uv run muretto sim --speed 10 # ...e questo nell'altro: righe "Engineer:" nel log
 ```
 
-**Da fare**: passo 12 del piano qui sopra (collaudo). Ogni passo aggiunge un modulo in `strategy/rules/`, le sue frasi in it e en, i test con stati costruiti a mano (anche con dati mancanti), e rigenera la cronologia di riferimento guardandone il diff.
+**Da fare**, in ordine:
+
+1. Decidere con Filippo i dubbi qui sotto, almeno il limite per giro e dove documentare i tipi di evento.
+2. Aprire la pull request verso `main` (la CI prova anche Windows).
+3. Seguire una gara vera con `muretto run` e registrarla con `muretto record`, meglio se lunga, con safety car o pioggia: è il primo vero collaudo di quasi tutte le regole. Poi tarare le soglie (vedi sotto) e aggiungere la registrazione ai dati di prova se dice cose nuove.
+4. Con l'area 3: sentire come la voce legge "P6", "0.8" e "1:31.8", e se la coda della radio scarta bene i messaggi scaduti (`valid_for_s`).
+5. Quando l'area 1 le aggiunge: foratura (danno delle gomme) e treni di gomme rimasti nel piano delle soste.
 
 **Dubbi aperti** (proposti a Filippo, in attesa di risposta):
 
+- Limite per giro: 4 eventi non critici, LOW solo con almeno 2 posti liberi. È il valore predefinito, si cambia da configurazione. Proposto, non ancora confermato.
+- Elenco dei tipi di evento: da documentare in `CONTRACTS.md` sezione 3 (commit `core:`) oppure basta questo Registro? Le `EventSpec` nel codice restano comunque la fonte di verità. Le aree 3, 5 e 6 ne avranno bisogno.
 - Riepilogo di partenza senza giro di formazione: arriva pochi secondi prima del via. La radio dovrebbe scartarlo se non riesce a dirlo prima dello spegnimento dei semafori (vale 20 secondi). Si potrebbe anche spostarlo all'inizio del secondo giro, con un contenuto diverso.
-
-- Limite per giro: 4 eventi non critici, LOW solo con almeno 2 posti liberi. È già il valore predefinito, si cambia da configurazione.
-- Elenco dei tipi di evento: da documentare in `CONTRACTS.md` sezione 3 (commit `core:`) oppure solo qui? Le `EventSpec` nel codice restano comunque la fonte di verità.
-- Frasi in inglese: le scrivo subito insieme a quelle italiane, perché `check_languages()` (e quindi `muretto doctor`) segnala ogni frase mancante.
-- Nomi nascosti online ("Utente"): negli eventi sui piloti metto `driver` e `team`. Il riconoscimento del nome generico spetta all'area 1.
+- Nomi nascosti online ("Utente"): un nome uguale per due auto conta come nascosto e si usa la squadra. Se l'area 1 metterà `driver_name = None` in quel caso, funziona lo stesso.
 - Foratura: `CarState` non ha il danno delle gomme. Il pacchetto CarDamage del gioco lo manda (`tyresDamage`, per ruota; engenheiro lo legge): vedi Richieste ad altre aree. Senza quello una foratura non si riconosce con sicurezza.
 - Modello delle soste: tutti i numeri sono di partenza. Sulla gara vera il piano è coerente con quello che ha fatto Filippo (fermo un giro prima del suggerito), ma va tarato su gare più lunghe: differenza di passo tra mescole, rapporti di usura, fattore 0,85 sul tempo ai box. Le medie a Silverstone hanno consumato circa 10 punti nel primo giro intero, contro gli 8 che il modello ricava dalle morbide.
 - Treni di gomme: il gioco manda quelli rimasti (pacchetto TyreSets), lo stato no. Con quei dati il piano saprebbe se c'è ancora un treno nuovo di una mescola, e con che usura. Vedi Richieste ad altre aree.

@@ -191,3 +191,53 @@ variants = [
     "Carburante abbondante, {margin_laps:.1f} giri di margine. Puoi spingere.",
     "Benzina in avanzo di {margin_laps:.1f} giri, nessun risparmio: spingi.",
 ]
+
+# --- Meteo (strategy/rules/weather.py)
+
+[weather.rain_soon]
+variants = [
+    "Il radar dà pioggia tra circa {minutes} minuti.",
+    "Pioggia in arrivo, più o meno tra {minutes} minuti. Ti tengo aggiornato.",
+]
+
+[weather.dry_soon]
+variants = [
+    "Il radar dice che smette tra circa {minutes} minuti.",
+    "La pioggia dovrebbe finire tra {minutes} minuti. Teniamo d'occhio la pista.",
+]
+
+[weather.rain_started]
+variants = [
+    "Comincia a piovere. Attenzione alle frenate.",
+    "Pioggia in pista adesso. Occhio all'aderenza.",
+]
+
+[weather.rain_heavier]
+variants = [
+    "La pioggia aumenta. Molta attenzione.",
+    "Piove più forte adesso.",
+]
+
+[weather.rain_lighter]
+variants = [
+    "La pioggia sta calando.",
+    "Piove meno adesso.",
+]
+
+[weather.rain_stopped]
+variants = [
+    "Ha smesso di piovere. La pista andrà ad asciugarsi.",
+    "Niente più pioggia. Vediamo come asciuga la traiettoria.",
+]
+
+[tyre.crossover_wet]
+variants = [
+    "Chi ha le {compound} gira {gain_s:.1f} secondi più veloce. Valuta il box per le {compound}.",
+    "Le {compound} sono più veloci di {gain_s:.1f} al giro. È il momento di cambiare.",
+]
+
+[tyre.crossover_dry]
+variants = [
+    "Chi è passato alle {compound} gira {gain_s:.1f} secondi più veloce. È ora delle slick.",
+    "Le slick sono più veloci di {gain_s:.1f} al giro, chi ha le {compound} ci guadagna. Valuta il box.",
+]

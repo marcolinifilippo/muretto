@@ -186,3 +186,53 @@ variants = [
     "Plenty of fuel, {margin_laps:.1f} laps in hand. You can push.",
     "Fuel is {margin_laps:.1f} laps over target, no saving needed. Push.",
 ]
+
+# --- Weather (strategy/rules/weather.py)
+
+[weather.rain_soon]
+variants = [
+    "Radar shows rain in about {minutes} minutes.",
+    "Rain is coming, roughly {minutes} minutes away. I'll keep you posted.",
+]
+
+[weather.dry_soon]
+variants = [
+    "Radar says the rain stops in about {minutes} minutes.",
+    "Rain should be over in {minutes} minutes. We'll watch the track.",
+]
+
+[weather.rain_started]
+variants = [
+    "It's starting to rain. Careful under braking.",
+    "Rain on track now. Watch the grip.",
+]
+
+[weather.rain_heavier]
+variants = [
+    "The rain is getting heavier. Take care.",
+    "Heavier rain now.",
+]
+
+[weather.rain_lighter]
+variants = [
+    "The rain is easing.",
+    "Less rain now.",
+]
+
+[weather.rain_stopped]
+variants = [
+    "It has stopped raining. The track will dry.",
+    "No more rain. Let's see how the line dries.",
+]
+
+[tyre.crossover_wet]
+variants = [
+    "Cars on {compound} are {gain_s:.1f} seconds a lap faster. Think about boxing for {compound}.",
+    "The {compound} are {gain_s:.1f} a lap quicker. Time to change.",
+]
+
+[tyre.crossover_dry]
+variants = [
+    "Cars on {compound} are {gain_s:.1f} seconds a lap faster. Time for slicks.",
+    "Slicks are {gain_s:.1f} a lap quicker, the cars on {compound} are gaining. Think about boxing.",
+]

@@ -26,22 +26,21 @@
  {
   "t": 96.5,
   "lap": 2,
+  "type": "weather.rain_soon",
+  "priority": "NORMAL",
+  "key": "weather.rain_soon",
+  "data": {
+   "minutes": 10
+  }
+ },
+ {
+  "t": 96.5,
+  "lap": 2,
   "type": "fuel.plenty",
   "priority": "LOW",
   "key": "fuel.plenty",
   "data": {
    "margin_laps": 1.1
-  }
- },
- {
-  "t": 105.5,
-  "lap": 2,
-  "type": "overtake.made",
-  "priority": "LOW",
-  "key": "overtake.made:4",
-  "data": {
-   "driver": "RUSSELL",
-   "position": 5
   }
  },
  {
@@ -65,6 +64,14 @@
    "driver": "HAMILTON",
    "gap_s": 0.1
   }
+ },
+ {
+  "t": 605.5,
+  "lap": 5,
+  "type": "weather.rain_started",
+  "priority": "NORMAL",
+  "key": "weather.rain_started",
+  "data": {}
  },
  {
   "t": 618.5,

@@ -419,39 +419,34 @@ def _strategy_section(data: SessionData, t) -> str:
     if comparison.stops:
         rows = []
         for stop in comparison.stops:
-            window = t(f"window_{stop.window}")
+            verdict = t(f"plan_{stop.plan}", n=abs(stop.offset_laps or 0))
             if stop.under_safety_car:
-                window += f" · {t('under_sc')}"
+                verdict += f" · {t('under_sc')}"
             rows.append(
                 [
                     str(stop.lap),
                     f"{_chip(stop.from_compound, t)} → {_chip(stop.to_compound, t)}",
-                    escape(window),
+                    escape(verdict),
                 ]
             )
-        parts.append(_table([t(k) for k in ("col_stop_lap", "col_change", "col_window")], rows))
+        parts.append(_table([t(k) for k in ("col_stop_lap", "col_change", "col_plan")], rows))
     else:
         parts.append(f'<p class="note">{escape(t("no_stops"))}</p>')
     parts.append(f"<h3>{escape(t('strategy_suggested'))}</h3>")
     if comparison.has_suggestions:
         rows = []
         for s in comparison.suggestions:
-            window = (
-                t("window_laps", a=s.from_lap, b=s.to_lap)
-                if s.from_lap is not None and s.to_lap is not None
-                else None
-            )
             rows.append(
                 [
                     _na(s.lap, t),
                     escape(s.type),
-                    _na(window, t),
-                    _chip(s.compound, t),
+                    _na(" / ".join(map(str, s.planned_laps)) or None, t),
+                    " ".join(_chip(c, t) for c in s.compounds) or escape(t("unknown")),
                 ]
             )
         parts.append(
             _table(
-                [t(k) for k in ("col_said_at", "col_event", "col_window_laps", "col_compound")],
+                [t(k) for k in ("col_said_at", "col_event", "col_planned_lap", "col_compound")],
                 rows,
             )
         )

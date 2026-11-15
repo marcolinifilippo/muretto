@@ -91,7 +91,7 @@ def sample_session(*, partial: bool = False, radio: bool = True, suggestions: bo
     engineer = (
         [
             {"type": "pit.window_open", "priority": "HIGH", "timestamp": SAMPLE_TIMESTAMP + 800,
-             "lap": 11, "data": {"from_lap": 12, "to_lap": 16, "compound": "hard"}},
+             "lap": 11, "data": {"lap": 14, "compound": "hard"}},
             {"type": "tyre.wear_high", "priority": "NORMAL", "timestamp": SAMPLE_TIMESTAMP + 850,
              "lap": 12, "data": {}},
         ]

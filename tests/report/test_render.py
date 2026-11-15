@@ -77,15 +77,15 @@ def test_stops_and_suggestions_are_compared():
     page = render.render_report(sample_session())
     strategy = page.split("<h2>Strategia")[1].split("<h2>")[0]
     assert f"<td>{STOP_LAP}</td>" in strategy
-    assert "dentro la finestra" in strategy
+    assert "come da piano" in strategy
     assert "pit.window_open" in strategy
-    assert "giri 12-16" in strategy
+    assert "<td>14</td>" in strategy  # the planned lap
 
 
 def test_without_suggestions_the_report_says_so():
     page = render.render_report(sample_session(suggestions=False))
     assert "non è disponibile" in page
-    assert "finestra non nota" in page
+    assert "nessun piano registrato" in page
 
 
 def test_without_radio_the_report_says_so():

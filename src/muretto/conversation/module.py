@@ -145,6 +145,22 @@ class ConversationModule:
         }
         self._unsubscribe = [self._bus.subscribe(t, h) for t, h in handlers.items()]
         self._ticker = asyncio.create_task(self._tick())
+        # The microphone stays open while muretto runs (see mic.py): open it now,
+        # off the event loop, so the first question does not wait for it.
+        self._spawn(self._open_mic())
+
+    async def _open_mic(self) -> None:
+        opener = getattr(self._mic, "open", None)
+        if opener is None:
+            return
+        try:
+            await asyncio.to_thread(opener)
+            log.info("Microphone ready: %s", getattr(self._mic, "device_name", "?"))
+        except Exception as exc:
+            log.error("Microphone not available: %s", exc)
+
+    def _mic_ready(self) -> bool:
+        return getattr(self._mic, "is_open", True)
 
     async def stop(self) -> None:
         for unsubscribe in self._unsubscribe:
@@ -161,6 +177,12 @@ class ConversationModule:
             self._mic_open = False
             with contextlib.suppress(Exception):
                 self._mic.stop()
+        closer = getattr(self._mic, "close", None)
+        if closer is not None:
+            try:
+                await asyncio.to_thread(closer)
+            except Exception as exc:  # a hung CoreAudio must not block shutdown
+                log.warning("Microphone not closed cleanly: %s", exc)
 
     # --- bus handlers -----------------------------------------------------
 
@@ -194,6 +216,11 @@ class ConversationModule:
         task.add_done_callback(self._tasks.discard)
 
     def _on_start(self) -> None:
+        if not self._mic_ready():
+            # Opening may block: never on the event loop. Try again for next time.
+            log.warning("Talk button pressed but the microphone is not ready")
+            self._spawn(self._open_mic())
+            return
         try:
             self._mic.start()
             self._mic_open = True

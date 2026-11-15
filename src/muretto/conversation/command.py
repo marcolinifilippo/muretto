@@ -87,6 +87,10 @@ def cmd_test(args: argparse.Namespace) -> int:
         mic.start()
         time.sleep(args.seconds)
         clip = mic.stop()
+        try:
+            mic.close()
+        except MicError as exc:  # a hung CoreAudio: the recording is still good
+            print(f"Warning: {exc}", file=sys.stderr)
         peak = level_dbfs(clip.pcm)
         shown = "silence" if peak is None else f"{peak:.0f} dBFS"
         print(f"Recorded {clip.duration_s:.1f} s, peak {shown}. Playing it back...")

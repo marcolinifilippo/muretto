@@ -116,7 +116,7 @@ Only for a question you ask with the button:
 - **The audio of your question** goes to Groq, which turns it into text.
 - **The text of the question** goes to the language model, with **a summary of the race** (session, your position, gaps, tyres, fuel, damage, the cars around you, the strategy plan), the last few radio calls and your last few questions and answers.
 
-Nothing else is sent: no raw telemetry, no recording, no audio when the button is not held. Your API keys stay in `config.toml`. Common questions and radio commands still need the transcription, so **without internet you cannot ask questions**; the engineer says it cannot connect, and all the automatic radio calls keep working.
+Nothing else is sent: no raw telemetry, no recording, no audio when the button is not held. While `muretto run` is going the system shows the microphone as in use: it stays open so that it never has to be reopened in a race, but only the audio between pressing and releasing the button is kept. Your API keys stay in `config.toml`. Common questions and radio commands still need the transcription, so **without internet you cannot ask questions**; the engineer says it cannot connect, and all the automatic radio calls keep working.
 
 ## Recording a session
 

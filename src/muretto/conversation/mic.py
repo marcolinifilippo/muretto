@@ -68,60 +68,123 @@ def find_input_device(name: str, devices: list[InputDevice]) -> InputDevice | No
     raise MicError(f"{name!r} matches several microphones ({matches}): be more precise")
 
 
+def _within(seconds: float, action: Any, what: str) -> None:
+    """Run a PortAudio call in a helper thread and give up waiting after ``seconds``.
+
+    On macOS, PortAudio can wait forever inside CoreAudio when a stream stops
+    (seen on 15/11/2026 with PortAudio 19.7 and macOS 27). A stuck helper thread
+    is left behind (it is a daemon) instead of freezing the whole program.
+    """
+    errors: list[BaseException] = []
+
+    def run() -> None:
+        try:
+            action()
+        except BaseException as exc:  # handed back to the caller
+            errors.append(exc)
+
+    helper = threading.Thread(target=run, name=f"mic-{what}", daemon=True)
+    helper.start()
+    helper.join(seconds)
+    if helper.is_alive():
+        raise MicError(f"the microphone did not {what} within {seconds:.0f} s")
+    if errors:
+        raise errors[0]
+
+
 class LocalMic:
     """``MicInput`` on a device of this computer.
 
-    The stream opens at ``start`` and closes at ``stop``: the microphone is not
-    held open between questions, so the system's "mic in use" light means
-    the engineer is really listening.
+    The stream is opened once (``open``, or the first ``start``) and stays open
+    until ``close``: opening and stopping a PortAudio input stream for every
+    question can hang on macOS. ``start`` and ``stop`` only decide which audio is
+    kept, so they never block; audio outside them is thrown away at once.
+    While the stream is open the system shows the microphone as in use.
     """
 
-    def __init__(self, device_name: str = "", sd: Any = None) -> None:
+    def __init__(self, device_name: str = "", sd: Any = None, timeout_s: float = 3.0) -> None:
         self._sd = sd or _load_sounddevice()
         found = find_input_device(device_name, list_input_devices(self._sd))
         self._device = found.index if found else None
         self.device_name = found.name if found else "system default"
+        self._timeout = timeout_s
         self._lock = threading.Lock()
         self._chunks: list[bytes] = []
         self._size = 0
+        self._recording = False
         self._stream: Any = None
+        self._open_lock = threading.Lock()
 
     def _callback(self, indata: Any, frames: int, time: Any, status: Any) -> None:
+        if not self._recording:
+            return
         data = bytes(indata)
         with self._lock:
-            if self._size + len(data) > MAX_BYTES:
+            if not self._recording or self._size + len(data) > MAX_BYTES:
                 return
             self._chunks.append(data)
             self._size += len(data)
 
+    @property
+    def is_open(self) -> bool:
+        return self._stream is not None
+
+    def open(self) -> None:
+        """Open the stream if needed. May block up to ``timeout_s``; call it off the loop."""
+        with self._open_lock:
+            if self._stream is not None:
+                return
+            box: list[Any] = []
+
+            def make() -> None:
+                stream = self._sd.RawInputStream(
+                    samplerate=SAMPLE_RATE_HZ,
+                    channels=1,
+                    dtype="int16",
+                    device=self._device,
+                    callback=self._callback,
+                )
+                stream.start()
+                box.append(stream)
+
+            try:
+                _within(self._timeout, make, "open")
+            except MicError:
+                raise
+            except Exception as exc:  # PortAudio raises its own error types
+                raise MicError(f"cannot open microphone {self.device_name!r}: {exc}") from exc
+            self._stream = box[0]
+
     def start(self) -> None:
-        if self._stream is not None:
-            return
+        """Start keeping audio. Opens the stream first if it is not open yet."""
+        if self._stream is None:
+            self.open()
         with self._lock:
             self._chunks = []
             self._size = 0
-        try:
-            stream = self._sd.RawInputStream(
-                samplerate=SAMPLE_RATE_HZ,
-                channels=1,
-                dtype="int16",
-                device=self._device,
-                callback=self._callback,
-            )
-            stream.start()
-        except Exception as exc:  # PortAudio raises its own error types
-            raise MicError(f"cannot open microphone {self.device_name!r}: {exc}") from exc
-        self._stream = stream
+            self._recording = True
 
     def stop(self) -> AudioClip:
-        stream, self._stream = self._stream, None
-        if stream is not None:
-            try:
-                stream.stop()
-            finally:
-                stream.close()
+        """Stop keeping audio and return what was kept. Never touches PortAudio."""
         with self._lock:
+            self._recording = False
             pcm = b"".join(self._chunks)
             self._chunks = []
             self._size = 0
         return AudioClip(pcm, SAMPLE_RATE_HZ)
+
+    def close(self) -> None:
+        """Close the stream, giving up after ``timeout_s`` if CoreAudio hangs."""
+        with self._open_lock:
+            stream, self._stream = self._stream, None
+        self._recording = False
+        if stream is None:
+            return
+
+        def shut() -> None:
+            try:
+                stream.stop()
+            finally:
+                stream.close()
+
+        _within(self._timeout, shut, "close")

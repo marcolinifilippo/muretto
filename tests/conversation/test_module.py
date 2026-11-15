@@ -26,14 +26,24 @@ SPEECH = AudioClip(b"\x01\x00" * 16000, 16000)
 
 
 class FakeMic:
-    def __init__(self):
-        self.open = False
+    def __init__(self, ready=True):
+        self.recording = False
+        self.is_open = ready
+        self.opens = self.closes = 0
+
+    def open(self):
+        self.opens += 1
+        self.is_open = True
+
+    def close(self):
+        self.closes += 1
+        self.is_open = False
 
     def start(self):
-        self.open = True
+        self.recording = True
 
     def stop(self):
-        self.open = False
+        self.recording = False
         return SPEECH
 
 
@@ -196,11 +206,11 @@ async def test_lost_release_stops_listening(catalog):
     await module.start()
     await bus.publish(STATE_UPDATED, sample_race_state())
     await bus.publish(PTT_PRESSED, None)
-    assert module._mic.open
+    assert module._mic.recording
     clock.now += 2.0
     await asyncio.sleep(0.25)  # the ticker notices the time limit
     await settle(module)
-    assert not module._mic.open
+    assert not module._mic.recording
     assert said and "giri" in said[0].text
     await module.stop()
 
@@ -210,7 +220,7 @@ async def test_stop_closes_open_microphone(catalog):
     await module.start()
     await bus.publish(PTT_PRESSED, None)
     await module.stop()
-    assert not module._mic.open
+    assert not module._mic.recording
 
 
 async def test_voice_commands_go_to_radio_control(catalog):
@@ -221,3 +231,24 @@ async def test_voice_commands_go_to_radio_control(catalog):
         await module.handle_question(question)
     assert commands == ["repeat", "less", "mute"]
     assert said == []
+
+
+async def test_microphone_opened_at_start_and_closed_at_stop(catalog):
+    module, *_ = make(catalog)
+    module._mic.is_open = False
+    await module.start()
+    await settle(module)
+    assert module._mic.opens == 1 and module._mic.is_open
+    await module.stop()
+    assert module._mic.closes == 1
+
+
+async def test_press_with_microphone_not_ready_does_not_block(catalog):
+    module, bus, said, clock = make(catalog, stt=FakeSTT("benzina"))
+    await module.start()
+    await settle(module)
+    module._mic.is_open = False
+    await ask_by_voice(module, bus, clock)
+    assert said == [] and not module._mic.recording
+    assert module._mic.is_open  # reopened for the next question
+    await module.stop()

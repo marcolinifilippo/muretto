@@ -75,9 +75,6 @@ variants = [
     "Ora {weather}, probabilità di pioggia {rain_pct:.0f} per cento fra {minutes} minuti.",
 ]
 
-[conversation.repeat]
-variants = ["Niente da ripetere."]
-
 [conversation.offline]
 variants = ["Non riesco a collegarmi, riprova più tardi.", "Nessun collegamento, non posso rispondere."]
 

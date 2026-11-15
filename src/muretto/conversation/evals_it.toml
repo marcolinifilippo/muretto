@@ -3,7 +3,8 @@
 #
 # scenario: sample (P6 at Monza, lap 12 of 27, see core/testing.py), leader, last,
 #           fuel_short, no_tyre_data, no_state.
-# local:    the phrase type a local answer must have. Without it, the question
+# local:    the phrase type a local answer must have, or "radio.<command>" for a
+#           radio command (repeat, mute, unmute, less, more). Without it, the question
 #           must go to the model and its answer is checked with:
 # contains: groups of alternatives; each group needs at least one (case ignored).
 # absent:   words that must not appear (made-up data, other languages).
@@ -46,7 +47,23 @@ local = "conversation.weather_forecast"
 
 [[case]]
 question = "Ripeti"
-local = "conversation.repeat"
+local = "radio.repeat"
+
+[[case]]
+question = "Silenzio radio"
+local = "radio.mute"
+
+[[case]]
+question = "Riattiva la radio"
+local = "radio.unmute"
+
+[[case]]
+question = "Parla di meno"
+local = "radio.less"
+
+[[case]]
+question = "Puoi parlare di più?"
+local = "radio.more"
 
 [[case]]
 question = "Quanto mi manca dal primo?"

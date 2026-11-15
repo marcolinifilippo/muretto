@@ -2,7 +2,7 @@ import dataclasses
 
 import pytest
 
-from muretto.conversation.local import REPEAT, answer, match, normalize
+from muretto.conversation.local import RadioCommand, answer, match, normalize
 from muretto.core.catalog import Catalog
 from muretto.core.testing import sample_race_state
 from muretto.core.types import ForecastSample, Weather
@@ -53,8 +53,19 @@ def test_advice_and_mixed_questions_go_to_model(question):
     assert match(question) is None
 
 
-def test_repeat():
-    assert answer("puoi ripetere?", None) is REPEAT
+@pytest.mark.parametrize(
+    ("question", "command"),
+    [
+        ("puoi ripetere?", "repeat"),
+        ("silenzio radio", "mute"),
+        ("stai zitto un attimo", "mute"),
+        ("riattiva la radio", "unmute"),
+        ("parla di meno", "less"),
+        ("parla di più per favore", "more"),
+    ],
+)
+def test_radio_commands(question, command):
+    assert answer(question, None) == RadioCommand(command)
 
 
 def test_without_state(catalog):

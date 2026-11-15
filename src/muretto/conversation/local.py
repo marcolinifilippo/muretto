@@ -24,7 +24,11 @@ class LocalAnswer:
     data: dict[str, Any] = field(default_factory=dict)
 
 
-REPEAT = LocalAnswer("conversation.repeat")
+@dataclass(frozen=True, slots=True)
+class RadioCommand:
+    """A request for the radio itself, published on ``radio.control``."""
+
+    name: str  # repeat, mute, unmute, less, more
 
 
 def normalize(text: str) -> str:
@@ -44,7 +48,27 @@ ADVICE = (
     "conviene", "convien", "devo", "dovrei", "meglio", "quando", "perche", "cosa faccio",
     "strategia", "should", "when", "why", "better", "strategy",
 )  # fmt: skip
-REPEAT_WORDS = ("ripeti", "ripet", "non ho capito", "come hai detto", "repeat", "say again")
+# Radio commands, checked in this order (unmute before mute: "riattiva la radio").
+COMMANDS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("repeat", ("ripeti", "ripet", "non ho capito", "come hai detto", "repeat", "say again")),
+    ("unmute", ("riattiva", "riaccendi", "togli il silenzio", "unmute", "radio on")),
+    ("mute", ("silenzio", "stai zitto", "zitto", "mute", "radio off", "quiet")),
+    (
+        "less",
+        (
+            "parla di meno",
+            "parla meno",
+            "parlare di meno",
+            "parlare meno",
+            "meno messaggi",
+            "talk less",
+        ),
+    ),
+    (
+        "more",
+        ("parla di piu", "parla piu", "parlare di piu", "parlare piu", "piu messaggi", "talk more"),
+    ),
+)
 LEADER = ("primo", "leader", "in testa", "dalla testa", "capoclassifica")
 AHEAD = ("davanti", "ahead", "in front")
 BEHIND = ("dietro", "behind")
@@ -164,13 +188,14 @@ def _gaps(state: RaceState) -> LocalAnswer:
     return ahead if ahead.type != "conversation.no_data" else behind
 
 
-def match(question: str) -> Callable[[RaceState], LocalAnswer] | LocalAnswer | None:
-    """What answers ``question`` locally: a function of the state, ``REPEAT``, or ``None``."""
+def match(question: str) -> Callable[[RaceState], LocalAnswer] | RadioCommand | None:
+    """What answers ``question`` locally: a function of the state, a radio command, or None."""
     text = normalize(question)
     if not text:
         return None
-    if _has(text, REPEAT_WORDS):
-        return REPEAT
+    for name, words in COMMANDS:
+        if _has(text, words):
+            return RadioCommand(name)
     if _has(text, ADVICE):
         return None
     topics = [
@@ -200,10 +225,10 @@ def match(question: str) -> Callable[[RaceState], LocalAnswer] | LocalAnswer | N
     return {"tyres": _tyres, "fuel": _fuel, "weather": _weather, "position": _position}[topic]
 
 
-def answer(question: str, state: RaceState | None) -> LocalAnswer | None:
-    """The local answer, or ``None`` when the question needs the model."""
+def answer(question: str, state: RaceState | None) -> LocalAnswer | RadioCommand | None:
+    """The local answer or radio command, or ``None`` when the question needs the model."""
     found = match(question)
-    if found is None or isinstance(found, LocalAnswer):
+    if found is None or isinstance(found, RadioCommand):
         return found
     if state is None:
         return LocalAnswer("conversation.no_data", {"what": "state"})

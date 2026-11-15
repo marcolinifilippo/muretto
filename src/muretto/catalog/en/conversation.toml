@@ -63,9 +63,6 @@ variants = ["Currently {weather}, no forecast."]
 [conversation.weather_forecast]
 variants = ["Currently {weather}. {rain_pct:.0f} percent chance of rain in {minutes} minutes."]
 
-[conversation.repeat]
-variants = ["Nothing to repeat."]
-
 [conversation.offline]
 variants = ["I can't connect, try again later."]
 

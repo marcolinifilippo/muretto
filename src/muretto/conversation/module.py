@@ -25,6 +25,7 @@ from typing import Any
 from muretto.core.bus import (
     PTT_PRESSED,
     PTT_RELEASED,
+    RADIO_CONTROL,
     RADIO_MESSAGE,
     RADIO_SPOKEN,
     SESSION_ENDED,
@@ -38,7 +39,7 @@ from .beeps import start_beep, stop_beep
 from .brief import build_brief
 from .config import ConversationConfig
 from .llm import ChainClient, LLMError, sentences
-from .local import REPEAT, answer
+from .local import RadioCommand, answer
 from .ptt import PushToTalk, Recording
 from .stt import STTError
 
@@ -233,9 +234,10 @@ class ConversationModule:
     async def handle_question(self, question: str, started: float | None = None) -> None:
         started = self._clock() if started is None else started
         local = answer(question, self.state)
-        if local is REPEAT:
-            # TODO(area 3): needs a way to ask the radio to repeat (see the log).
-            await self._say_phrase("conversation.repeat")
+        if isinstance(local, RadioCommand):
+            log.info("Radio command by voice: %s", local.name)
+            await self._bus.publish(RADIO_CONTROL, local.name)
+            self.last_timing["first_sentence_s"] = self._clock() - started
             return
         if local is not None:
             self.last_timing["answer_source"] = 0.0

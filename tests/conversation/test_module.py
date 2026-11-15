@@ -10,6 +10,7 @@ from muretto.conversation.stt import STTError
 from muretto.core.bus import (
     PTT_PRESSED,
     PTT_RELEASED,
+    RADIO_CONTROL,
     RADIO_MESSAGE,
     RADIO_SPOKEN,
     STATE_UPDATED,
@@ -210,3 +211,13 @@ async def test_stop_closes_open_microphone(catalog):
     await bus.publish(PTT_PRESSED, None)
     await module.stop()
     assert not module._mic.open
+
+
+async def test_voice_commands_go_to_radio_control(catalog):
+    module, bus, said, _ = make(catalog)
+    commands = []
+    bus.subscribe(RADIO_CONTROL, commands.append)
+    for question in ("ripeti", "parla di meno", "silenzio radio"):
+        await module.handle_question(question)
+    assert commands == ["repeat", "less", "mute"]
+    assert said == []

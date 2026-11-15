@@ -18,7 +18,7 @@ from muretto.core.testing import sample_race_state
 from muretto.core.types import RaceState
 
 from .llm import ChainClient, LLMError
-from .local import answer
+from .local import RadioCommand, answer
 from .module import build_messages
 
 EVALS_DIR = Path(__file__).parent
@@ -93,6 +93,11 @@ def check_model_answer(case: Case, text: str) -> str:
 def run_case(case: Case, catalog: Any, client: ChainClient | None, lang: str) -> Result:
     state = scenario(case.scenario)
     local = answer(case.question, state)
+    if isinstance(local, RadioCommand):
+        text = f"radio.{local.name}"
+        ok = case.local == text
+        detail = "" if ok else f"radio command {text}, expected {case.local or 'the model'}"
+        return Result(case, ok, text, detail, provider="local", seconds=0.0)
     if case.local is not None:
         if local is None:
             return Result(case, False, "", "went to the model, expected a local answer")

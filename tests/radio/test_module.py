@@ -68,19 +68,28 @@ class FakeTTS:
 
 
 class FakeOutput:
-    """Each clip "plays" for play_s seconds unless stopped."""
+    """Each clip "plays" for play_s seconds unless stopped. Like the real output, a
+    stop() that comes before play() cancels that clip. start_delay_s is the time the
+    clip's thread takes to get going, after RADIO_SPOKEN has been published."""
 
-    def __init__(self, play_s: float = 0.05) -> None:
+    def __init__(self, play_s: float = 0.05, start_delay_s: float = 0.0) -> None:
         self.play_s = play_s
+        self.start_delay_s = start_delay_s
         self.played = 0
+        self.cancelled = 0
         self.stopped = 0
         self.playing = threading.Event()
         self._stop = threading.Event()
 
     def play(self, audio: AudioClip) -> None:
-        self._stop.clear()
+        time.sleep(self.start_delay_s)
+        if self._stop.is_set():
+            self._stop.clear()
+            self.cancelled += 1
+            return
         self.playing.set()
         self._stop.wait(self.play_s)
+        self._stop.clear()
         self.playing.clear()
         self.played += 1
 
@@ -98,14 +107,6 @@ def message(text: str, priority: Priority = Priority.NORMAL,
             source: MessageSource = MessageSource.LLM) -> RadioMessage:  # fmt: skip
     return RadioMessage(text=text, lang="it", priority=priority, valid_for_s=30,
                         source=source)  # fmt: skip
-
-
-async def wait_playing(output: FakeOutput, timeout: float = 2.0) -> None:
-    """RADIO_SPOKEN comes just before the clip starts on its thread. A stop() sent in
-    between is lost (play() clears it), which Windows' slower threads make likely."""
-    deadline = time.monotonic() + timeout
-    while not output.playing.is_set() and time.monotonic() < deadline:
-        await asyncio.sleep(0.005)
 
 
 class Harness:
@@ -158,12 +159,11 @@ async def test_most_urgent_goes_first(radio) -> None:
 
 
 async def test_critical_cuts_off_the_current_message(radio) -> None:
-    output = FakeOutput(play_s=5.0)
+    output = FakeOutput(play_s=5.0, start_delay_s=0.1)  # stop lands before the clip starts
     h = await radio(output=output)
     await h.bus.publish(ENGINEER_EVENT, event("tyre.wear_high", Priority.NORMAL, "tyre",
                                               wear_pct=62.0))  # fmt: skip
     await h.wait_for(1)
-    await wait_playing(output)
     started = time.monotonic()
     await h.bus.publish(ENGINEER_EVENT, event("safety_car.deployed", Priority.CRITICAL, "sc"))
     await h.wait_for(2)
@@ -173,11 +173,10 @@ async def test_critical_cuts_off_the_current_message(radio) -> None:
 
 
 async def test_talk_button_stops_and_holds_the_radio(radio) -> None:
-    output = FakeOutput(play_s=5.0)
+    output = FakeOutput(play_s=5.0, start_delay_s=0.1)  # stop lands before the clip starts
     h = await radio(output=output)
     await h.bus.publish(RADIO_MESSAGE, message("lungo"))
     await h.wait_for(1)
-    await wait_playing(output)
     await h.bus.publish(PTT_PRESSED, None)
     await asyncio.sleep(0.05)
     assert output.stopped == 1
@@ -187,6 +186,35 @@ async def test_talk_button_stops_and_holds_the_radio(radio) -> None:
     await h.bus.publish(PTT_RELEASED, None)
     await h.wait_for(2)
     assert h.spoken == ["lungo", "dopo"]
+
+
+async def test_talk_button_before_the_clip_starts_keeps_it_silent(radio) -> None:
+    output = FakeOutput(play_s=5.0, start_delay_s=0.2)
+    h = await radio(output=output)
+    await h.bus.publish(RADIO_MESSAGE, message("lungo"))
+    await h.wait_for(1)  # announced; the clip's thread has not started yet
+    await h.bus.publish(PTT_PRESSED, None)
+    await asyncio.sleep(0.5)
+    assert output.cancelled == 1
+    assert output.played == 0
+    assert not output.playing.is_set()
+    await h.bus.publish(PTT_RELEASED, None)
+    await h.bus.publish(RADIO_MESSAGE, message("dopo"))
+    await h.wait_for(2)
+    assert h.spoken == ["lungo", "dopo"]
+
+
+async def test_critical_before_the_clip_starts_replaces_it(radio) -> None:
+    output = FakeOutput(play_s=0.1, start_delay_s=0.2)
+    h = await radio(output=output)
+    await h.bus.publish(RADIO_MESSAGE, message("lungo"))
+    await h.wait_for(1)
+    await h.bus.publish(ENGINEER_EVENT, event("safety_car.deployed", Priority.CRITICAL, "sc"))
+    await h.wait_for(2)
+    await asyncio.sleep(0.5)
+    assert h.spoken == ["lungo", "Safety car!"]
+    assert output.cancelled == 1  # the first clip never sounded
+    assert output.played == 1  # only the critical one did
 
 
 async def test_non_critical_waits_for_a_straight(radio) -> None:

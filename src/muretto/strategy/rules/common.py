@@ -74,11 +74,12 @@ def display_name(state: RaceState, car: CarState) -> str | None:
     """How to call a car: the driver's name, or the team when the name is hidden.
 
     Online the game gives the same generic name to the players who hide it, so a
-    name shared by two cars is treated as hidden.
+    name shared by two cars is treated as hidden. The game writes names in capitals
+    ("PIASTRI"): they are turned into "Piastri", or a voice may spell them out.
     """
     name = car.driver_name
     if name and sum(other.driver_name == name for other in state.cars) == 1:
-        return name
+        return name.title() if name.isupper() else name
     return car.team
 
 

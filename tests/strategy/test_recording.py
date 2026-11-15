@@ -16,12 +16,12 @@ def test_the_real_session_gives_the_expected_calls():
         # The race, as Filippo drove it:
         # second on the grid, softs, clear sky
         (1, "race.start_dry", {"position": 2, "total_laps": 13, "compound": "soft"}),
-        (2, "gap.behind_close", {"driver": "PIASTRI", "gap_s": 0.3}),
+        (2, "gap.behind_close", {"driver": "Piastri", "gap_s": 0.3}),
         # the game's margin was +2.45 laps of fuel
         (2, "fuel.plenty", {"margin_laps": 2.5}),
-        (3, "overtake.lost", {"driver": "PIASTRI", "position": 3}),
-        (4, "gap.ahead_close", {"driver": "PIASTRI", "gap_s": 0.6}),
-        (4, "gap.behind_close", {"driver": "HAMILTON", "gap_s": 0.3}),
+        (3, "overtake.lost", {"driver": "Piastri", "position": 3}),
+        (4, "gap.ahead_close", {"driver": "Piastri", "gap_s": 0.6}),
+        (4, "gap.behind_close", {"driver": "Hamilton", "gap_s": 0.3}),
         # the front left, the most loaded tyre here, above 125 C for 9.5% of lap 3
         (4, "tyre.overheating_front", {"wheel": "front_left"}),
         # the first plan, after three laps on the softs: one stop for mediums
@@ -40,7 +40,7 @@ def test_the_real_session_gives_the_expected_calls():
         # and the lap's LOW places are taken, so the limit keeps it out.)
         # The pass on Piastri on track on fresh mediums, while he has not stopped yet.
         # The twenty moves through the pit stops are not said.
-        (7, "overtake.made", {"driver": "PIASTRI", "position": 11}),
+        (7, "overtake.made", {"driver": "Piastri", "position": 11}),
         # the front left again on lap 7, on the mediums (lap 4 fell within the cooldown)
         (8, "tyre.overheating_front", {"wheel": "front_left"}),
         # lap 7, the first full lap on the mediums

@@ -19,7 +19,7 @@
   "priority": "NORMAL",
   "key": "gap.behind_close:7",
   "data": {
-   "driver": "SAINZ",
+   "driver": "Sainz",
    "gap_s": 0.3
   }
  },
@@ -50,7 +50,7 @@
   "priority": "NORMAL",
   "key": "gap.ahead_close:2",
   "data": {
-   "driver": "VERSTAPPEN",
+   "driver": "Verstappen",
    "gap_s": 0.4
   }
  },
@@ -61,7 +61,7 @@
   "priority": "NORMAL",
   "key": "gap.behind_close:5",
   "data": {
-   "driver": "HAMILTON",
+   "driver": "Hamilton",
    "gap_s": 0.1
   }
  },
@@ -112,7 +112,7 @@
   "priority": "LOW",
   "key": "overtake.made:19",
   "data": {
-   "driver": "COLAPINTO",
+   "driver": "Colapinto",
    "position": 9
   }
  },
@@ -123,7 +123,7 @@
   "priority": "LOW",
   "key": "overtake.made:17",
   "data": {
-   "driver": "STROLL",
+   "driver": "Stroll",
    "position": 8
   }
  },
@@ -134,7 +134,7 @@
   "priority": "NORMAL",
   "key": "gap.ahead_close:1",
   "data": {
-   "driver": "NORRIS",
+   "driver": "Norris",
    "gap_s": 0.6
   }
  },
@@ -145,7 +145,7 @@
   "priority": "NORMAL",
   "key": "gap.behind_close:7",
   "data": {
-   "driver": "SAINZ",
+   "driver": "Sainz",
    "gap_s": 0.1
   }
  },
@@ -156,7 +156,7 @@
   "priority": "LOW",
   "key": "overtake.made:1",
   "data": {
-   "driver": "NORRIS",
+   "driver": "Norris",
    "position": 1
   }
  },
@@ -177,7 +177,7 @@
   "priority": "NORMAL",
   "key": "gap.behind_close:1",
   "data": {
-   "driver": "NORRIS",
+   "driver": "Norris",
    "gap_s": 0.4
   }
  },
@@ -198,7 +198,7 @@
   "priority": "NORMAL",
   "key": "overtake.lost:1",
   "data": {
-   "driver": "NORRIS",
+   "driver": "Norris",
    "position": 8
   }
  },
@@ -217,7 +217,7 @@
   "priority": "NORMAL",
   "key": "gap.ahead_close:1",
   "data": {
-   "driver": "NORRIS",
+   "driver": "Norris",
    "gap_s": 0.4
   }
  },
@@ -228,7 +228,7 @@
   "priority": "NORMAL",
   "key": "gap.behind_close:4",
   "data": {
-   "driver": "RUSSELL",
+   "driver": "Russell",
    "gap_s": 0.9
   }
  },

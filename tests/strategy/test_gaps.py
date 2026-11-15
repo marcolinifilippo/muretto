@@ -135,6 +135,12 @@ def test_a_hidden_name_is_replaced_by_the_team():
     assert [data["driver"] for _, data in found] == ["Mercedes", "Mercedes"]
 
 
+def test_names_in_capitals_are_written_normally():
+    names = {AHEAD: {"driver_name": "HÜLKENBERG"}, BEHIND: {"driver_name": "D'AMBROSIO"}}
+    found = said(run(lap_start(3, 0.5, 0.5, cars=names)))
+    assert [data["driver"] for _, data in found] == ["Hülkenberg", "D'Ambrosio"]
+
+
 def test_no_name_and_no_team_says_nothing():
     anonymous = {AHEAD: {"driver_name": None, "team": None}}
     assert said(run(lap_start(3, 0.5, 3.0, cars=anonymous))) == []

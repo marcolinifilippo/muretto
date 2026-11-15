@@ -10,6 +10,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import socket
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -24,6 +25,22 @@ if TYPE_CHECKING:
     from muretto.app import AppContext
 
 logger = logging.getLogger(__name__)
+
+
+def lan_address() -> str | None:
+    """The address of this computer on the local network, or None if it cannot be found.
+
+    A UDP "connect" only picks the outgoing interface: no packet is sent, so it works
+    offline on the LAN and needs no internet.
+    """
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.connect(("192.0.2.1", 9))  # reserved test address (RFC 5737)
+            address = probe.getsockname()[0]
+    except OSError:
+        return None
+    return None if address.startswith(("127.", "0.")) else address
+
 
 STATIC_DIR = Path(__file__).parent / "static"
 # A browser that cannot take a message in this time is dropped, so one slow phone
@@ -82,7 +99,11 @@ class DashboardModule:
             self._runner = None
             raise
         self.port = self._bound_port(site)
-        logger.info("Dashboard listening on %s:%d", self.config.host, self.port)
+        logger.info("Dashboard on this computer: http://localhost:%d", self.port)
+        if self.config.host in ("0.0.0.0", "::"):
+            address = lan_address()
+            if address:
+                logger.info("Dashboard on phone or other devices: http://%s:%d", address, self.port)
         self._task = asyncio.create_task(self._broadcast_loop(), name="dashboard-broadcast")
 
     async def stop(self) -> None:

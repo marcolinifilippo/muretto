@@ -113,3 +113,10 @@ async def test_port_in_use_raises_a_clear_error():
         ctx = AppContext(config=Config(path=None, raw=raw), bus=EventBus(), catalog=Catalog.load())
         with pytest.raises(OSError):
             await DashboardModule(ctx).start()
+
+
+def test_lan_address_is_never_loopback():
+    from muretto.dashboard.module import lan_address
+
+    address = lan_address()
+    assert address is None or not address.startswith("127.")

@@ -60,14 +60,17 @@ Lavoro nel worktree `../muretto-conversazione`, ramo `area/04-conversazione` (pa
 
 - Passo 9: domande di prova in `conversation/evals_it.toml` (26 casi: 16 con risposta locale o comando radio, 10 per il modello con le parole che la risposta deve o non deve contenere e al massimo due frasi). `uv run muretto ask eval` le esegue tutte, `--local-only` solo quelle locali (senza rete), `--provider gemini` e `--model <nome>` per confrontare. `uv run muretto ask <domanda>` fa una domanda scritta. Il riepilogo dà il tempo al primo pezzo di risposta e i consumi del giorno, con i limiti dichiarati dal fornitore. Le domande locali passano tutte; quelle per il modello **non sono ancora state provate** (mancano le chiavi). La prova ha trovato un errore: "quanto mi manca dal primo" riceveva i distacchi davanti e dietro, ora c'è la risposta locale `conversation.gap_leader`.
 
+- Passo 10 (in parte, 15/11, chiavi di Filippo). **Groq**: limiti letti dalle intestazioni, 1000 richieste al giorno e 8000 token al minuto per i modelli di testo (una domanda usa circa 1200 token). Modelli di testo generici del piano gratuito: `openai/gpt-oss-20b`, `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`. Risultati di `muretto ask eval`: Qwen 23/24 (unico errore dell'eval, corretto), primo pezzo di risposta in 0,14–0,52 s, mediana 0,26 s; gpt-oss-120b 23/24, si ferma a metà frase; gpt-oss-20b 21/24, inventa e risponde in inglese. I gpt-oss vogliono `reasoning_effort = "low"`, altrimenti consumano tutti i token ragionando e rispondono vuoto. **Scelto da Filippo: `qwen/qwen3.8-27b`**, messo nel suo `config.toml`. Una risposta di Qwen ha detto "Russell che ci preme", ma Russell è davanti: va tenuto d'occhio. Groq Whisper (`whisper-large-v3-turbo`) su due domande dette con la voce Alice: 0,2–0,3 s, testo giusto. **Gemini**: la chiave di Filippo (comincia con `AQ.`) viene rifiutata con "Invalid Auth key"; va rifatta da AI Studio. Finché manca non c'è riserva.
+
 **Da fare**
 
-1. Passo 10: prova vera con simulatore, chiavi di Filippo e microfono alla distanza di gioco; misurare il tempo tra rilascio e primo suono (obiettivo 1 s locale, 3 s modello); README su cosa va ai servizi esterni (audio della domanda a Groq, testo e riassunto al modello).
+1. Gemini: nuova chiave di Filippo, poi scegliere il Flash-Lite e provare il passaggio di riserva con un limite vero o simulato.
+2. Passo 10: prova vera con simulatore, chiavi di Filippo e microfono alla distanza di gioco; misurare il tempo tra rilascio e primo suono (obiettivo 1 s locale, 3 s modello); README su cosa va ai servizi esterni (audio della domanda a Groq, testo e riassunto al modello).
 
 **Dubbi aperti**
 
 - Limiti gratuiti (ricerca del 15/11, solo fonti non ufficiali): Gemini Flash-Lite circa 15 al minuto e 500 al giorno, Flash circa 20 al giorno; Groq Whisper 20 al minuto e 2000 al giorno; Groq testo discordante. Da confermare con le intestazioni di Groq, salvate in `llm_usage.json`, e dalla pagina di Google.
-- Modelli predefiniti per Groq e Gemini (Flash-Lite): da scegliere con Filippo.
+- Modello Gemini (Flash-Lite): da scegliere quando la chiave funziona.
 - Con la trascrizione solo via API, **senza internet le domande a voce non funzionano del tutto**, anche quelle con risposta locale. Il criterio "senza internet le risposte locali funzionano" va cambiato, e `docs/PLAN.md` (riconoscimento vocale "locale oppure API") va aggiornato: in attesa dell'ok di Filippo.
 - `sample_race_state` riempie `fuel_remaining_laps` come giri di benzina, mentre nei dati veri è il margine (già segnalato dalle aree 2 e 5). Le risposte locali lo trattano come margine.
 

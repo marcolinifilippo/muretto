@@ -19,6 +19,7 @@ from muretto.core.types import (
     PitStatus,
     RaceState,
     RadioMessage,
+    ResultStatus,
     SafetyCarStatus,
     SessionInfo,
 )
@@ -39,6 +40,9 @@ class _LapTracker:
     A lap is recorded only when the lap counter goes up by exactly one: after a gap in
     the data (lost packets, recording started late, session restart) the tracker starts
     again from the lap the car is on, rather than guess what the missed laps were.
+
+    The last lap is the exception: after the chequered flag the counter may not go up, so
+    a car that turns ``finished`` with a new last lap time has just completed its lap.
     """
 
     lap: int | None = None
@@ -46,6 +50,7 @@ class _LapTracker:
     last_seen: CarState | None = None
     in_pit: bool | None = None
     safety_car: set[SafetyCarStatus] = field(default_factory=set)
+    time_seen: int | None = None  # the last lap time the car showed during this lap
 
     def update(
         self, car: CarState, session: SessionInfo, timestamp: float
@@ -56,6 +61,14 @@ class _LapTracker:
         row = None
         if self.lap is not None and lap == self.lap + 1 and self.last_seen is not None:
             row = self._finished_lap(car, timestamp)
+        elif (
+            self.lap == lap
+            and self.last_seen is not None
+            and car.result_status is ResultStatus.FINISHED
+            and car.last_lap_ms is not None
+            and car.last_lap_ms != self.time_seen
+        ):
+            row = self._finished_lap(car, timestamp)  # the final lap, closed by the flag
         if self.lap != lap:
             self._start(lap)
         self._observe(car, session)
@@ -69,6 +82,7 @@ class _LapTracker:
 
     def _observe(self, car: CarState, session: SessionInfo) -> None:
         self.last_seen = car
+        self.time_seen = car.last_lap_ms
         if len(car.sector_times_ms) > len(self.sectors):
             self.sectors = car.sector_times_ms
         if car.pit_status is not None:

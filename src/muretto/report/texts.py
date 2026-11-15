@@ -86,6 +86,10 @@ TEXTS: dict[str, dict[str, str]] = {
             "Il confronto è con i tuoi migliori settori puliti di questa sessione, "
             "non con un riferimento esterno."
         ),
+        "few_laps_note": (
+            "Solo {n} giri puliti: il confronto è poco affidabile, e se cambiano gomme o "
+            "meteo i tempi non sono confrontabili."
+        ),
         "col_sector": "Settore",
         "col_ref": "Riferimento",
         "col_avg_loss": "Perdita media",
@@ -209,6 +213,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "sectors_intro": (
             "The comparison is with your own best clean sectors of this session, not "
             "with an outside reference."
+        ),
+        "few_laps_note": (
+            "Only {n} clean laps: the comparison is unreliable, and if tyres or weather "
+            "changed the times cannot be compared."
         ),
         "col_sector": "Sector",
         "col_ref": "Reference",

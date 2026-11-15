@@ -175,3 +175,10 @@ def test_the_report_of_a_real_recorded_folder(tmp_path):
     (tmp_path / "meta.json").write_text('{"format_version": 1, "status": "partial"}')
     page = render.render_report(load_session(tmp_path))
     assert "Report parziale" in page
+
+
+def test_a_sector_comparison_on_few_laps_carries_a_warning():
+    data = sample_session()
+    few = replace(data, laps=tuple(r for r in data.laps if r["lap"] in (2, 3, 4)))
+    assert "poco affidabile" in render.render_report(few)
+    assert "poco affidabile" not in render.render_report(data)

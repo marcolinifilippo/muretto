@@ -16,6 +16,7 @@ from muretto.report.session import SessionData
 from muretto.report.texts import TEXTS, format_delta, format_sector, format_time, text
 
 REPORT_FILE = "report.html"
+FEW_CLEAN_LAPS = 5  # below this many clean laps a sector comparison says little
 
 _CSS = """
 :root{--bg:#fff;--fg:#1c2128;--muted:#59636e;--grid:#d8dee4;--card:#f6f8fa;--edge:#8c959f;
@@ -392,7 +393,10 @@ def _sectors_section(data: SessionData, t) -> str:
         rows,
     )
     chart = charts.sector_loss_chart(analysis.sector_loss_by_lap(data), t("alt_sectors"))
-    parts = [f'<p class="note">{escape(t("sectors_intro"))}</p>', table]
+    parts = [f'<p class="note">{escape(t("sectors_intro"))}</p>']
+    if reports[0].laps < FEW_CLEAN_LAPS:
+        parts.append(f'<div class="banner">{escape(t("few_laps_note", n=reports[0].laps))}</div>')
+    parts.append(table)
     if chart:
         legend = "".join(
             f'<span><span class="sw" style="background:var(--s{n});border:0"></span>'

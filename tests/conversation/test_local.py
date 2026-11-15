@@ -29,6 +29,7 @@ def test_normalize():
         ("in che posizione sono", "conversation.position"),
         ("Com'è il meteo?", "conversation.weather_forecast"),
         ("how far is the car ahead", "conversation.gap_ahead"),
+        ("quanto mi manca dal primo", "conversation.gap_leader"),
     ],
 )
 def test_common_questions_are_local(question, expected, catalog):

@@ -29,6 +29,17 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     test.add_argument("--seconds", type=float, default=4.0, help="how long to record (default 4)")
     test.set_defaults(func=cmd_test)
 
+    ask = subparsers.add_parser(
+        "ask", help="Ask the engineer a written question, or run the test questions"
+    )
+    ask.add_argument("question", nargs="+", help='the question, or "eval" for the test questions')
+    ask.add_argument(
+        "--provider", default=None, help="use only this provider (groq, gemini, ollama)"
+    )
+    ask.add_argument("--model", default=None, help="model name instead of the configured one")
+    ask.add_argument("--local-only", action="store_true", help="eval: only the local cases")
+    ask.set_defaults(func=cmd_ask)
+
 
 def cmd_devices(_: argparse.Namespace) -> int:
     try:
@@ -82,3 +93,78 @@ def cmd_test(args: argparse.Namespace) -> int:
         print(f"Error: {exc}", file=sys.stderr)
         return EXIT_FAILED
     return EXIT_OK
+
+
+def _client(config, provider: str | None, model: str | None, local_only: bool):
+    import dataclasses
+
+    from .config import LLMConfig, load_providers
+    from .llm import ChainClient
+    from .usage import UsageCounter
+
+    llm = config.section("llm", LLMConfig)
+    if provider:
+        llm = dataclasses.replace(llm, chain=[provider])
+    providers, skipped = load_providers(llm, config)
+    if model:
+        providers = [dataclasses.replace(p, model=model) for p in providers]
+    for reason in skipped:
+        if not local_only:
+            print(f"Skipped {reason}")
+    usage = UsageCounter(llm.usage_file, {p.name: p.daily_requests for p in providers})
+    return ChainClient(providers, llm.timeout_s, usage), usage
+
+
+def cmd_ask(args: argparse.Namespace) -> int:
+    from muretto.core.catalog import Catalog, CatalogError
+
+    from . import evals
+
+    try:
+        config = load_config(args.config)
+        catalog = Catalog.load()
+        lang = config.driver.language
+        client, usage = _client(config, args.provider, args.model, args.local_only)
+    except (ConfigError, CatalogError, ValueError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return EXIT_FAILED
+    words = args.question
+    if words != ["eval"]:
+        case = evals.Case(question=" ".join(words))
+        result = evals.run_case(case, catalog, client, lang)
+        print(_describe(result))
+        if result.ok is None or not result.answer:
+            print(result.detail)
+        return EXIT_OK if result.answer else EXIT_FAILED
+    cases = evals.load_cases(lang)
+    if args.local_only:
+        cases = [c for c in cases if c.local is not None]
+    results = [evals.run_case(c, catalog, None if args.local_only else client, lang) for c in cases]
+    for result in results:
+        mark = {True: "PASS", False: "FAIL", None: "SKIP"}[result.ok]
+        print(f"{mark}  {result.case.question}")
+        print(f"      {_describe(result)}")
+        if result.detail and result.ok is not True:
+            print(f"      -> {result.detail}")
+    passed = sum(r.ok is True for r in results)
+    failed = sum(r.ok is False for r in results)
+    skipped = sum(r.ok is None for r in results)
+    timed = [r.seconds for r in results if r.provider not in (None, "local") and r.seconds]
+    print(f"\n{passed} passed, {failed} failed, {skipped} skipped")
+    if timed:
+        timed.sort()
+        print(
+            f"First piece of answer: median {timed[len(timed) // 2]:.2f} s, max {timed[-1]:.2f} s"
+        )
+    for name, entry in usage.today().items():
+        limit = entry.get("reported_limit")
+        left = entry.get("reported_remaining")
+        reported = f", provider reports {left} of {limit} left" if limit is not None else ""
+        print(f"{name} today: {entry['requests']} requests, {entry['tokens']} tokens{reported}")
+    return EXIT_OK if failed == 0 else EXIT_FAILED
+
+
+def _describe(result) -> str:
+    where = result.provider or "-"
+    timing = f", {result.seconds:.2f} s" if result.seconds else ""
+    return f"[{where}{timing}] {result.answer or '(no answer)'}"

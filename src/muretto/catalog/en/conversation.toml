@@ -12,6 +12,7 @@ storm = "a storm"
 state = "no race data"
 gap_ahead = "the gap to the car ahead"
 gap_behind = "the gap to the car behind"
+gap_leader = "the gap to the leader"
 position = "the position"
 tyres = "the tyres"
 fuel = "the fuel"
@@ -31,6 +32,9 @@ variants = ["{driver} is {gap_s:.1f} ahead."]
 
 [conversation.gap_behind]
 variants = ["{driver} is {gap_s:.1f} behind."]
+
+[conversation.gap_leader]
+variants = ["{driver} leads, {gap_s:.1f} ahead of you."]
 
 [conversation.gaps]
 variants = ["{ahead_driver} {ahead_gap_s:.1f} ahead, {behind_driver} {behind_gap_s:.1f} behind."]

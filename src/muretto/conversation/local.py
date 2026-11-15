@@ -45,6 +45,7 @@ ADVICE = (
     "strategia", "should", "when", "why", "better", "strategy",
 )  # fmt: skip
 REPEAT_WORDS = ("ripeti", "ripet", "non ho capito", "come hai detto", "repeat", "say again")
+LEADER = ("primo", "leader", "in testa", "dalla testa", "capoclassifica")
 AHEAD = ("davanti", "ahead", "in front")
 BEHIND = ("dietro", "behind")
 GAP = ("distacc", "gap", "quanto", "chi c", "who", "secondi", "vantaggio", "margine")
@@ -80,6 +81,16 @@ def _gap_behind(state: RaceState) -> LocalAnswer:
 
 def _name(car: Any) -> str:
     return car.driver_name or f"P{car.position}"
+
+
+def _gap_leader(state: RaceState) -> LocalAnswer:
+    if state.player.position == 1:
+        return LocalAnswer("conversation.leading")
+    leader = state.car_at(1)
+    gap = _seconds(state.player.gap_to_leader_ms)
+    if leader is None or gap is None:
+        return LocalAnswer("conversation.no_data", {"what": "gap_leader"})
+    return LocalAnswer("conversation.gap_leader", {"driver": _name(leader), "gap_s": gap})
 
 
 def _position(state: RaceState) -> LocalAnswer:
@@ -173,6 +184,8 @@ def match(question: str) -> Callable[[RaceState], LocalAnswer] | LocalAnswer | N
         if _has(text, words)
     ]
     ahead, behind = _has(text, AHEAD), _has(text, BEHIND)
+    if _has(text, LEADER) and not (ahead or behind or topics):
+        return _gap_leader
     if ahead or behind or (_has(text, GAP) and not topics):
         topics.append("gaps")
     if len(topics) != 1:

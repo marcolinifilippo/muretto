@@ -64,6 +64,24 @@ SYSTEM_PROMPTS = {
 }
 
 
+def build_messages(
+    lang: str,
+    state: RaceState | None,
+    radio: list[str],
+    history: list[tuple[str, str]],
+    question: str,
+) -> list[dict[str, str]]:
+    """System prompt with the race brief, past exchanges, then the question."""
+    prompt = SYSTEM_PROMPTS.get(lang, SYSTEM_PROMPTS["en"])
+    brief = build_brief(state, radio) if state is not None else "No race data yet."
+    messages = [{"role": "system", "content": f"{prompt}\n\nRace brief:\n{brief}"}]
+    for asked, answered in history:
+        messages.append({"role": "user", "content": asked})
+        messages.append({"role": "assistant", "content": answered})
+    messages.append({"role": "user", "content": question})
+    return messages
+
+
 class ConversationModule:
     def __init__(
         self,
@@ -266,17 +284,10 @@ class ConversationModule:
             log.info("Answered by %s: %s", self._llm.last_provider, " ".join(spoken))
 
     def _messages(self, question: str) -> list[dict[str, str]]:
-        prompt = SYSTEM_PROMPTS.get(self._lang, SYSTEM_PROMPTS["en"])
-        if self.state is not None:
-            brief = build_brief(self.state, list(self._radio))
-        else:
-            brief = "No race data yet."
-        messages = [{"role": "system", "content": f"{prompt}\n\nRace brief:\n{brief}"}]
-        for asked, answered in list(self._history)[-self._config.history_turns :]:
-            messages.append({"role": "user", "content": asked})
-            messages.append({"role": "assistant", "content": answered})
-        messages.append({"role": "user", "content": question})
-        return messages
+        history = (
+            list(self._history)[-self._config.history_turns :] if self._config.history_turns else []
+        )
+        return build_messages(self._lang, self.state, list(self._radio), history, question)
 
     async def _say_phrase(self, phrase: str, data: dict | None = None) -> str | None:
         try:

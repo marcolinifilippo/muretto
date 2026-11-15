@@ -13,6 +13,7 @@ storm = "temporale"
 state = "nessun dato di gara"
 gap_ahead = "il distacco da chi ti precede"
 gap_behind = "il distacco da chi ti segue"
+gap_leader = "il distacco dal primo"
 position = "la posizione"
 tyres = "le gomme"
 fuel = "il carburante"
@@ -33,6 +34,9 @@ variants = ["{driver} è a {gap_s:.1f} davanti.", "Davanti hai {driver}, a {gap_
 [conversation.gap_behind]
 variants = ["{driver} è a {gap_s:.1f} dietro.", "Dietro hai {driver}, a {gap_s:.1f}."]
 
+[conversation.gap_leader]
+variants = ["{driver} è in testa, a {gap_s:.1f} da te.", "Dal primo, {driver}, sei a {gap_s:.1f}."]
+
 [conversation.gaps]
 variants = [
     "Davanti {ahead_driver} a {ahead_gap_s:.1f}, dietro {behind_driver} a {behind_gap_s:.1f}.",
@@ -42,11 +46,11 @@ variants = [
 variants = ["Sei P{position} su {cars}.", "Posizione {position} su {cars}."]
 
 [conversation.tyres]
-variants = ["Gomme {compound}, usura massima {wear_pct:.0f} per cento, sulla {wheel}."]
+variants = ["Gomme {compound}, usura massima {wear_pct:.0f} per cento sulla gomma {wheel}."]
 
 [conversation.tyres_age]
 variants = [
-    "Gomme {compound} con {age_laps} giri, usura massima {wear_pct:.0f} per cento sulla {wheel}.",
+    "Gomme {compound} con {age_laps} giri, usura massima {wear_pct:.0f} per cento sulla gomma {wheel}.",
     "Le {compound} hanno {age_laps} giri. La più consumata è la {wheel}, al {wear_pct:.0f} per cento.",
 ]
 

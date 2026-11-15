@@ -17,6 +17,10 @@ front_right = "anteriore destra"
 rear_left = "posteriore sinistra"
 rear_right = "posteriore destra"
 
+[terms.wing]
+front = "anteriore"
+rear = "posteriore"
+
 # --- Partenza e arrivo (strategy/rules/race.py)
 
 [race.start]
@@ -290,4 +294,72 @@ variants = [
 variants = [
     "Bandiera rossa, bandiera rossa. Rallenta e rientra ai box.",
     "Gara sospesa, bandiera rossa. Piano fino alla corsia box.",
+]
+
+# --- Penalità e danni (strategy/rules/penalties.py)
+
+[penalty.time]
+variants = [
+    "Penalità di {seconds} secondi. In totale siamo a {total_s}.",
+    "Ci hanno dato {seconds} secondi di penalità, {total_s} in tutto. Teniamo un margine su chi è dietro.",
+]
+
+[penalty.warnings]
+variants = [
+    "Siamo a {count} avvisi. Attenzione ai limiti della pista.",
+    "Avviso numero {count}. Resta dentro le linee bianche.",
+]
+
+[penalty.drive_through]
+variants = [
+    "Drive through. Va scontato nei prossimi giri.",
+    "Ci hanno dato un drive through. Rientra quando te lo dico.",
+]
+
+[penalty.stop_go]
+variants = [
+    "Penalità stop and go. Va scontata nei prossimi giri.",
+    "Ci hanno dato uno stop and go da scontare.",
+]
+
+[penalty.drive_through_due]
+variants = [
+    "Ricorda il drive through da scontare.",
+    "Il drive through è ancora da fare.",
+]
+
+[penalty.stop_go_due]
+variants = [
+    "Ricorda lo stop and go da scontare.",
+    "Lo stop and go è ancora da fare.",
+]
+
+[damage.wing]
+variants = [
+    "Danno all'ala {wing}, {damage_pct} per cento.",
+    "Abbiamo l'ala {wing} danneggiata al {damage_pct} per cento. Si può continuare.",
+]
+
+[damage.wing_box]
+variants = [
+    "Ala {wing} danneggiata al {damage_pct} per cento. Box per cambiarla.",
+    "Danno serio all'ala {wing}, {damage_pct} per cento. Rientra per l'ala nuova.",
+]
+
+[damage.floor]
+variants = [
+    "Danno al fondo, {damage_pct} per cento. Perdiamo carico, guida pulito.",
+    "Fondo danneggiato al {damage_pct} per cento. Meno carico in curva.",
+]
+
+[damage.engine]
+variants = [
+    "Motore al {damage_pct} per cento di danno. Gestiscilo.",
+    "Danno al motore, {damage_pct} per cento. Evita i fuori giri.",
+]
+
+[damage.gearbox]
+variants = [
+    "Cambio al {damage_pct} per cento di danno. Cambiate dolci.",
+    "Danno al cambio, {damage_pct} per cento. Attenzione con le scalate.",
 ]

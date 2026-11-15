@@ -17,6 +17,10 @@ front_right = "front right"
 rear_left = "rear left"
 rear_right = "rear right"
 
+[terms.wing]
+front = "front"
+rear = "rear"
+
 # --- Start and finish (strategy/rules/race.py)
 
 [race.start]
@@ -285,4 +289,72 @@ variants = [
 variants = [
     "Red flag, red flag. Slow down and come into the pits.",
     "Race suspended, red flag. Easy into the pit lane.",
+]
+
+# --- Penalties and damage (strategy/rules/penalties.py)
+
+[penalty.time]
+variants = [
+    "{seconds} second penalty. {total_s} in total.",
+    "We've got a {seconds} second penalty, {total_s} in all. Keep a gap to the car behind.",
+]
+
+[penalty.warnings]
+variants = [
+    "That's {count} warnings. Watch the track limits.",
+    "Warning number {count}. Stay inside the white lines.",
+]
+
+[penalty.drive_through]
+variants = [
+    "Drive through penalty. Serve it in the next laps.",
+    "We've got a drive through to serve.",
+]
+
+[penalty.stop_go]
+variants = [
+    "Stop and go penalty. Serve it in the next laps.",
+    "We've got a stop and go to serve.",
+]
+
+[penalty.drive_through_due]
+variants = [
+    "Remember the drive through.",
+    "The drive through is still to serve.",
+]
+
+[penalty.stop_go_due]
+variants = [
+    "Remember the stop and go.",
+    "The stop and go is still to serve.",
+]
+
+[damage.wing]
+variants = [
+    "Damage on the {wing} wing, {damage_pct} percent.",
+    "We have {damage_pct} percent damage on the {wing} wing. We can carry on.",
+]
+
+[damage.wing_box]
+variants = [
+    "Damage on the {wing} wing at {damage_pct} percent. Box for a new one.",
+    "Heavy damage on the {wing} wing, {damage_pct} percent. Come in for a new wing.",
+]
+
+[damage.floor]
+variants = [
+    "Floor damage, {damage_pct} percent. We're losing downforce, keep it clean.",
+    "Floor damaged at {damage_pct} percent. Less grip in the corners.",
+]
+
+[damage.engine]
+variants = [
+    "Engine damage at {damage_pct} percent. Look after it.",
+    "Engine at {damage_pct} percent damage. Avoid over-revving.",
+]
+
+[damage.gearbox]
+variants = [
+    "Gearbox damage at {damage_pct} percent. Smooth on the shifts.",
+    "Gearbox at {damage_pct} percent damage. Careful with the downshifts.",
 ]

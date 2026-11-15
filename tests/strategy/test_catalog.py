@@ -51,6 +51,7 @@ def test_every_variant_renders_with_the_example_data(spec, lang):
 TERMS = {
     "compound": {compound.value for compound in VisualCompound},
     "wheel": {"front_left", "front_right", "rear_left", "rear_right"},
+    "wing": {"front", "rear"},
 }
 
 

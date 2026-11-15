@@ -115,3 +115,33 @@ def test_weather_with_forecast(catalog):
     assert result.data["rain_pct"] == 60 and result.data["minutes"] == 15
     text = catalog.render(result.type, result.data, "it")
     assert "coperto" in text and "60" in text
+
+
+def test_gap_to_a_named_driver(catalog):
+    state = sample_race_state()
+    behind = state.car_at(state.player.position + 2)
+    surname = behind.driver_name.split()[-1]
+    result = answer(f"Dimmi il distacco da {surname}", state)
+    assert result.type == "conversation.gap_behind"
+    assert result.data["gap_s"] == pytest.approx(
+        (behind.gap_to_leader_ms - state.player.gap_to_leader_ms) / 1000
+    )
+    leader = state.car_at(1).driver_name.split()[-1]
+    assert answer(f"quanto ho su {leader}", state).type == "conversation.gap_ahead"
+
+
+def test_other_questions_about_a_named_driver_go_to_the_model():
+    state = sample_race_state()
+    surname = state.car_at(state.player.position + 1).driver_name.split()[-1]
+    assert answer(f"come sono le gomme di {surname}", state) is None
+
+
+def test_capital_names_are_written_normally():
+    state = sample_race_state()
+    ahead = state.car_at(state.player.position - 1)
+    cars = tuple(
+        dataclasses.replace(c, driver_name=c.driver_name.upper()) if c is ahead else c
+        for c in state.cars
+    )
+    state = dataclasses.replace(state, cars=cars)
+    assert answer("chi ho davanti", state).data["driver"] == ahead.driver_name

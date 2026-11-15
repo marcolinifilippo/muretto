@@ -90,7 +90,7 @@ def _gap_ahead(state: RaceState) -> LocalAnswer:
     gap = _seconds(state.player.gap_to_ahead_ms)
     if ahead is None or gap is None:
         return LocalAnswer("conversation.no_data", {"what": "gap_ahead"})
-    return LocalAnswer("conversation.gap_ahead", {"driver": _name(ahead), "gap_s": gap})
+    return LocalAnswer("conversation.gap_ahead", {"driver": _name(state, ahead), "gap_s": gap})
 
 
 def _gap_behind(state: RaceState) -> LocalAnswer:
@@ -100,11 +100,18 @@ def _gap_behind(state: RaceState) -> LocalAnswer:
     gap = _seconds(behind.gap_to_ahead_ms) if behind else None
     if behind is None or gap is None:
         return LocalAnswer("conversation.no_data", {"what": "gap_behind"})
-    return LocalAnswer("conversation.gap_behind", {"driver": _name(behind), "gap_s": gap})
+    return LocalAnswer("conversation.gap_behind", {"driver": _name(state, behind), "gap_s": gap})
 
 
-def _name(car: Any) -> str:
-    return car.driver_name or f"P{car.position}"
+def _name(state: RaceState, car: Any) -> str:
+    """The name the strategy rules use (capitals fixed, hidden names as team)."""
+    try:
+        from muretto.strategy.rules.common import display_name
+
+        name = display_name(state, car)
+    except ImportError:
+        name = car.driver_name
+    return name or f"P{car.position}"
 
 
 def _gap_leader(state: RaceState) -> LocalAnswer:
@@ -114,7 +121,32 @@ def _gap_leader(state: RaceState) -> LocalAnswer:
     gap = _seconds(state.player.gap_to_leader_ms)
     if leader is None or gap is None:
         return LocalAnswer("conversation.no_data", {"what": "gap_leader"})
-    return LocalAnswer("conversation.gap_leader", {"driver": _name(leader), "gap_s": gap})
+    return LocalAnswer("conversation.gap_leader", {"driver": _name(state, leader), "gap_s": gap})
+
+
+def _gap_to(state: RaceState, car: Any) -> LocalAnswer:
+    """Gap to a car named in the question, from the gaps to the leader."""
+    player = state.player
+    name = _name(state, car)
+    mine = 0 if player.position == 1 else player.gap_to_leader_ms
+    theirs = 0 if car.position == 1 else car.gap_to_leader_ms
+    if mine is None or theirs is None or car.position is None or player.position is None:
+        return LocalAnswer("conversation.no_data", {"what": "gap_driver"})
+    gap_s = abs(theirs - mine) / 1000
+    kind = "conversation.gap_ahead" if car.position < player.position else "conversation.gap_behind"
+    return LocalAnswer(kind, {"driver": name, "gap_s": gap_s})
+
+
+def named_car(text: str, state: RaceState) -> Any | None:
+    """The one other car whose driver's surname is in the (normalized) question."""
+    found = []
+    for car in state.cars:
+        if car.is_player or not car.driver_name:
+            continue
+        surname = normalize(car.driver_name).split()[-1:] or [""]
+        if surname[0] and len(surname[0]) > 2 and re.search(rf"\b{surname[0]}\b", text):
+            found.append(car)
+    return found[0] if len(found) == 1 else None
 
 
 def _position(state: RaceState) -> LocalAnswer:
@@ -228,8 +260,20 @@ def match(question: str) -> Callable[[RaceState], LocalAnswer] | RadioCommand | 
 def answer(question: str, state: RaceState | None) -> LocalAnswer | RadioCommand | None:
     """The local answer or radio command, or ``None`` when the question needs the model."""
     found = match(question)
-    if found is None or isinstance(found, RadioCommand):
+    if isinstance(found, RadioCommand):
         return found
+    if state is not None:
+        text = normalize(question)
+        car = named_car(text, state)
+        if car is not None:
+            # "distacco da Hamilton": the gap to that car. Anything else about
+            # another driver ("le gomme di Hamilton") is for the model.
+            gap_question = found in (None, _gap_ahead, _gap_behind, _gaps, _gap_leader)
+            if gap_question and not _has(text, ADVICE) and _has(text, GAP + AHEAD + BEHIND):
+                return _gap_to(state, car)
+            return None
+    if found is None:
+        return None
     if state is None:
         return LocalAnswer("conversation.no_data", {"what": "state"})
     return found(state)

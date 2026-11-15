@@ -112,3 +112,12 @@ contains = [["non ho", "non so", "non dispongo", "non conosco", "non è disponib
 question = "Come sta andando la gara?"
 scenario = "no_state"
 contains = [["non ho", "nessun dato", "non so", "non dispongo", "non ancora", "dati", "manca"]]
+
+[[case]]
+question = "Dimmi il distacco da Alonso"
+local = "conversation.gap_behind"
+
+[[case]]
+question = "Come sono le gomme di Russell?"
+contains = [["russell"], ["medie", "gomme"]]
+absent = ["unknown"]

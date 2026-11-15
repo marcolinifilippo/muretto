@@ -52,8 +52,16 @@ def _tyres(car: CarState) -> str:
     return ", ".join(parts)
 
 
+def _display(car: CarState) -> str:
+    """The game writes names in capitals; the model should not copy them."""
+    name = car.driver_name
+    if not name:
+        return f"car {car.index}"
+    return name.title() if name.isupper() else name
+
+
 def _rival(label: str, car: CarState, gap: str) -> str:
-    name = car.driver_name or f"car {car.index}"
+    name = _display(car)
     stops = UNKNOWN if car.pit_stops is None else str(car.pit_stops)
     line = f"{label}: P{car.position} {name}, gap {gap}, tyres {_tyres(car)}, stops {stops}"
     if car.pit_status is not None and car.pit_status.value != "none":

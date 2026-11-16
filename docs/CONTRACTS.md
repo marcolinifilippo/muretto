@@ -300,7 +300,7 @@ Assegnazione predefinita, modificabile da configurazione. L'azione 1 è `telemet
 
 ## 10. Configurazione
 
-Un solo file `config.toml` locale, escluso da git. Nella repo c'è `config.example.toml`. Sezioni previste: `[driver]`, `[telemetry]`, `[logging]`, `[strategy]`, `[radio]`, `[audio]`, `[conversation]`, `[llm]`, `[dashboard]`, `[report]`, `[discord]`. Ogni area aggiunge e documenta le proprie chiavi in `config.example.toml`.
+Un solo file `config.toml` locale, escluso da git. Nella repo c'è `config.example.toml`. Sezioni previste: `[driver]`, `[telemetry]`, `[logging]`, `[strategy]`, `[radio]`, `[audio]`, `[conversation]`, `[llm]`, `[dashboard]`, `[report]`, `[discord]`, `[coach]`. Ogni area aggiunge e documenta le proprie chiavi in `config.example.toml`.
 
 - Il file si cerca in quest'ordine: opzione `--config`, variabile d'ambiente `MURETTO_CONFIG`, `./config.toml`. Se manca valgono i valori predefiniti.
 - `core` conosce solo le proprie sezioni: `config.driver` (`name`, `language`), `config.telemetry` (`host`, `port`, `publish_hz`, `ptt_action`, `recordings_directory`), `config.logging` (`level`, `directory`).
@@ -311,7 +311,7 @@ Un solo file `config.toml` locale, escluso da git. Nella repo c'è `config.examp
 
 Un'area si collega al programma definendo, nel proprio `src/muretto/<area>/__init__.py`, una o entrambe queste funzioni. Non serve toccare `app.py` o `cli.py`.
 
-- `create_module(ctx) -> Module`: restituisce la parte dell'area che gira durante `muretto run`. `ctx` è un `AppContext` con `config`, `bus` e `catalog`. Il modulo ha due metodi: `async start()` (si sottoscrive al bus e avvia i propri task, deve tornare subito) e `async stop()` (li ferma e rilascia dispositivi e porte). I moduli partono nell'ordine telemetry, strategy, radio, conversation, dashboard, report e si fermano al contrario. Un'area senza `create_module`, o che non si riesce a importare, viene saltata con un avviso.
+- `create_module(ctx) -> Module`: restituisce la parte dell'area che gira durante `muretto run`. `ctx` è un `AppContext` con `config`, `bus` e `catalog`. Il modulo ha due metodi: `async start()` (si sottoscrive al bus e avvia i propri task, deve tornare subito) e `async stop()` (li ferma e rilascia dispositivi e porte). I moduli partono nell'ordine telemetry, strategy, radio, conversation, dashboard, report, coach e si fermano al contrario. Un'area senza `create_module`, o che non si riesce a importare, viene saltata con un avviso.
 - `register_cli(subparsers)`: aggiunge sottocomandi a `muretto` con `argparse`. Ogni sottocomando imposta `func` a una funzione che riceve gli argomenti e restituisce il codice d'uscita. `sim` e `replay` hanno un segnaposto che sparisce quando l'area 1 li registra.
 
 L'`__init__.py` di un'area deve restare leggero: le librerie pesanti si importano dentro `create_module` o dentro il comando, non in cima al file, perché ogni avvio di `muretto` importa tutte le aree.

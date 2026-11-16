@@ -68,6 +68,7 @@ def test_real_areas_are_importable(ctx):
         "conversation",
         "dashboard",
         "report",
+        "coach",
     }
 
 

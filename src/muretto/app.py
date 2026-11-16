@@ -23,7 +23,15 @@ from muretto.core.config import Config
 logger = logging.getLogger(__name__)
 
 # Areas with a runtime module, in start order: producers of state first.
-RUNTIME_AREAS = ("telemetry", "strategy", "radio", "conversation", "dashboard", "report")
+RUNTIME_AREAS = (
+    "telemetry",
+    "strategy",
+    "radio",
+    "conversation",
+    "dashboard",
+    "report",
+    "coach",
+)
 # Areas that may add subcommands.
 CLI_AREAS = (*RUNTIME_AREAS, "sim")
 

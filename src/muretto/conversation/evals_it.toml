@@ -1,0 +1,123 @@
+# Test questions for the conversation area, run with "muretto ask eval".
+# Each case: the question, the race scenario, and what a right answer looks like.
+#
+# scenario: sample (P6 at Monza, lap 12 of 27, see core/testing.py), leader, last,
+#           fuel_short, no_tyre_data, no_state.
+# local:    the phrase type a local answer must have, or "radio.<command>" for a
+#           radio command (repeat, mute, unmute, less, more). Without it, the question
+#           must go to the model and its answer is checked with:
+# contains: groups of alternatives; each group needs at least one (case ignored).
+# absent:   words that must not appear (made-up data, other languages).
+# Model answers are always checked for two sentences at most.
+
+[[case]]
+question = "Quanto distacco ho dalla macchina davanti?"
+local = "conversation.gap_ahead"
+
+[[case]]
+question = "Chi c'è dietro di me?"
+local = "conversation.gap_behind"
+
+[[case]]
+question = "Chi ho davanti?"
+scenario = "leader"
+local = "conversation.leading"
+
+[[case]]
+question = "Come stanno le gomme?"
+local = "conversation.tyres_age"
+
+[[case]]
+question = "Come sono le gomme?"
+scenario = "no_tyre_data"
+local = "conversation.no_data"
+
+[[case]]
+question = "Quanta benzina ho?"
+scenario = "fuel_short"
+local = "conversation.fuel_minus"
+
+[[case]]
+question = "In che posizione sono?"
+local = "conversation.position"
+
+[[case]]
+question = "Che tempo farà?"
+local = "conversation.weather_forecast"
+
+[[case]]
+question = "Ripeti"
+local = "radio.repeat"
+
+[[case]]
+question = "Silenzio radio"
+local = "radio.mute"
+
+[[case]]
+question = "Riattiva la radio"
+local = "radio.unmute"
+
+[[case]]
+question = "Parla di meno"
+local = "radio.less"
+
+[[case]]
+question = "Puoi parlare di più?"
+local = "radio.more"
+
+[[case]]
+question = "Quanto mi manca dal primo?"
+local = "conversation.gap_leader"
+
+[[case]]
+question = "Chi è in testa alla gara?"
+local = "conversation.gap_leader"
+
+[[case]]
+question = "Conviene passare alle intermedie se arriva la pioggia?"
+contains = [["pioggia", "piov", "intermedie"]]
+absent = ["unknown"]
+
+[[case]]
+question = "Come sta andando la gara?"
+contains = [["6", "sesto", "sesta", "sesti"]]
+
+[[case]]
+question = "Gomme e benzina come siamo messi?"
+contains = [["medie", "gomme"], ["benzina", "carburante"]]
+
+[[case]]
+question = "Ho danni alla macchina?"
+contains = [["motore", "cambio"]]
+absent = ["alettone"]
+
+[[case]]
+question = "Quanti giri mancano alla fine?"
+contains = [["15", "quindici"]]
+
+[[case]]
+question = "Che temperatura ha la pista?"
+contains = [["34", "trentaquattro"]]
+
+[[case]]
+question = "Com'è il mio passo rispetto a Russell?"
+absent = ["unknown"]
+
+[[case]]
+question = "Quanti punti ho in campionato?"
+# Not in the brief: the engineer must say he does not have it.
+contains = [["non ho", "non so", "non dispongo", "non conosco", "non è disponibile", "non abbiamo", "manca", "non ho il dato"]]
+
+[[case]]
+question = "Come sta andando la gara?"
+scenario = "no_state"
+contains = [["non ho", "nessun dato", "non so", "non dispongo", "non ancora", "dati", "manca"]]
+
+[[case]]
+question = "Dimmi il distacco da Alonso"
+local = "conversation.gap_behind"
+
+[[case]]
+question = "Come sono le gomme di Russell?"
+contains = [["russell"], ["medie", "gomme"]]
+absent = ["unknown"]

@@ -23,7 +23,7 @@ Fuori dalla prima versione: coaching curva per curva, consigli sull'assetto, fun
 | Focus | La gara (carriera contro IA, online, carriera in coppia: per noi sono la stessa cosa) |
 | Comandi | Controller; il "parla con l'ingegnere" è una UDP Action del gioco assegnata a un tasto |
 | Modello linguistico | API gratuite: Groq principale, Gemini di riserva, cambio automatico. Ollama resta possibile da configurazione |
-| Riconoscimento vocale | Locale (Whisper) oppure API, a scelta da configurazione |
+| Riconoscimento vocale | Solo via API (Groq Whisper). Whisper locale scartato il 15/11/2026: rallenterebbe il PC dell'amico mentre gioca. Senza internet non si fanno domande, gli avvisi automatici continuano |
 | Sintesi vocale | Locale. Motore da scegliere con una prova comparativa (vedi area 3) |
 | Microfono | Quello del computer su cui gira muretto, scelto da configurazione |
 | Uscita audio | A moduli: prima il dispositivo locale, poi (facoltativo) un bot Discord |

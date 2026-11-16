@@ -231,6 +231,8 @@ Quello che la radio deve pronunciare.
 - `source`: `rule`, `llm`, `system`
 - `interrupts`: se può interrompere un messaggio in corso. Solo `CRITICAL`: con un'altra priorità la creazione del messaggio dà errore
 
+Anti-ripetizione: un `RadioMessage` pubblicato su `radio.message` con `source` `rule` non viene ripetuto se lo stesso testo è stato detto da meno di `repeat_window_s`. Con `source` `llm` o `system` non c'è anti-ripetizione: la risposta al pilota si dice sempre.
+
 ## 5. RaceBrief
 
 Riassunto testuale compatto di `RaceState` per il modello linguistico, al massimo circa 600 token. Lo costruisce `conversation` a partire dal solo `RaceState` e dagli ultimi messaggi radio. Non contiene mai telemetria grezza.
@@ -280,6 +282,7 @@ Bus interno pubblica/sottoscrivi su `asyncio` (`EventBus`). I lavori lenti (sint
 | `engineer.event` | strategy | `EngineerEvent` |
 | `radio.message` | radio, conversation | `RadioMessage` da mettere in coda |
 | `radio.spoken` | radio | messaggio effettivamente pronunciato |
+| `radio.control` | conversation | comando per la radio, una stringa: `repeat` (ripeti l'ultimo messaggio), `mute` e `unmute` (silenzio radio), `less` e `more` (loquacità di un livello in meno o in più per la sessione: essential, normal, full). La radio conferma a voce; un valore sconosciuto finisce nel log e viene ignorato |
 | `ptt.pressed`, `ptt.released` | telemetry | tasto "parla", nessun contenuto (`None`) |
 | `session.started`, `session.ended` | telemetry | cambio di sessione, con `SessionInfo` |
 

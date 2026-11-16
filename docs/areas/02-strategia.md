@@ -158,6 +158,14 @@ uv run muretto run            # in un terminale...
 uv run muretto sim --speed 10 # ...e questo nell'altro: righe "Engineer:" nel log
 ```
 
+**Opzioni di strategia per l'area 4** (15 novembre 2026, ramo `area/02-strategia-opzioni`, richiesta dell'area 4):
+
+- `muretto.strategy.options.strategy_options(state: RaceState) -> StrategyOptions | None`. È una funzione pura che riusa `rules.pits.all_plans`, cioè gli stessi piani di `plan_for` (che ora la usa anche lui). Dà `None` con pioggia, con gomme da bagnato, con usura sconosciuta, con meno di 2 giri alla fine o senza giro corrente.
+- `StrategyOptions` (frozen): `fastest: PlanOption`; `by_stops: dict[int, PlanOption]` (chiavi 0, 1, 2, solo i numeri di soste che hanno un piano valido); `by_next_compound: dict[VisualCompound, PlanOption]` (il piano più rapido che monta quella mescola alla prossima sosta; manca se la mescola non ha piani validi).
+- `PlanOption` (frozen): `stop_laps: tuple[int, ...]` (giro di gara alla fine del quale si fa ogni sosta); `compounds: tuple[VisualCompound, ...]` (la mescola montata a ogni sosta, nello stesso ordine); `delta_s: float` (secondi persi rispetto al piano più rapido, arrotondati a 0,1; vale 0.0 per il più rapido); `stops` (proprietà: il numero di soste).
+- `delta_s` confronta i tempi del modello e non tempi reali: dice di quanto un piano è peggiore di un altro, non quanto dura un giro. Non viene esportata da `muretto.strategy.__init__`, che deve restare leggero: si importa da `muretto.strategy.options`.
+- Verifica: `uv run pytest tests/strategy/test_options.py`.
+
 **Da fare**, in ordine:
 
 1. Decidere con Filippo i dubbi qui sotto, almeno il limite per giro e dove documentare i tipi di evento.

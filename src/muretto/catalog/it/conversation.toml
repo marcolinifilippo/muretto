@@ -1,0 +1,83 @@
+# Answers to the driver's questions. Owned by the conversation area.
+# Local answers (src/muretto/conversation/local.py) and system messages.
+
+[terms.weather]
+clear = "sereno"
+light_cloud = "poco nuvoloso"
+overcast = "coperto"
+light_rain = "pioggia leggera"
+heavy_rain = "pioggia forte"
+storm = "temporale"
+
+[terms.what]
+state = "nessun dato di gara"
+gap_ahead = "il distacco da chi ti precede"
+gap_behind = "il distacco da chi ti segue"
+gap_driver = "il distacco da quel pilota"
+gap_leader = "il distacco dal primo"
+position = "la posizione"
+tyres = "le gomme"
+fuel = "il carburante"
+weather = "il meteo"
+
+[conversation.no_data]
+variants = ["Non ho il dato: {what}.", "Mi manca il dato, {what}. Non posso dirtelo."]
+
+[conversation.leading]
+variants = ["Sei in testa, davanti non c'è nessuno.", "Nessuno davanti, sei primo."]
+
+[conversation.last]
+variants = ["Sei ultimo, dietro non c'è nessuno.", "Nessuno dietro di te."]
+
+[conversation.gap_ahead]
+variants = ["{driver} è a {gap_s:.1f} davanti.", "Davanti hai {driver}, a {gap_s:.1f}."]
+
+[conversation.gap_behind]
+variants = ["{driver} è a {gap_s:.1f} dietro.", "Dietro hai {driver}, a {gap_s:.1f}."]
+
+[conversation.gap_leader]
+variants = ["{driver} è in testa, a {gap_s:.1f} da te.", "Dal primo, {driver}, sei a {gap_s:.1f}."]
+
+[conversation.gaps]
+variants = [
+    "Davanti {ahead_driver} a {ahead_gap_s:.1f}, dietro {behind_driver} a {behind_gap_s:.1f}.",
+]
+
+[conversation.position]
+variants = ["Sei P{position} su {cars}.", "Posizione {position} su {cars}."]
+
+[conversation.tyres]
+variants = ["Gomme {compound}, usura massima {wear_pct:.0f} per cento sulla gomma {wheel}."]
+
+[conversation.tyres_age]
+variants = [
+    "Gomme {compound} con {age_laps} giri, usura massima {wear_pct:.0f} per cento sulla gomma {wheel}.",
+    "Le {compound} hanno {age_laps} giri. La più consumata è la {wheel}, al {wear_pct:.0f} per cento.",
+]
+
+[conversation.fuel_plus]
+variants = ["Carburante a posto, margine di {laps:.1f} giri.", "Benzina ok, {laps:.1f} giri in più."]
+
+[conversation.fuel_minus]
+variants = [
+    "Siamo corti di {laps:.1f} giri di benzina, risparmia.",
+    "Mancano {laps:.1f} giri di carburante, serve risparmiare.",
+]
+
+[conversation.fuel_even]
+variants = ["Carburante giusto giusto, fino alla fine.", "Benzina al limite, ma arrivi."]
+
+[conversation.weather_now]
+variants = ["Adesso {weather}, nessuna previsione.", "Tempo {weather}, previsioni non disponibili."]
+
+[conversation.weather_forecast]
+variants = [
+    "Adesso {weather}. Pioggia al {rain_pct:.0f} per cento tra {minutes} minuti.",
+    "Ora {weather}, probabilità di pioggia {rain_pct:.0f} per cento fra {minutes} minuti.",
+]
+
+[conversation.offline]
+variants = ["Non riesco a collegarmi, riprova più tardi.", "Nessun collegamento, non posso rispondere."]
+
+[conversation.not_understood]
+variants = ["Non ho capito, ripeti.", "Non ti ho sentito bene, ripeti."]

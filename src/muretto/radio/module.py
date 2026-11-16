@@ -20,6 +20,7 @@ from muretto.core.bus import (
     GAME_EVENT,
     PTT_PRESSED,
     PTT_RELEASED,
+    RADIO_CONTROL,
     RADIO_MESSAGE,
     RADIO_SPOKEN,
     SESSION_ENDED,
@@ -37,7 +38,7 @@ from muretto.core.types import (
     RadioMessage,
 )
 
-from .config import RadioConfig
+from .config import VERBOSITY_LEVELS, RadioConfig
 from .gate import TalkGate
 from .queue import MessageQueue, PushResult, QueuedMessage
 
@@ -50,6 +51,9 @@ TICK_S = 0.25
 # Confirmations and repeats: spoken soon, never repeated themselves.
 CONTROL_KEY = "radio.control"
 CONTROL_VALID_S = 10.0
+# Bus messages from the driver's conversation: each gets its own dedupe key.
+ANSWER_KEY = "radio.answer"
+VERBOSITY_ORDER = tuple(VERBOSITY_LEVELS)  # essential, normal, full
 
 
 class RadioModule:
@@ -72,6 +76,7 @@ class RadioModule:
         self.muted = False
         self.last_spoken: RadioMessage | None = None
         self._controls = 0
+        self._answers = 0
         self.queue = MessageQueue(config, clock)
         self.gate = TalkGate(config, clock)
         self._tts = tts
@@ -85,6 +90,7 @@ class RadioModule:
             ENGINEER_EVENT: self.on_engineer_event,
             GAME_EVENT: self.on_game_event,
             RADIO_MESSAGE: self.on_radio_message,
+            RADIO_CONTROL: self.on_radio_control,
             STATE_UPDATED: self.on_state,
             PTT_PRESSED: self.on_ptt_pressed,
             PTT_RELEASED: self.on_ptt_released,
@@ -123,7 +129,26 @@ class RadioModule:
         self._push(message, dedupe_key=event.dedupe_key, created_at=event.timestamp)
 
     def on_radio_message(self, message: RadioMessage) -> None:
-        self._push(message)
+        if message.source is MessageSource.RULE:
+            self._push(message)  # the text is the dedupe key
+            return
+        # Answers to the driver are always spoken, even if identical to a recent one.
+        self._answers += 1
+        self._push(message, dedupe_key=f"{ANSWER_KEY}.{self._answers}")
+
+    def on_radio_control(self, command: str) -> None:
+        actions = {
+            "repeat": self.repeat,
+            "mute": lambda: self.set_muted(True),
+            "unmute": lambda: self.set_muted(False),
+            "less": lambda: self.change_verbosity(-1),
+            "more": lambda: self.change_verbosity(+1),
+        }
+        action = actions.get(command)
+        if action is None:
+            logger.warning("Unknown radio control command: %r", command)
+            return
+        action()
 
     def on_state(self, state: RaceState) -> None:
         self.gate.on_state(state)
@@ -160,8 +185,12 @@ class RadioModule:
             self._say_control(text=self.last_spoken.text)
 
     def toggle_mute(self) -> None:
-        """Mute keeps only critical calls; waiting messages are dropped."""
-        if self.muted:
+        self.set_muted(not self.muted)
+
+    def set_muted(self, muted: bool) -> None:
+        """Mute keeps only critical calls; waiting messages are dropped.
+        Asking for the state the radio is already in just confirms it."""
+        if not muted:
             self.muted = False
             self._say_control("system.radio_unmuted")
             return
@@ -170,6 +199,21 @@ class RadioModule:
             self._output.stop()
         self._say_control("system.radio_muted")
         self.muted = True
+
+    @property
+    def verbosity(self) -> str:
+        return self.queue.verbosity
+
+    def change_verbosity(self, step: int) -> None:
+        """Move one level towards essential (-1) or full (+1), for this session."""
+        index = VERBOSITY_ORDER.index(self.queue.verbosity) + step
+        if index < 0:
+            self._say_control("system.verbosity_min")
+        elif index >= len(VERBOSITY_ORDER):
+            self._say_control("system.verbosity_max")
+        else:
+            self.queue.verbosity = VERBOSITY_ORDER[index]
+            self._say_control(f"system.verbosity_{self.queue.verbosity}")
 
     def _say_control(self, phrase: str | None = None, text: str | None = None) -> None:
         if text is None:

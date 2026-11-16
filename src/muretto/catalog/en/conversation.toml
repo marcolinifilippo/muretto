@@ -1,0 +1,71 @@
+# Answers to the driver's questions. Owned by the conversation area.
+
+[terms.weather]
+clear = "clear"
+light_cloud = "light cloud"
+overcast = "overcast"
+light_rain = "light rain"
+heavy_rain = "heavy rain"
+storm = "a storm"
+
+[terms.what]
+state = "no race data"
+gap_ahead = "the gap to the car ahead"
+gap_behind = "the gap to the car behind"
+gap_driver = "the gap to that driver"
+gap_leader = "the gap to the leader"
+position = "the position"
+tyres = "the tyres"
+fuel = "the fuel"
+weather = "the weather"
+
+[conversation.no_data]
+variants = ["I don't have that data: {what}."]
+
+[conversation.leading]
+variants = ["You're leading, nobody ahead."]
+
+[conversation.last]
+variants = ["You're last, nobody behind."]
+
+[conversation.gap_ahead]
+variants = ["{driver} is {gap_s:.1f} ahead."]
+
+[conversation.gap_behind]
+variants = ["{driver} is {gap_s:.1f} behind."]
+
+[conversation.gap_leader]
+variants = ["{driver} leads, {gap_s:.1f} ahead of you."]
+
+[conversation.gaps]
+variants = ["{ahead_driver} {ahead_gap_s:.1f} ahead, {behind_driver} {behind_gap_s:.1f} behind."]
+
+[conversation.position]
+variants = ["You're P{position} of {cars}."]
+
+[conversation.tyres]
+variants = ["{compound}, worst wear {wear_pct:.0f} percent on the {wheel}."]
+
+[conversation.tyres_age]
+variants = ["{compound}, {age_laps} laps old, worst wear {wear_pct:.0f} percent on the {wheel}."]
+
+[conversation.fuel_plus]
+variants = ["Fuel is fine, {laps:.1f} laps of margin."]
+
+[conversation.fuel_minus]
+variants = ["We're {laps:.1f} laps short on fuel, save it."]
+
+[conversation.fuel_even]
+variants = ["Fuel is right on target to the end."]
+
+[conversation.weather_now]
+variants = ["Currently {weather}, no forecast."]
+
+[conversation.weather_forecast]
+variants = ["Currently {weather}. {rain_pct:.0f} percent chance of rain in {minutes} minutes."]
+
+[conversation.offline]
+variants = ["I can't connect, try again later."]
+
+[conversation.not_understood]
+variants = ["Didn't get that, say again."]

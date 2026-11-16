@@ -30,6 +30,10 @@ To change the defaults, copy `config.example.toml` to `config.toml` and edit it.
 | `muretto mic test` | Records a few seconds and plays them back |
 | `muretto ask QUESTION` | Asks the engineer a written question, on a sample race |
 | `muretto ask eval` | Runs the test questions and checks the answers |
+| `muretto coach laps` | Lists the saved laps, by track |
+| `muretto coach extract FILE` | Saves the laps of a recorded session in the lap library |
+| `muretto coach reference set LAP` | Makes a lap the one the coach compares you with on that track |
+| `muretto coach export LAP` / `import FILE` | Shares a lap with someone else as a single `.mulap` file |
 
 ## Game settings
 
@@ -135,6 +139,32 @@ uv run muretto replay recordings/20261114-192801.murec.gz --speed 4
 ```
 
 `--speed 4` goes four times faster, `--start 300` skips the first five minutes. A small real session ships with the repository in `tests/telemetry/data/`.
+
+## Saved laps
+
+While `muretto run` is going, every lap you drive is saved in `laps/<track>/`,
+together with the best clean lap of each other car in the session (complete,
+valid, no pit lane). They are the material for the driving coach. A lap of yours
+takes about 45 kB; the folder is kept under 200 MB, the oldest laps going first.
+See `[coach]` in `config.example.toml`.
+
+```
+uv run muretto coach extract recordings/20261114-192801.murec.gz
+uv run muretto coach laps
+uv run muretto coach reference set 9a87dc82964a5ebc-car03-lap01
+```
+
+A lap is named after its session, car and lap; any unambiguous start of the name
+will do. The reference of a track is never removed to make space.
+
+To compare with a friend, they export one of their laps and send you the file:
+
+```
+uv run muretto coach export 6b9b390a35958ca5-car19-lap07 -o .
+uv run muretto coach import 6b9b390a35958ca5-car19-lap07.mulap
+```
+
+The file format is described in `docs/formats/mulap.md`.
 
 ## Development
 

@@ -1,0 +1,99 @@
+import os
+from pathlib import Path
+
+import pytest
+
+from muretto.cli import main
+
+SAMPLE = Path(__file__).parent / "data" / "silverstone_laps.murec.gz"
+
+
+@pytest.fixture
+def run(tmp_path, monkeypatch, capsys):
+    """Run 'muretto ...' with a library in a relative folder, as by default."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "config.toml").write_text('[coach]\nlibrary_directory = "laps"\n')
+
+    def command(*argv):
+        code = main(["--config", "config.toml", *argv])
+        out = capsys.readouterr()
+        return code, out.out, out.err
+
+    return command
+
+
+def test_extract_keeps_the_player_and_the_best_of_the_others(run):
+    code, out, _ = run("coach", "extract", str(SAMPLE))
+    assert code == 0
+    assert "LECLERC lap 1 1:29.905" in out
+    assert "7 laps in the recording, 3 kept in laps" in out
+    names = sorted(p.name for p in Path("laps/silverstone").iterdir())
+    assert [n.split("-", 1)[1] for n in names] == [
+        "car03-lap01.mulap",
+        "car18-lap01.mulap",
+        "car19-lap01.mulap",
+    ]
+
+
+def test_extract_all_keeps_the_partial_laps_too(run):
+    code, out, _ = run("coach", "extract", str(SAMPLE), "--other-cars", "all")
+    assert code == 0 and "7 kept" in out
+
+
+def test_extract_of_a_missing_or_wrong_file_fails_cleanly(run, tmp_path):
+    assert run("coach", "extract", "nope.murec.gz")[0] == 1
+    (tmp_path / "bad.murec.gz").write_bytes(b"junk")
+    code, _, err = run("coach", "extract", "bad.murec.gz")
+    assert code == 1 and "not a muretto recording" in err
+
+
+def test_laps_lists_by_track_and_marks_the_reference(run):
+    assert "No saved laps" in run("coach", "laps")[1]
+    run("coach", "extract", str(SAMPLE))
+    name = next(p.name for p in Path("laps/silverstone").iterdir() if "car03" in p.name)
+    code, out, _ = run("coach", "reference", "set", name)
+    assert code == 0 and out.strip() == f"Reference for silverstone: {name}"
+    code, out, _ = run("coach", "laps")
+    lines = out.splitlines()
+    assert lines[0] == "silverstone:"
+    assert any(line.startswith(" R 1:32.087  TSUNODA") for line in lines)
+    assert lines[-1].startswith("3 laps, ")
+    assert run("coach", "reference")[1].strip() == f"silverstone: {name}"
+    assert run("coach", "reference", "show", "spa")[1].startswith("No reference")
+    assert run("coach", "reference", "clear", "silverstone")[0] == 0
+    assert run("coach", "reference", "clear", "silverstone")[0] == 1
+
+
+def test_a_lap_name_must_be_unambiguous(run):
+    run("coach", "extract", str(SAMPLE))
+    session = next(Path("laps/silverstone").iterdir()).name.split("-")[0]
+    code, _, err = run("coach", "reference", "set", session)
+    assert code == 1 and "3 laps match" in err
+    code, _, err = run("coach", "export", "nothing")
+    assert code == 1 and "no lap matches" in err
+
+
+def test_export_and_import_between_two_libraries(run, tmp_path):
+    run("coach", "extract", str(SAMPLE))
+    player = next(p.name for p in Path("laps/silverstone").iterdir() if "car19" in p.name)
+    os.mkdir("share")
+    code, out, _ = run("coach", "export", player, "-o", "share")
+    assert code == 0 and (tmp_path / "share" / player).is_file()
+
+    Path("config.toml").write_text('[coach]\nlibrary_directory = "friend"\n')
+    code, out, _ = run("coach", "import", f"share/{player}")
+    assert code == 0
+    assert out.startswith("Imported LECLERC lap 1 1:29.905 as silverstone/imported-")
+    assert run("coach", "laps")[1].count("[imported]") == 1
+
+
+def test_import_refuses_other_files(run):
+    Path("x.mulap").write_text("hello")
+    code, _, err = run("coach", "import", "x.mulap")
+    assert code == 1 and "not a lap file" in err
+
+
+def test_coach_alone_prints_its_commands(run, capsys):
+    code = main(["coach"])
+    assert code == 2
+    assert "extract" in capsys.readouterr().out

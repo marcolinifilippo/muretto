@@ -26,6 +26,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+STOP_TIMEOUT_S = 10.0
+
 
 def clean(trace: LapTrace) -> bool:
     """A lap fit to be a reference: seen whole, valid, no pit lane."""
@@ -38,19 +40,78 @@ def clean(trace: LapTrace) -> bool:
     )
 
 
+class LapKeeper:
+    """Decides which laps go to the library, and saves them. Used by the running
+    module and by ``muretto coach extract``, so both keep the same laps."""
+
+    def __init__(self, library: LapLibrary, save_other_cars: str) -> None:
+        self.library = library
+        self.save_other_cars = save_other_cars
+        # (session, car) -> (lap time, file) of the best lap kept for another car.
+        self._best: dict[tuple[int | None, int], tuple[int, Path]] = {}
+        self.saved = 0  # files written
+        self.kept: set[Path] = set()  # files written and still there
+
+    def keep(self, trace: LapTrace) -> Path | None:
+        """Save the lap if the policy wants it. Never raises: the race goes on."""
+        try:
+            return self._keep(trace)
+        except OSError as exc:
+            logger.error(
+                "Cannot save lap %d of car %d: %s",
+                trace.context.lap,
+                trace.context.car_index,
+                exc,
+            )
+            return None
+
+    def _keep(self, trace: LapTrace) -> Path | None:
+        context = trace.context
+        if context.is_player or self.save_other_cars == "all":
+            return self._save(trace)
+        if self.save_other_cars == "none" or not clean(trace):
+            return None
+        key = (context.session_uid, context.car_index)
+        best = self._best.get(key)
+        assert context.lap_time_ms is not None  # checked by clean()
+        if best is not None and best[0] <= context.lap_time_ms:
+            return None
+        path = self._save(trace)
+        if best is not None and best[1] != path and self.library.delete(best[1]):
+            self.kept.discard(best[1])
+        self._best[key] = (context.lap_time_ms, path)
+        return path
+
+    def _save(self, trace: LapTrace) -> Path:
+        path = self.library.save(trace).resolve()
+        self.saved += 1
+        self.kept.add(path)
+        for removed in self.library.enforce_limit():
+            self.kept.discard(removed)
+            logger.info("Lap library over its limit: removed %s", removed.name)
+        return path
+
+
+def library_from(config: CoachConfig) -> LapLibrary:
+    return LapLibrary(Path(config.library_directory), max_mb=config.max_library_mb)
+
+
 class CoachModule:
     def __init__(self, ctx: AppContext) -> None:
         self._bus = ctx.bus
         self.config = ctx.config.section("coach", CoachConfig)
-        self.library = LapLibrary(
-            Path(self.config.library_directory), max_mb=self.config.max_library_mb
-        )
-        self._queue: asyncio.Queue[LapTrace] = asyncio.Queue()
+        self.library = library_from(self.config)
+        self.keeper = LapKeeper(self.library, self.config.save_other_cars)
+        self._queue: asyncio.Queue[LapTrace | None] = asyncio.Queue()  # None: stop
         self._task: asyncio.Task[None] | None = None
         self._unsubscribe: Callable[[], None] | None = None
-        # (session, car) -> (lap time, file) of the best lap kept for another car.
-        self._best: dict[tuple[int | None, int], tuple[int, Path]] = {}
-        self.saved = 0
+
+    @property
+    def saved(self) -> int:
+        return self.keeper.saved
+
+    def keep(self, trace: LapTrace) -> Path | None:
+        return self.keeper.keep(trace)
 
     async def start(self) -> None:
         self._unsubscribe = self._bus.subscribe(LAP_COMPLETED, self._queue.put_nowait)
@@ -61,52 +122,17 @@ class CoachModule:
             self._unsubscribe()
             self._unsubscribe = None
         if self._task is not None:
-            # Laps already received are still written before stopping.
-            while not self._queue.empty():
-                await asyncio.to_thread(self.keep, self._queue.get_nowait())
-            self._task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._task
+            # Laps already received, and the one being written, are finished first.
+            self._queue.put_nowait(None)
+            try:
+                await asyncio.wait_for(asyncio.shield(self._task), STOP_TIMEOUT_S)
+            except TimeoutError:
+                logger.warning("Lap library still writing after %.0f s: stopped", STOP_TIMEOUT_S)
+                self._task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await self._task
             self._task = None
 
     async def _worker(self) -> None:
-        while True:
-            trace = await self._queue.get()
+        while (trace := await self._queue.get()) is not None:
             await asyncio.to_thread(self.keep, trace)
-
-    def keep(self, trace: LapTrace) -> Path | None:
-        """Save the lap if the policy wants it. Never raises: the race goes on."""
-        try:
-            return self._keep(trace)
-        except OSError as exc:
-            logger.error("Cannot save lap %d of car %d: %s", trace.context.lap,
-                         trace.context.car_index, exc)  # fmt: skip
-            return None
-
-    def _keep(self, trace: LapTrace) -> Path | None:
-        context = trace.context
-        if not context.is_player:
-            policy = self.config.save_other_cars
-            if policy == "none":
-                return None
-            if policy == "best":
-                if not clean(trace):
-                    return None
-                key = (context.session_uid, context.car_index)
-                best = self._best.get(key)
-                assert context.lap_time_ms is not None  # checked by clean()
-                if best is not None and best[0] <= context.lap_time_ms:
-                    return None
-                path = self._save(trace)
-                if best is not None and best[1] != path:
-                    self.library.delete(best[1])
-                self._best[key] = (context.lap_time_ms, path)
-                return path
-        return self._save(trace)
-
-    def _save(self, trace: LapTrace) -> Path:
-        path = self.library.save(trace)
-        self.saved += 1
-        for removed in self.library.enforce_limit():
-            logger.info("Lap library over its limit: removed %s", removed.name)
-        return path

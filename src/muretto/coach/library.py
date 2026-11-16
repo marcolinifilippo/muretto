@@ -108,6 +108,22 @@ class LapLibrary:
         found.sort(key=lambda entry: (entry.saved_at, entry.path.name))
         return found
 
+    def find(self, spec: Path | str) -> Path:
+        """A lap from what the user typed: a path, or the start of a file name.
+
+        Raises LookupError when nothing matches, or more than one lap does.
+        """
+        direct = self._inside(spec)
+        if direct.is_file():
+            return direct
+        name = Path(spec).name
+        matches = [path for path in self._files(None) if path.name.startswith(name)]
+        if len(matches) == 1:
+            return matches[0]
+        if not matches:
+            raise LookupError(f"no lap matches {str(spec)!r}")
+        raise LookupError(f"{len(matches)} laps match {str(spec)!r}: give more of the name")
+
     # ------------------------------------------------------- import and export
 
     def export(self, path: Path | str, target: Path | str) -> Path:

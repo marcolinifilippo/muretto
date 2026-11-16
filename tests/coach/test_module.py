@@ -91,3 +91,34 @@ async def test_laps_published_on_the_bus_end_up_on_disk(tmp_path):
         await module.stop()  # what is still queued is written before stopping
     assert kept(module) == [(5, 1), (5, 2)]
     await module.stop()  # twice is fine
+
+
+async def test_stop_waits_for_the_lap_being_written(tmp_path):
+    module, bus = make_module(tmp_path)
+    slow_save = module.keeper._save
+
+    def slow(trace):
+        import time
+
+        time.sleep(0.2)  # the worker holds the lap in its thread when stop() comes
+        return slow_save(trace)
+
+    module.keeper._save = slow
+    await module.start()
+    await bus.publish(LAP_COMPLETED, lap(1, player=True))
+    await asyncio.sleep(0.05)
+    await module.stop()
+    assert kept(module) == [(5, 1)]
+
+
+def test_a_relative_library_counts_replaced_laps_right(tmp_path, monkeypatch):
+    from muretto.coach.library import LapLibrary
+    from muretto.coach.module import LapKeeper
+
+    monkeypatch.chdir(tmp_path)
+    keeper = LapKeeper(LapLibrary("laps"), "best")
+    keeper.keep(lap(1, lap_time_ms=92_000))
+    keeper.keep(lap(2, lap_time_ms=91_000))
+    assert keeper.saved == 2
+    assert [p.name for p in keeper.kept] == ["00000000000004d2-car05-lap02.mulap"]
+    assert all(p.exists() for p in keeper.kept)

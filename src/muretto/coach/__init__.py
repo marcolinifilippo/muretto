@@ -6,6 +6,7 @@ See docs/areas/09-coach.md for the brief. Keep this file light: every start of
 
 from __future__ import annotations
 
+import argparse
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -16,3 +17,9 @@ def create_module(ctx: AppContext) -> Module:
     from muretto.coach.module import CoachModule
 
     return CoachModule(ctx)
+
+
+def register_cli(subparsers: argparse._SubParsersAction) -> None:
+    from muretto.coach import commands
+
+    commands.register(subparsers)

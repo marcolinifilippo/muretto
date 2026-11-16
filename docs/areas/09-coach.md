@@ -114,7 +114,7 @@ Versioni ridotte entrano nei dati di prova, come per l'area 1.
 
 ## Registro
 
-Aggiornato il 16 novembre 2026, ramo `area/09-coach`, worktree `../muretto-coach`. **Fase A finita e unita in `main` (PR #11)**. Fase B scritta, da verificare sulla registrazione con errori voluti. Poi F minima, C, D, E.
+Aggiornato il 16 novembre 2026, ramo `area/09-coach`, worktree `../muretto-coach`. **Fase A finita e unita in `main` (PR #11)**. Fase B scritta, da verificare sulla registrazione con errori voluti (Filippo la fa a Spa). F minima scritta. Poi C, D, E.
 
 **Decisioni prese con Filippo (16/11/2026)**:
 
@@ -168,6 +168,18 @@ Con `muretto run` il log scrive `Lap trace: LECLERC lap 1, 89.905 s, 1179 of 117
 - Anche le auto dell'IA mandano telemetria, ERS e assetto completi. Online, chi ha la telemetria privata (`your_telemetry` 0) ha solo posizione e velocità.
 - Nella gara vera la ripartizione di Filippo resta al 58% per tutta la gara. Aiuti: cambio manuale, linea ideale completa, TC e ABS spenti.
 - `test_heavy_packet_loss_still_gives_the_same_race` (area 1) ora estrae a caso solo tra i pacchetti che lo stato usa: con i pacchetti nuovi il seme 3 perdeva l'ultimo giro per caso.
+
+**Fatto** (F minima, solo tempo sul giro):
+
+- `core:` `CoachSummary`, `CoachFinding`, argomento `coach.summary`, `sample_coach_summary()`; CONTRACTS sezione 14 con gli eventi `coach.lap_loss` e `coach.lap_loss_time` (non nella sezione 3, che il test dei contratti riserva alla strategia).
+- `coach/session.py`: `SessionCoach` ricorda i giri del pilota e i giri puliti delle altre auto della sessione, più i giri della pista salvati in libreria e il riferimento scelto; confronta ogni giro del pilota appena finito. Si confronta solo con giri già fatti: il primo confronto arriva al secondo giro pulito della sessione (nella gara di Silverstone solo al giro 7, perché i giri 1-3 sono incompleti e 5-6 passano dai box).
+- `coach/summary.py`: scoperte (fino a 8 curve sopra 0,05 s, con le misure), testo in inglese per il modello (entro circa 1600 caratteri), consiglio di fine giro (`advice`).
+- `coach/module.py`: dopo il salvataggio in libreria, analisi in un thread, `coach.summary` e, se la curva peggiore vale almeno `min_loss_s`, un evento su `engineer.event`. Un errore dell'analisi si scrive una volta nel log e non ferma la libreria.
+- Frasi in `catalog/it/coach.toml` e `catalog/en/coach.toml`, con le tabelle `[terms.cause]` e `[terms.reference]`. Esempio: "Alla 16-17 lasci 0.2, torni tardi sul gas."
+- `[coach] speak_in_race = true` e `min_loss_s = 0.15` in `config.example.toml`.
+- `conversation:` `conversation/coaching.py` riconosce le domande sulle perdite ("dove sto sbagliando", "dove perdo", "dove posso migliorare"…) e risponde senza modello con le due o tre curve peggiori; le altre domande sulla guida (curva, frenata, traiettoria, gas…) mandano al modello il riassunto del coach al posto di quello di gara. Nessuna delle 26 domande di prova dell'area 4 cambia strada.
+- `coach/data/corners.json`: aggiunta Spa (19 curve, tracciato 2021).
+- 1218 test verdi. Non provato con la voce vera né col modello vero.
 
 **Da fare**:
 

@@ -174,3 +174,7 @@ max_library_mb = 200
 # Laps of the other cars: "best" keeps each car's best clean lap of a session,
 # "all" every lap, "none" nothing. The player's laps are always kept.
 save_other_cars = "best"
+# At the end of each of your laps the coach names the corner that cost the most
+# time, if it is worth at least min_loss_s seconds. In races at low priority.
+speak_in_race = true
+min_loss_s = 0.15

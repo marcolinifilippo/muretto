@@ -1,0 +1,50 @@
+# Phrases of the driving coach (area 9). Format: src/muretto/core/catalog.py.
+# The coach.lap_* tables are coach.* events (docs/CONTRACTS.md, section 14); the
+# coach.answer_* and coach.finding* tables are used by the conversation to answer
+# "where am I losing time".
+
+[terms.cause]
+brakes_early = "you brake too early"
+overshoots = "you arrive too fast and run slow"
+slow_apex = "you are slow at the apex"
+late_throttle = "you are late on the throttle"
+slow_exit = "slow exit"
+line = "different line"
+
+[terms.reference]
+chosen = "reference"
+ideal = "ideal lap"
+best = "best lap"
+
+[coach.lap_loss]
+variants = [
+    "Turn {corner}, you lose {loss_s:.1f}: {cause}.",
+    "{loss_s:.1f} lost in turn {corner}, {cause}.",
+]
+
+[coach.lap_loss_time]
+variants = [
+    "Turn {corner}, you lose {loss_s:.1f}.",
+    "{loss_s:.1f} lost in turn {corner}.",
+]
+
+[coach.answer_intro]
+variants = ["Against your {reference}:"]
+
+[coach.finding]
+variants = ["turn {corner}, {loss_s:.1f}, {cause}."]
+
+[coach.finding_time]
+variants = ["turn {corner}, {loss_s:.1f}."]
+
+[coach.answer_none]
+variants = [
+    "I have no lap to compare you with yet. Give me another clean one.",
+    "I need one more clean lap to compare you.",
+]
+
+[coach.answer_clean]
+variants = [
+    "Nothing big lost on your last lap against your {reference}.",
+    "Clean lap, nothing big to find on your {reference}.",
+]

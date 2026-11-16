@@ -122,3 +122,37 @@ def test_a_relative_library_counts_replaced_laps_right(tmp_path, monkeypatch):
     assert keeper.saved == 2
     assert [p.name for p in keeper.kept] == ["00000000000004d2-car05-lap02.mulap"]
     assert all(p.exists() for p in keeper.kept)
+
+
+async def test_each_player_lap_gives_a_summary_and_maybe_advice(tmp_path):
+    from muretto.core.bus import COACH_SUMMARY, ENGINEER_EVENT
+
+    module, bus = make_module(tmp_path)
+    summaries, events = [], []
+    bus.subscribe(COACH_SUMMARY, summaries.append)
+    bus.subscribe(ENGINEER_EVENT, events.append)
+    await module.start()
+    first = lap(1, player=True)
+    second = replace(sample_lap_trace(lap=2, brake_at_m=370.0),
+                     context=replace(first.context, lap=2, lap_time_ms=None))  # fmt: skip
+    await bus.publish(LAP_COMPLETED, first)
+    await bus.publish(LAP_COMPLETED, second)
+    await module.stop()
+    assert [s.lap for s in summaries] == [2]
+    [event] = events
+    assert event.type == "coach.lap_loss" and event.data["cause"] == "brakes_early"
+
+
+async def test_a_failing_analysis_does_not_stop_the_library(tmp_path, caplog):
+    module, bus = make_module(tmp_path)
+
+    def broken(trace):
+        raise RuntimeError("boom")
+
+    module.coach.add = broken
+    await module.start()
+    await bus.publish(LAP_COMPLETED, lap(1, player=True))
+    await bus.publish(LAP_COMPLETED, lap(2, player=True))
+    await module.stop()
+    assert kept(module) == [(5, 1), (5, 2)]
+    assert sum("Coach analysis failed" in r.message for r in caplog.records) == 1

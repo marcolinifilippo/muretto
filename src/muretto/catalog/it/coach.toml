@@ -1,0 +1,50 @@
+# Frasi del coach di guida (area 9). Formato: src/muretto/core/catalog.py.
+# Le tabelle coach.lap_* sono eventi coach.* (docs/CONTRACTS.md, sezione 14);
+# le tabelle coach.answer_* e coach.finding* le usa la conversazione per
+# rispondere a "dove sto sbagliando".
+
+[terms.cause]
+brakes_early = "freni troppo presto"
+overshoots = "arrivi lungo e passi piano"
+slow_apex = "sei lento a centro curva"
+late_throttle = "torni tardi sul gas"
+slow_exit = "esci piano"
+line = "prendi un'altra traiettoria"
+
+[terms.reference]
+chosen = "riferimento"
+ideal = "giro ideale"
+best = "giro migliore"
+
+[coach.lap_loss]
+variants = [
+    "Curva {corner}, perdi {loss_s:.1f}: {cause}.",
+    "Alla {corner} lasci {loss_s:.1f}, {cause}.",
+]
+
+[coach.lap_loss_time]
+variants = [
+    "Curva {corner}, perdi {loss_s:.1f}.",
+    "Alla {corner} lasci {loss_s:.1f} sul riferimento.",
+]
+
+[coach.answer_intro]
+variants = ["Rispetto al tuo {reference}:"]
+
+[coach.finding]
+variants = ["curva {corner}, {loss_s:.1f}, {cause}."]
+
+[coach.finding_time]
+variants = ["curva {corner}, {loss_s:.1f}."]
+
+[coach.answer_none]
+variants = [
+    "Non ho ancora un giro con cui confrontarti. Fanne un altro pulito.",
+    "Mi serve ancora un giro pulito per confrontarti.",
+]
+
+[coach.answer_clean]
+variants = [
+    "Nell'ultimo giro non perdi niente di importante rispetto al tuo {reference}.",
+    "Giro pulito, niente di importante da recuperare sul tuo {reference}.",
+]

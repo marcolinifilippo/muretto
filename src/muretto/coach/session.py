@@ -1,0 +1,74 @@
+"""The coach during a session: every lap of the player is compared as it ends.
+
+It remembers, for the session in progress, the player's laps (for the ideal and
+the best lap) and the clean laps of the other cars (to find the corners: the AI
+gives about twenty per lap). At the start of a session it also takes from the
+library the saved laps of the track and the reference chosen for it.
+
+Not thread-safe: the module calls it from one worker, one lap at a time.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections import deque
+
+from muretto.coach.analysis import review, track_map
+from muretto.coach.lapfile import LapFileError
+from muretto.coach.library import LapLibrary, track_folder
+from muretto.coach.reference import clean
+from muretto.coach.summary import summarize
+from muretto.core.types import CoachSummary, LapTrace
+
+logger = logging.getLogger(__name__)
+
+MAX_OTHER_LAPS = 120  # clean laps of other cars kept to find the corners
+MAX_SAVED_LAPS = 40  # laps of the track taken from the library at the start
+
+
+class SessionCoach:
+    def __init__(self, library: LapLibrary | None = None) -> None:
+        self.library = library
+        self.session_uid: int | None = None
+        self.own: list[LapTrace] = []
+        self.others: deque[LapTrace] = deque(maxlen=MAX_OTHER_LAPS)
+        self.saved: list[LapTrace] = []
+        self.chosen: LapTrace | None = None
+        self.last: CoachSummary | None = None
+
+    def add(self, trace: LapTrace) -> CoachSummary | None:
+        """Take in a lap. For a lap of the player, the summary, if it can be compared."""
+        context = trace.context
+        if context.session_uid != self.session_uid:
+            self._start(trace)
+        if not context.is_player:
+            if clean(trace):
+                self.others.append(trace)
+            return None
+        self.own = [lap for lap in self.own if lap.context.lap != context.lap]  # flashback
+        self.own.append(trace)
+        corners = track_map(trace, [*self.own, *self.others, *self.saved])
+        result = review(trace, self.own, corners=corners, chosen=self.chosen)
+        if result is None:
+            return None
+        self.last = summarize(result)
+        return self.last
+
+    def _start(self, trace: LapTrace) -> None:
+        self.session_uid = trace.context.session_uid
+        self.own, self.saved, self.chosen, self.last = [], [], None, None
+        self.others.clear()
+        if self.library is None:
+            return
+        track = track_folder(trace.context)
+        try:
+            laps = self.library.laps(track)
+            reference = self.library.reference(track)
+            self.chosen = self.library.load(reference) if reference else None
+        except (OSError, LapFileError) as exc:
+            logger.warning("Lap library not read for %s: %s", track, exc)
+            return
+        self.saved = [lap for _, lap in laps if clean(lap)][-MAX_SAVED_LAPS:]
+        if self.chosen is not None:
+            logger.info("Coach reference for %s: lap %d of %s", track, self.chosen.context.lap,
+                        self.chosen.context.driver_name or "?")  # fmt: skip

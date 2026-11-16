@@ -77,8 +77,8 @@ def test_each_found_corner_gets_its_own_number_at_spa():
     def corner(index, entry, apex):
         return Corner(index=index, apex_m=apex, entry_m=entry, min_speed_kph=200.0)
 
-    # Pouhon in two parts, then a corner the real circuit does not number.
+    # Pouhon in two parts, Fagnes, then a corner the real circuit does not number.
     found = CornerMap(7004.0, (corner(1, 3765.0, 3930.0), corner(2, 3935.0, 4055.0),
-                               corner(3, 4580.0, 4685.0)))  # fmt: skip
+                               corner(3, 4405.0, 4575.0), corner(4, 4580.0, 4685.0)))  # fmt: skip
     labels = [c.label for c in number_corners(found, "Spa").corners]
-    assert labels == ["10", "11", "13b"]
+    assert labels == ["10", "11", "12-13", "13b"]

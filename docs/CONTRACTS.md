@@ -335,6 +335,8 @@ Un giro di un'auto, ricampionato su una griglia fissa di distanza. Lo costruisce
 - Canali che possono mancare per intero (`None`) quando il gioco non li manda per quell'auto: `drs_open`, `ers_store_pct`, `ers_mode`, `tyre_surface_temp_c` (un `Wheels` per punto), e per il solo pilota `wheel_slip_ratio` (0 rotola, sotto 0 blocca, sopra 0 pattina) e `wheel_slip_angle_deg`.
 - Un singolo valore è `None` dove l'auto non ha mandato dati abbastanza vicini a quel punto (pacchetti persi, giro preso a metà). `complete` è vero se tempo e velocità sono noti in ogni punto.
 - Tutti i canali hanno la stessa lunghezza di `distance_m`: se no la creazione dà errore.
+- Quando arriva: a ogni passaggio sulla linea, per ogni auto in pista (non per le auto nel garage), anche per i giri visti solo in parte se ne è noto almeno metà. Dopo un flashback che annulla un giro già pubblicato, lo stesso giro (stessa sessione, auto e numero) viene pubblicato di nuovo quando l'auto ripassa sulla linea: l'ultimo sostituisce il precedente.
+- In corsia box e prima del via il gioco guida l'auto e riporta i suoi aiuti e le sue regolazioni. `telemetry` non li conta, ma il gioco guida ancora per qualche centinaio di metri dopo l'uscita dalla corsia senza dirlo: per un giro con `pit_lane` vero aiuti e `setup_changed` possono essere quelli del gioco.
 
 **LapContext**: con cosa è stato guidato il giro, per confrontare solo giri confrontabili.
 - auto: `car_index`, `lap`, `is_player`, `driver_name`, `team`
@@ -358,3 +360,4 @@ Un giro di un'auto, ricampionato su una griglia fissa di distanza. Lo costruisce
 - 2026-11-15 (manutenzione, richiesta dall'area 2): `CarState` ha due campi nuovi, `tyre_damage_pct` (`Wheels`, dal campo `tyresDamage` di CarDamage) e `tyre_sets` (tuple di `TyreSet`, dal pacchetto TyreSets, solo per il pilota). Entrambi `None` se il dato manca. Nessun campo esistente cambia significato.
 - 2026-11-15 (manutenzione): sezione 3, aggiunto l'elenco dei tipi di `EngineerEvent` con priorità e chiavi di `data`, controllato da un test. Nessun tipo cambia.
 - 2026-11-16 (area 9, approvato da Filippo): sezione 13 nuova con `LapTrace`, `LapContext`, `Assists`, `CarSetup` e gli enum `TractionControl`, `BrakingAssist`, `RacingLine`; argomento del bus `lap.completed`; `sample_lap_trace()` tra gli oggetti finti. Nessun campo esistente cambia.
+- 2026-11-16 (area 9): sezione 13, quando arriva `lap.completed` e cosa sostituisce un giro ripubblicato dopo un flashback; avvertenza sui giri con `pit_lane`. Nessun tipo cambia.

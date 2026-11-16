@@ -129,17 +129,26 @@ Aggiornato il 16 novembre 2026, ramo `area/09-coach`, worktree `../muretto-coach
 **Fatto**:
 
 - A1, commit `core:`: `LapTrace`, `LapContext`, `Assists`, `CarSetup` in `core/types.py`, argomento `LAP_COMPLETED`, `sample_lap_trace()` in `core/testing.py`, `CONTRACTS.md` sezione 13. Verifica: `uv sync --all-extras && uv run pytest` (1085 test verdi) e `uv run ruff check . && uv run ruff format --check .`.
+- A2, commit `telemetry:`: `packets.py` legge Motion (`PacketMotion`, tutte le auto), MotionEx (`PacketMotionEx`, solo il pilota), CarSetups (`PacketCarSetups`) e TimeTrial (`PacketTimeTrial`), più gli aiuti del pacchetto Session (sterzo, frenata, cambio, linea ideale…). `encode()` li riscrive. Disposizione presa dal file "F1 25 Telemetry Output Structures.txt" allegato alla pagina EA (si apre solo da un browser vero: ai client automatici risponde 403). Sulla registrazione intera: nessuno scarto su 130210 pacchetti, dimensioni 1349, 273, 1133 e 101 byte come da specifica. 1090 test verdi.
+
+**Cose viste nei pacchetti nuovi**:
+
+- Lo slittamento laterale (`wheel_slip_angle`) è in radianti (da -0,22 a 0,34 in gara), anche se la specifica non lo dice: in A4 va convertito nei gradi di `LapTrace.wheel_slip_angle_deg`. Lo slittamento longitudinale va da -1 (ruota bloccata) a circa 3,4 (pattinamento).
+- Anche le auto dell'IA mandano il loro assetto completo.
+- Aiuti di Filippo nella registrazione: cambio manuale, linea ideale completa, TC e ABS spenti.
+- Esiste un secondo formato UDP, "2026 Season Pack" (`packet_format` 2026), con dimensioni diverse quasi ovunque. Muretto legge solo il 2025.
 
 **Da fare** (fase A):
 
-1. A2: parser di Motion, MotionEx, CarSetups e TimeTrial in `telemetry/packets.py`, con la funzione inversa, da controllare sulla specifica EA e sulle dimensioni dei pacchetti veri.
-2. A3: dati di prova in `tests/coach/data/` con lo script di riduzione e il README.
-3. A4: costruzione delle tracce (`telemetry/laps.py`): flashback, soste, giri non validi, partenza da distanza negativa, buchi; una funzione che ricava i `LapTrace` da una registrazione.
-4. A5: `TelemetryModule` pubblica `lap.completed`.
-5. A6: libreria dei giri, export e import, `[coach]` in `config.example.toml`.
-6. A7: comandi `muretto coach extract|laps|reference|export|import`.
-7. A8: verifica sulla registrazione intera, Registro, PR in bozza, CI verde.
+1. A3: dati di prova in `tests/coach/data/` con lo script di riduzione e il README.
+2. A4: costruzione delle tracce (`telemetry/laps.py`): flashback, soste, giri non validi, partenza da distanza negativa, buchi; una funzione che ricava i `LapTrace` da una registrazione.
+3. A5: `TelemetryModule` pubblica `lap.completed`.
+4. A6: libreria dei giri, export e import, `[coach]` in `config.example.toml`.
+5. A7: comandi `muretto coach extract|laps|reference|export|import`.
+6. A8: verifica sulla registrazione intera, Registro, PR in bozza, CI verde.
 
-**Dubbi aperti**: nessuno.
+**Dubbi aperti**:
+
+- Formato 2026: se l'amico non ha mai giocato a F1 25 prima della Season Pack, il gioco gli manda il 2026 e muretto non legge nulla. Riguarda tutto il progetto (area 1 e 7), non solo il coach: da decidere con Filippo.
 
 **Richieste ad altre aree**: nessuna.

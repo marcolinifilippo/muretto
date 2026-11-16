@@ -181,16 +181,25 @@ Con `muretto run` il log scrive `Lap trace: LECLERC lap 1, 89.905 s, 1179 of 117
 - `coach/data/corners.json`: aggiunta Spa (19 curve, tracciato 2021).
 - 1218 test verdi. Non provato con la voce vera né col modello vero.
 
+**Fatto** (dopo la prima sessione con errori voluti, 16/11):
+
+- Registrazione `recordings/20261116-145745.murec.gz` sul Mac di Filippo (6,9 MB, fuori da git): prova a tempo a Spa, 5 giri, i primi 4 buoni (il 3 annullato dal gioco), il 5 sbagliato apposta. Migliore 1:45.829 (giro 4), giro 5 1:48.538.
+- Numerazione corretta: ogni curva ufficiale va alla curva trovata col punto più lento più vicino, purché stia tra l'inizio della frenata e 100 m dopo; una curva trovata senza numero prende quello più vicino con la "b". A Spa: 1, 5-6, 7, 8, 9, 10, 11, 12-13, 13b, 14, 18-19.
+- Regola nuova `lift`: alzare il piede o frenare dopo una curva dove il riferimento resta in pieno è una scoperta a sé, col numero della curva ufficiale dove succede e il tempo da lì alla fine del tratto. Nel giro 5 un rilascio di 130 m a Eau Rouge (curva 2) costa 0,535 s e prima veniva messo in conto a La Source.
+- Regola nuova `brakes_soft`: picco di pressione del freno almeno 15 punti sotto il riferimento. Nel giro 5 a La Source non scatta: a 300 m la pressione era al 76% ma poi arrivava al 100%, quindi era una frenata anticipata, non leggera.
+- Giro 5 visto dal coach: curva 2 0,535 s (rilascio), curva 1 0,487 s (frena 15 m prima), curva 11 0,448 s (40 km/h più piano), curva 18-19 0,339 s, curva 13b 0,257 s (gas pieno 140 m dopo). Alla radio: "Curva 2, perdi 0.5: alzi il piede dove si può stare in pieno."
+- 1229 test verdi.
+
 **Da fare**:
 
-1. Verifica della fase B sulla registrazione di Silverstone con errori voluti (Filippo la porta il 16/11 pomeriggio): `muretto coach review FILE`, Filippo conferma curve e cause; tarare `Thresholds`; ricavarne una versione ridotta per i test.
-2. F minima: `CoachSummary` e `coach.summary` in `core`; il modulo analizza ogni giro del pilota in un thread e pubblica `coach.lap_loss` (curva, secondi, causa) su `engineer.event`; frasi in `catalog/it/coach.toml` e `catalog/en/coach.toml`; `[coach] speak_in_race`; in `conversation/` le domande "dove sto sbagliando / dove perdo" con risposta locale e il riassunto del coach al modello per le altre domande sulla guida.
+1. Filippo conferma cosa ha sbagliato apposta nel giro 5 di Spa (criterio della fase B); poi tarare `Thresholds` (per esempio "traiettoria diversa" esce spesso) e ricavare dalla registrazione una versione ridotta per i test.
+2. Provare la F minima dal vivo con `muretto run` (voce e modello veri). `muretto run` non salva la registrazione grezza e non può girare insieme a `muretto record` (stessa porta): da decidere se aggiungere a `muretto run` il salvataggio della registrazione (tocca `telemetry/`).
 3. Fase C (gomme), poi D (energia), poi E (regolazioni dal volante), ognuna con le sue scoperte nel riassunto e nel consiglio di fine giro.
 
 **Dubbi aperti**:
 
 - Formato UDP 2026 (Season Pack): ha dimensioni diverse quasi ovunque e muretto legge solo il 2025. Secondo EA chi non ha mai giocato a F1 25 prima riceve il 2026 in automatico: se è il caso dell'amico, muretto da lui non legge nulla. Riguarda le aree 1 e 7.
-- Prove a tempo: non c'è ancora una registrazione, quindi non si sa se il gioco manda i dati dell'auto fantasma. `PacketTimeTrial` è letto ma non ancora usato.
+- Prove a tempo: nella registrazione di Spa da controllare se il gioco manda i dati dell'auto fantasma. `PacketTimeTrial` è letto ma non ancora usato.
 - Quanto parla il coach in gara (fase F).
 
 **Richieste ad altre aree**:

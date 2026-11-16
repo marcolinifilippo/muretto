@@ -132,6 +132,7 @@ Aggiornato il 16 novembre 2026, ramo `area/09-coach`, worktree `../muretto-coach
 - A2, commit `telemetry:`: `packets.py` legge Motion (`PacketMotion`, tutte le auto), MotionEx (`PacketMotionEx`, solo il pilota), CarSetups (`PacketCarSetups`) e TimeTrial (`PacketTimeTrial`), più gli aiuti del pacchetto Session (sterzo, frenata, cambio, linea ideale…). `encode()` li riscrive. Disposizione presa dal file "F1 25 Telemetry Output Structures.txt" allegato alla pagina EA (si apre solo da un browser vero: ai client automatici risponde 403). Sulla registrazione intera: nessuno scarto su 130210 pacchetti, dimensioni 1349, 273, 1133 e 101 byte come da specifica. 1090 test verdi.
 - A3: `tests/coach/data/silverstone_laps.murec.gz` (3,5 MB, 12679 pacchetti, approvato da Filippo), fatto con `make_sample.py` lì accanto; il `README.md` dice cosa contiene. Fixture `lap_sample` in `tests/coach/conftest.py`, fatti del campione fissati in `tests/coach/test_sample.py`. 1094 test verdi.
 - A4, commit `telemetry:`: `telemetry/laps.py`. `LapTraceBuilder().feed(pacchetto)` restituisce i `LapTrace` dei giri appena finiti, `flush()` alla fine; `traces_from_recording(file)` li ricava da una registrazione. I pacchetti di uno stesso fotogramma (`overall_frame`) diventano un campione per auto; a fine giro il giro si ricampiona su 5 m, col cronometro del gioco e il tempo ufficiale sulla linea. Buchi oltre 25 m restano `None`, giri visti per meno di metà si scartano, i flashback cancellano i campioni annullati e il giro si ripubblica (lo stesso sessione/auto/giro sostituisce il precedente). Per le auto con telemetria privata la velocità viene dalla velocità nel mondo (pubblica), i comandi sono `None`. Sulla registrazione intera: 140 giri in circa 10 s, i tre giri lanciati della qualifica completi con 89.905, 92.087 e 91.387. Test in `tests/telemetry/test_laps.py` (17, sul campione vero e su flussi costruiti con `encode()`). 1111 test verdi.
+- A5, commit `telemetry:` più un commit `core:` di sola documentazione: `TelemetryModule` passa ogni pacchetto anche a `LapTraceBuilder` e pubblica ogni `LapTrace` su `lap.completed`, con una riga nel log per i giri del pilota (quelli delle altre auto a livello DEBUG). Un errore nelle tracce si scrive una volta nel log e non ferma lo stato. Costo misurato leggendo la registrazione intera un pacchetto alla volta, sul Mac: 0,3% di un core, 0,07 ms per pacchetto (99° percentile), circa 9 ms a fine giro, 62 ms al massimo. Prova vera: `muretto run` su una porta di prova e `muretto replay tests/coach/data/silverstone_laps.murec.gz --speed 5 --port <porta>`; nel log compare `Lap trace: LECLERC lap 1, 89.905 s, 1179 of 1179 points`. 1113 test verdi. Non provato su Windows né sul PC dell'amico.
 
 **Cose viste costruendo le tracce**:
 
@@ -155,10 +156,9 @@ Aggiornato il 16 novembre 2026, ramo `area/09-coach`, worktree `../muretto-coach
 
 **Da fare** (fase A):
 
-1. A5: `TelemetryModule` pubblica `lap.completed`.
-2. A6: libreria dei giri, export e import, `[coach]` in `config.example.toml`.
-3. A7: comandi `muretto coach extract|laps|reference|export|import`.
-4. A8: verifica sulla registrazione intera, Registro, PR in bozza, CI verde.
+1. A6: libreria dei giri, export e import, `[coach]` in `config.example.toml`.
+2. A7: comandi `muretto coach extract|laps|reference|export|import`.
+3. A8: verifica sulla registrazione intera, Registro, PR in bozza, CI verde.
 
 **Dubbi aperti**:
 

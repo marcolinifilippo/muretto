@@ -252,3 +252,39 @@ async def test_press_with_microphone_not_ready_does_not_block(catalog):
     assert said == [] and not module._mic.recording
     assert module._mic.is_open  # reopened for the next question
     await module.stop()
+
+
+async def test_where_am_i_losing_is_answered_by_the_coach_without_a_model(catalog):
+    from muretto.core.bus import COACH_SUMMARY
+    from muretto.core.testing import sample_coach_summary
+
+    llm = FakeLLM()
+    module, bus, said, _ = make(catalog, llm=llm)
+    await module.start()
+    await module.handle_question("dove sto sbagliando?")  # no lap compared yet
+    await bus.publish(COACH_SUMMARY, sample_coach_summary())
+    await module.handle_question("dove sto sbagliando?")
+    await module.stop()
+    first, second = (m.text for m in said)
+    assert "giro pulito" in first
+    assert second == (
+        "Rispetto al tuo giro ideale: curva 15, 0.3, freni troppo presto. curva 7, 0.2."
+    )
+    assert llm.calls == []
+
+
+async def test_driving_questions_give_the_model_the_coach_summary(catalog):
+    from muretto.core.bus import COACH_SUMMARY
+    from muretto.core.testing import sample_coach_summary
+
+    llm = FakeLLM(["Frena più tardi alla 15."])
+    module, bus, said, _ = make(catalog, llm=llm)
+    await module.start()
+    await bus.publish(STATE_UPDATED, sample_race_state())
+    await bus.publish(COACH_SUMMARY, sample_coach_summary())
+    await module.handle_question("come faccio meglio la curva 15?")
+    await module.stop()
+    system = llm.calls[0][0]["content"]
+    assert "Coach summary:" in system and "Turn 15: loses 0.34 s" in system
+    assert "Race brief" not in system
+    assert [m.text for m in said] == ["Frena più tardi alla 15."]

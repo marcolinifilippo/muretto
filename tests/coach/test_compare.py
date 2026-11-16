@@ -1,4 +1,5 @@
 from dataclasses import replace
+from itertools import pairwise
 
 import pytest
 
@@ -91,3 +92,52 @@ def test_real_laps_add_up_to_the_lap_time():
     assert result.lap_delta_s == pytest.approx(92.087 - 89.905, abs=0.001)
     assert sum(r.time_delta_s for r in result.corners) == pytest.approx(result.lap_delta_s)
     assert result.losses()[0].time_delta_s > 0.3
+
+
+def with_speed(trace, change):
+    """``trace`` with its speeds changed by ``change(distance, speed)``, timed again."""
+    speeds = [change(d, v) for d, v in zip(trace.distance_m, trace.speed_kph, strict=True)]
+    times = [0.0]
+    for a, b in pairwise(speeds):
+        times.append(times[-1] + trace.step_m / ((a + b) / 2 / 3.6))
+    return replace(trace, speed_kph=tuple(speeds), time_s=tuple(times))
+
+
+def lift_between(trace, start_m, end_m, slower_kph=15.0):
+    pairs = zip(trace.distance_m, trace.throttle, strict=True)
+    lifted = replace(trace, throttle=tuple(0.5 if start_m <= d < end_m else v for d, v in pairs))
+    return with_speed(lifted, lambda d, v: v - slower_kph if d > start_m else v)
+
+
+def test_a_lift_on_the_straight_is_told_on_its_own():
+    reference = with_speed(REFERENCE, lambda d, v: v)
+    corners = corner_map([reference])
+    result = c.compare(lift_between(reference, 700.0, 750.0), reference, corners)
+    corner = result.corners[0]
+    assert corner.lift is not None
+    assert (corner.lift.start_m, corner.lift.length_m) == (700.0, 50.0)
+    assert corner.lift.loss_s == pytest.approx(corner.time_delta_s, abs=0.001)
+    assert abs(corner.own_delta_s) < 0.001  # the corner itself was as good
+    [item] = result.items(0.01)
+    assert item.is_lift and item.causes == (c.LIFT,) and item.label == "1b"
+    assert sum(i.loss_s for i in result.items(-9)) == pytest.approx(corner.time_delta_s)
+
+
+def test_braking_for_the_next_corner_is_not_a_lift():
+    reference = with_speed(REFERENCE, lambda d, v: v)
+    corners = corner_map([reference])
+    late = lift_between(reference, 985.0, 1001.0)  # runs into the end of the tract
+    assert c.compare(late, reference, corners).corners[0].lift is None
+
+
+def test_a_short_lift_does_not_count():
+    reference = with_speed(REFERENCE, lambda d, v: v)
+    corners = corner_map([reference])
+    blip = lift_between(reference, 700.0, 705.0, slower_kph=1.0)
+    assert c.compare(blip, reference, corners).corners[0].lift is None
+
+
+def test_braking_softer():
+    soft = replace(REFERENCE, brake=tuple(b * 0.6 for b in REFERENCE.brake))
+    _, corner = one_corner(soft)
+    assert c.BRAKES_SOFT in corner.causes

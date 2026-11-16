@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import time
 
-from muretto.coach.compare import CAUSES, CornerResult, LapComparison
+from muretto.coach.compare import CAUSES, LapComparison, Loss
 from muretto.core.types import CoachFinding, CoachSummary, EngineerEvent, Priority, SessionType
 
 TIME = "time"
@@ -24,6 +24,8 @@ CAUSE_TEXT = {
     "late_throttle": "late back on full throttle",
     "slow_exit": "slow exit",
     "line": "different line",
+    "brakes_soft": "brakes with much less pressure",
+    "lift": "lifts or brakes where the reference stays flat out",
 }
 REFERENCE_TEXT = {
     "chosen": "the reference lap chosen for this track",
@@ -37,26 +39,30 @@ def findings(comparison: LapComparison) -> tuple[CoachFinding, ...]:
     return tuple(
         CoachFinding(
             kind=TIME,
-            corner=result.corner.label,
-            loss_s=round(result.time_delta_s or 0.0, 3),
-            cause=result.cause,
-            data=_measures(result),
+            corner=item.label,
+            loss_s=round(item.loss_s, 3),
+            cause=item.cause,
+            data=_measures(item),
         )
-        for result in comparison.losses(MIN_FINDING_S)[:MAX_FINDINGS]
+        for item in comparison.items(MIN_FINDING_S)[:MAX_FINDINGS]
     )
 
 
-def _measures(result: CornerResult) -> dict[str, float]:
-    """Lap minus reference, for each measure both laps have."""
+def _measures(item: Loss) -> dict[str, float]:
+    """Lap minus reference, for each measure both laps have; for a lift, where it is."""
+    result = item.result
+    if item.is_lift and result.lift is not None:
+        return {"lift_at_m": result.lift.start_m, "lift_length_m": result.lift.length_m}
     lap, ref = result.lap, result.reference
     pairs = {
         "brake_point_m": (lap.brake_point_m, ref.brake_point_m),
         "min_speed_kph": (lap.min_speed_kph, ref.min_speed_kph),
         "throttle_on_m": (lap.throttle_on_m, ref.throttle_on_m),
         "exit_speed_kph": (lap.exit_speed_kph, ref.exit_speed_kph),
+        "brake_peak": (lap.brake_peak, ref.brake_peak),
     }
     found = {
-        key: round(a - b, 1) for key, (a, b) in pairs.items() if a is not None and b is not None
+        key: round(a - b, 2) for key, (a, b) in pairs.items() if a is not None and b is not None
     }
     if result.line_offset_m is not None:
         found["line_offset_m"] = round(result.line_offset_m, 1)
@@ -122,6 +128,10 @@ def _finding_line(finding: CoachFinding) -> str:
     cause = CAUSE_TEXT.get(finding.cause, "cause unknown") if finding.cause else "cause unknown"
     data = finding.data
     parts = []
+    if "lift_at_m" in data:
+        parts.append(
+            f"{data['lift_length_m']:.0f} m off full throttle from {data['lift_at_m']:.0f} m"
+        )
     if "brake_point_m" in data:
         parts.append(f"braking point {data['brake_point_m']:+.0f} m")
     if "min_speed_kph" in data:
@@ -130,6 +140,8 @@ def _finding_line(finding: CoachFinding) -> str:
         parts.append(f"full throttle {data['throttle_on_m']:+.0f} m")
     if "exit_speed_kph" in data:
         parts.append(f"exit speed {data['exit_speed_kph']:+.0f} km/h")
+    if "brake_peak" in data:
+        parts.append(f"brake pressure {data['brake_peak'] * 100:+.0f}%")
     measures = f" ({', '.join(parts)})" if parts else ""
     return f"Turn {finding.corner}: loses {finding.loss_s:.2f} s, {cause}{measures}."
 

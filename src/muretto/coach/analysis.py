@@ -8,10 +8,11 @@ best lap (see ``reference.py``).
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import replace
 
 from muretto.coach.compare import LapComparison, Reference, Thresholds, compare
 from muretto.coach.corners import CornerMap, corner_map
-from muretto.coach.numbering import number_corners
+from muretto.coach.numbering import label_at, number_corners
 from muretto.coach.reference import FUEL, ORDER, choose, clean, differences
 from muretto.core.types import LapTrace
 
@@ -61,4 +62,19 @@ def review(
             if not (difference == FUEL and ref.context.session_uid == lap.context.session_uid)
         }
     )
-    return compare(lap, reference, corners, thresholds=thresholds, differences=tuple(unlike))
+    result = compare(lap, reference, corners, thresholds=thresholds, differences=tuple(unlike))
+    return _name_lifts(result, corners)
+
+
+def _name_lifts(result: LapComparison, corners: CornerMap) -> LapComparison:
+    """A lift is named after the official corner where it happens (Eau Rouge is "2"
+    at Spa, even though it is no corner of the map: the reference takes it flat)."""
+    track = result.lap.context.track_name
+    named = []
+    for item in result.corners:
+        lift = item.lift
+        if lift is not None:
+            label = label_at(track, corners.track_length_m, lift.start_m)
+            item = replace(item, lift=replace(lift, label=label))
+        named.append(item)
+    return replace(result, corners=tuple(named))

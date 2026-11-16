@@ -11,6 +11,9 @@ late_throttle = "you are late on the throttle"
 slow_exit = "slow exit"
 line = "different line"
 
+brakes_soft = "you brake too softly"
+lift = "you lift where it can be taken flat out"
+
 [terms.reference]
 chosen = "reference"
 ideal = "ideal lap"

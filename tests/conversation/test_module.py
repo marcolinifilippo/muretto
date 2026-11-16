@@ -266,7 +266,7 @@ async def test_where_am_i_losing_is_answered_by_the_coach_without_a_model(catalo
     await module.handle_question("dove sto sbagliando?")
     await module.stop()
     first, second = (m.text for m in said)
-    assert "giro pulito" in first
+    assert "pulito" in first  # either way of saying "no lap to compare yet"
     assert second == (
         "Rispetto al tuo giro ideale: curva 15, 0.3, freni troppo presto. curva 7, 0.2."
     )

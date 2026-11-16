@@ -2,7 +2,7 @@ from dataclasses import replace
 
 import pytest
 
-from muretto.coach.compare import compare
+from muretto.coach.compare import CAUSES, compare
 from muretto.coach.corners import corner_map
 from muretto.coach.summary import LOSS_TIME_TYPE, LOSS_TYPE, advice, summarize
 from muretto.core.catalog import Catalog
@@ -63,11 +63,21 @@ def test_advice_without_a_cause_only_tells_the_time():
 
 
 @pytest.mark.parametrize("lang", ["it", "en"])
-@pytest.mark.parametrize(
-    "cause", ["brakes_early", "overshoots", "slow_apex", "late_throttle", "slow_exit", "line"]
-)
+@pytest.mark.parametrize("cause", CAUSES)
 def test_every_advice_can_be_said(lang, cause):
     catalog = Catalog.load()
     text = catalog.render(LOSS_TYPE, {"corner": "16-17", "loss_s": 0.24, "cause": cause}, lang)
     assert "16-17" in text and "0.2" in text
     assert catalog.render(LOSS_TIME_TYPE, {"corner": "3", "loss_s": 0.3}, lang)
+
+
+def test_a_lift_becomes_its_own_finding_with_where_it_happens():
+    from .test_compare import lift_between, with_speed
+
+    reference = with_speed(REFERENCE, lambda d, v: v)
+    lap = lift_between(reference, 700.0, 750.0)
+    summary = summarize(compare(lap, reference, corner_map([reference])), now=0.0)
+    [finding] = summary.findings
+    assert (finding.corner, finding.cause) == ("1b", "lift")
+    assert dict(finding.data) == {"lift_at_m": 700.0, "lift_length_m": 50.0}
+    assert "50 m off full throttle from 700 m" in summary.text

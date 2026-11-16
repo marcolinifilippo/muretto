@@ -82,3 +82,11 @@ def test_each_found_corner_gets_its_own_number_at_spa():
                                corner(3, 4405.0, 4575.0), corner(4, 4580.0, 4685.0)))  # fmt: skip
     labels = [c.label for c in number_corners(found, "Spa").corners]
     assert labels == ["10", "11", "12-13", "13b"]
+
+
+def test_a_point_of_the_lap_is_named_after_the_nearest_official_corner():
+    from muretto.coach.numbering import label_at
+
+    assert label_at("Spa", 7004.0, 1100.0) == "2"  # Eau Rouge
+    assert label_at("Spa", 7004.0, 2000.0) is None  # the Kemmel straight
+    assert label_at("Nowhere", 7004.0, 1100.0) is None

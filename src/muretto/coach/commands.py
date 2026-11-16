@@ -273,8 +273,8 @@ def cmd_review(args: argparse.Namespace) -> int:
             print(f"{head}  ({why})")
             continue
         print(f"{head}  {_against(result)}")
-        for corner in result.losses(0.0)[: args.top]:
-            print(f"    {_corner_line(corner)}")
+        for item in result.items(0.0)[: args.top]:
+            print(f"    {_item_line(item)}")
     return EXIT_OK
 
 
@@ -296,8 +296,18 @@ def cmd_compare(args: argparse.Namespace) -> int:
     if result is None:
         return _fail("nothing to compare this lap with (a lap through the pits, or no other lap)")
     print(f"{_describe(lap.context, lap.complete)}  {_against(result)}")
+    from muretto.coach.compare import LIFT, Loss
+
     for corner in result.corners:
-        print(f"  {_corner_line(corner)}")
+        if corner.time_delta_s is None:
+            print(f"  turn {corner.corner.label:<6}  no data")
+            continue
+        own = Loss(corner.corner.label, corner.own_delta_s or 0.0, corner.causes, corner)
+        print(f"  {_item_line(own)}")
+        if corner.lift is not None:
+            label = corner.lift.label or f"{corner.corner.label}b"
+            lift = Loss(label, corner.lift.loss_s, (LIFT,), corner, is_lift=True)
+            print(f"  {_item_line(lift)}")
     return EXIT_OK
 
 
@@ -308,6 +318,8 @@ CAUSE_TEXT = {
     "late_throttle": "late on the throttle",
     "slow_exit": "slow exit",
     "line": "different line",
+    "brakes_soft": "brakes softer",
+    "lift": "lifts where the reference is flat out",
 }
 REFERENCE_TEXT = {"chosen": "the reference", "ideal": "your ideal lap", "best": "your best lap"}
 
@@ -322,22 +334,26 @@ def _against(result) -> str:
     return f"vs {kind}{delta}{unlike}"
 
 
-def _corner_line(corner) -> str:
-    if corner.time_delta_s is None:
-        return f"turn {corner.corner.label:<6}  no data"
-    lap, ref = corner.lap, corner.reference
-    causes = ", ".join(CAUSE_TEXT[c] for c in corner.causes) or "-"
+def _item_line(item) -> str:
+    """One corner, or one lift, with its time and what explains it."""
+    result = item.result
+    causes = ", ".join(CAUSE_TEXT[c] for c in item.causes) or "-"
     detail = []
-    if lap.brake_point_m is not None and ref.brake_point_m is not None:
-        detail.append(f"brake {lap.brake_point_m - ref.brake_point_m:+.0f} m")
-    if lap.min_speed_kph is not None and ref.min_speed_kph is not None:
-        detail.append(f"min {lap.min_speed_kph - ref.min_speed_kph:+.0f} km/h")
-    if lap.throttle_on_m is not None and ref.throttle_on_m is not None:
-        detail.append(f"throttle {lap.throttle_on_m - ref.throttle_on_m:+.0f} m")
-    return (
-        f"turn {corner.corner.label:<6}{corner.time_delta_s:+7.3f} s  {causes:<34} "
-        f"({', '.join(detail)})"
-    )
+    if item.is_lift and result.lift is not None:
+        lift = result.lift
+        detail.append(f"off throttle {lift.length_m:.0f} m from {lift.start_m:.0f} m")
+    else:
+        lap, ref = result.lap, result.reference
+        if lap.brake_point_m is not None and ref.brake_point_m is not None:
+            detail.append(f"brake {lap.brake_point_m - ref.brake_point_m:+.0f} m")
+        pressure = (lap.brake_peak or 0.0) - (ref.brake_peak or 0.0)
+        if lap.brake_peak is not None and ref.brake_peak is not None and abs(pressure) >= 0.05:
+            detail.append(f"pressure {pressure * 100:+.0f}%")
+        if lap.min_speed_kph is not None and ref.min_speed_kph is not None:
+            detail.append(f"min {lap.min_speed_kph - ref.min_speed_kph:+.0f} km/h")
+        if lap.throttle_on_m is not None and ref.throttle_on_m is not None:
+            detail.append(f"throttle {lap.throttle_on_m - ref.throttle_on_m:+.0f} m")
+    return f"turn {item.label:<6}{item.loss_s:+7.3f} s  {causes:<34} ({', '.join(detail)})"
 
 
 def _session(context) -> str:

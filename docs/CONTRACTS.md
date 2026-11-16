@@ -364,7 +364,7 @@ Il coach (area 9) confronta ogni giro del pilota con un riferimento e pubblica c
 
 **CoachFinding**: `kind` (oggi solo `time`; poi gomme, energia, regolazioni), `corner` (etichetta della curva: il numero ufficiale come `7` o `16-17`, oppure l'ordine), `loss_s` (tempo perso), `cause` (chiave, vedi sotto, `None` se nessuna regola la spiega), `data` (le misure dietro la scoperta).
 
-Cause del tempo perso: `brakes_early`, `overshoots` (frena dopo ma arriva troppo veloce e passa più piano), `slow_apex`, `late_throttle`, `slow_exit`, `line`. Le traduce la tabella `[terms.cause]` del catalogo.
+Cause del tempo perso: `brakes_early`, `brakes_soft` (frena con molta meno pressione), `overshoots` (frena dopo ma arriva troppo veloce e passa più piano), `slow_apex`, `late_throttle`, `slow_exit`, `line`, e `lift`: alza il piede o frena dove il riferimento resta in pieno. Un `lift` è una scoperta a sé, col numero della curva ufficiale dove succede (a Spa Eau Rouge è la `2`) e il tempo perso da lì alla fine del tratto. Le traduce la tabella `[terms.cause]` del catalogo.
 
 **Eventi `coach.*`** su `engineer.event` (le frasi stanno in `catalog/<lingua>/coach.toml`):
 

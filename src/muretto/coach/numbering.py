@@ -67,3 +67,10 @@ def number_corners(corner_map: CornerMap, track_name: str | None) -> CornerMap:
             label = f"{nearest}b"
         numbered.append(replace(corner, number=label))
     return replace(corner_map, corners=tuple(numbered))
+
+
+def label_at(track_name: str | None, track_length_m: float, at_m: float) -> str | None:
+    """The official corner nearest to a point of the lap, within ``MAX_DISTANCE_M``."""
+    official = official_corners(track_name, track_length_m)
+    near = [(abs(d - at_m), n) for n, d in official if abs(d - at_m) <= MAX_DISTANCE_M]
+    return min(near)[1] if near else None

@@ -11,6 +11,9 @@ late_throttle = "torni tardi sul gas"
 slow_exit = "esci piano"
 line = "prendi un'altra traiettoria"
 
+brakes_soft = "freni troppo piano"
+lift = "alzi il piede dove si può stare in pieno"
+
 [terms.reference]
 chosen = "riferimento"
 ideal = "giro ideale"

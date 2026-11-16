@@ -114,54 +114,63 @@ Versioni ridotte entrano nei dati di prova, come per l'area 1.
 
 ## Registro
 
-Aggiornato il 16 novembre 2026, ramo `area/09-coach`, worktree `../muretto-coach`.
+Aggiornato il 16 novembre 2026, ramo `area/09-coach`, worktree `../muretto-coach`. **Fase A finita**; fasi B-F da fare.
 
 **Decisioni prese con Filippo (16/11/2026)**:
 
-- L'area 9 tocca `src/muretto/telemetry/`, che è dell'area 1 (chiusa), solo per tre cose: leggere i pacchetti Motion, MotionEx, CarSetups e TimeTrial, costruire le tracce (`telemetry/laps.py`) e pubblicare `lap.completed`. Commit separati con prefisso `telemetry:`. Libreria, export e import, comandi e analisi stanno in `src/muretto/coach/`.
-- Passo della griglia: 5 m. Solo Python standard, niente `numpy`.
-- Formato dei giri: un file `.mulap` per giro (JSON compresso con gzip, contesto più una colonna per canale), uguale per la libreria e per l'export. Cartella `laps/` esclusa da git, limite predefinito 200 MB: si cancellano prima i giri più vecchi, mai i riferimenti.
-- Dati di prova del coach in `tests/coach/data/`, ricavati dalla registrazione intera di Silverstone, entro circa 2-3 MB.
+- L'area 9 tocca `src/muretto/telemetry/`, che è dell'area 1 (chiusa), solo per leggere i pacchetti nuovi, costruire le tracce (`telemetry/laps.py`) e pubblicare `lap.completed`, con commit `telemetry:`. Tutto il resto sta in `src/muretto/coach/`.
+- Passo della griglia 5 m. Solo Python standard, niente `numpy`.
+- Giri in file `.mulap` (formato in `docs/formats/mulap.md`), uguali per libreria ed export. Cartella `laps/` esclusa da git, 200 MB al massimo, mai cancellati i riferimenti.
+- Campione di prova da 3,5 MB in `tests/coach/data/`.
 - Si comincia da Silverstone. Quanto parla il coach in gara si decide nella fase F.
 
-**Cose viste nei dati**: nella registrazione intera Motion, MotionEx, LapData, CarTelemetry e CarStatus arrivano a circa 19 al secondo (un campione ogni 4,4 m a 300 km/h), CarSetups a circa 2 al secondo. Nessun pacchetto TimeTrial: servirà una prova a tempo. Il campione ridotto dell'area 1 ha solo 16 pacchetti Motion e al coach non basta.
+**Fatto** (fase A, provato su macOS con Python 3.12; non provato su Windows né con la console accesa):
 
-**Fatto**:
+- `core:` `LapTrace`, `LapContext`, `Assists`, `CarSetup` in `core/types.py`, argomento `lap.completed`, `sample_lap_trace()` in `core/testing.py`, `coach` in `RUNTIME_AREAS` (`app.py`). `CONTRACTS.md` sezioni 8, 10, 11, 12 e 13.
+- `telemetry/packets.py` legge Motion, MotionEx, CarSetups, TimeTrial e gli aiuti di Session. Disposizione dal file "F1 25 Telemetry Output Structures.txt" della pagina EA (si apre solo da un browser vero, ai client automatici risponde 403). Nessuno scarto sulla registrazione intera.
+- `telemetry/laps.py`: `LapTraceBuilder` (un campione per auto a ogni fotogramma, ricampionamento a fine giro, buchi oltre 25 m lasciati vuoti, giri visti per meno di metà scartati, flashback, corsia box) e `traces_from_recording()`. `TelemetryModule` pubblica su `lap.completed`. Costo sul Mac: 0,3% di un core, circa 9 ms a fine giro.
+- `coach/`: `lapfile.py` (file `.mulap`), `library.py` (`LapLibrary`: cartella per pista, riferimenti in `references.json`, limite di spazio, export e import), `module.py` (`CoachModule` e `LapKeeper`: tutti i giri del pilota, per le altre auto il miglior giro pulito della sessione), `commands.py` (`muretto coach extract|laps|reference|export|import`), `config.py` (`[coach]` in `config.example.toml`). README: comandi e sezione "Saved laps".
+- Criterio "Fatto quando" della fase A verificato sulla registrazione intera di Silverstone: escono i giri del pilota (qualifica giro 1, gara giri 1-7) e di altre 19 auto; i 140 giri esportati e reimportati tornano con lo stesso contesto e i valori entro l'arrotondamento del formato.
+- `docs/PLAN.md`: area 9 nella tabella, coach e prove a tempo dentro lo scopo, traguardo T7.
 
-- A1, commit `core:`: `LapTrace`, `LapContext`, `Assists`, `CarSetup` in `core/types.py`, argomento `LAP_COMPLETED`, `sample_lap_trace()` in `core/testing.py`, `CONTRACTS.md` sezione 13. Verifica: `uv sync --all-extras && uv run pytest` (1085 test verdi) e `uv run ruff check . && uv run ruff format --check .`.
-- A2, commit `telemetry:`: `packets.py` legge Motion (`PacketMotion`, tutte le auto), MotionEx (`PacketMotionEx`, solo il pilota), CarSetups (`PacketCarSetups`) e TimeTrial (`PacketTimeTrial`), più gli aiuti del pacchetto Session (sterzo, frenata, cambio, linea ideale…). `encode()` li riscrive. Disposizione presa dal file "F1 25 Telemetry Output Structures.txt" allegato alla pagina EA (si apre solo da un browser vero: ai client automatici risponde 403). Sulla registrazione intera: nessuno scarto su 130210 pacchetti, dimensioni 1349, 273, 1133 e 101 byte come da specifica. 1090 test verdi.
-- A3: `tests/coach/data/silverstone_laps.murec.gz` (3,5 MB, 12679 pacchetti, approvato da Filippo), fatto con `make_sample.py` lì accanto; il `README.md` dice cosa contiene. Fixture `lap_sample` in `tests/coach/conftest.py`, fatti del campione fissati in `tests/coach/test_sample.py`. 1094 test verdi.
-- A4, commit `telemetry:`: `telemetry/laps.py`. `LapTraceBuilder().feed(pacchetto)` restituisce i `LapTrace` dei giri appena finiti, `flush()` alla fine; `traces_from_recording(file)` li ricava da una registrazione. I pacchetti di uno stesso fotogramma (`overall_frame`) diventano un campione per auto; a fine giro il giro si ricampiona su 5 m, col cronometro del gioco e il tempo ufficiale sulla linea. Buchi oltre 25 m restano `None`, giri visti per meno di metà si scartano, i flashback cancellano i campioni annullati e il giro si ripubblica (lo stesso sessione/auto/giro sostituisce il precedente). Per le auto con telemetria privata la velocità viene dalla velocità nel mondo (pubblica), i comandi sono `None`. Sulla registrazione intera: 140 giri in circa 10 s, i tre giri lanciati della qualifica completi con 89.905, 92.087 e 91.387. Test in `tests/telemetry/test_laps.py` (17, sul campione vero e su flussi costruiti con `encode()`). 1111 test verdi.
-- A5, commit `telemetry:` più un commit `core:` di sola documentazione: `TelemetryModule` passa ogni pacchetto anche a `LapTraceBuilder` e pubblica ogni `LapTrace` su `lap.completed`, con una riga nel log per i giri del pilota (quelli delle altre auto a livello DEBUG). Un errore nelle tracce si scrive una volta nel log e non ferma lo stato. Costo misurato leggendo la registrazione intera un pacchetto alla volta, sul Mac: 0,3% di un core, 0,07 ms per pacchetto (99° percentile), circa 9 ms a fine giro, 62 ms al massimo. Prova vera: `muretto run` su una porta di prova e `muretto replay tests/coach/data/silverstone_laps.murec.gz --speed 5 --port <porta>`; nel log compare `Lap trace: LECLERC lap 1, 89.905 s, 1179 of 1179 points`. 1113 test verdi. Non provato su Windows né sul PC dell'amico.
-- A6: pacchetto `src/muretto/coach/`. `lapfile.py` scrive e legge i `.mulap` (JSON compresso con gzip, scritto in modo atomico; formato in `docs/formats/mulap.md`). `library.py`: `LapLibrary` con `save`, `entries`, `load`, `delete`, `export`, `import_lap`, riferimenti per pista in `references.json`, `enforce_limit` (prima i più vecchi, mai i riferimenti). `module.py`: `CoachModule` salva in un thread ogni giro del pilota e, con `save_other_cars = "best"`, il miglior giro pulito (completo, valido, senza corsia box) di ogni altra auto nella sessione. `[coach]` in `config.example.toml`, `laps/` in `.gitignore`. Commit `core:` a parte: `coach` aggiunto a `RUNTIME_AREAS` in `app.py` e alla sezione 11 di CONTRACTS. Prova vera: `muretto run` col replay del campione salva tre giri in `laps/silverstone/` (Leclerc, Tsunoda, Hülkenberg). Un giro del pilota pesa circa 43 kB, uno di un'altra auto circa 20 kB. 1140 test verdi.
-- A7: `src/muretto/coach/commands.py`, comandi `muretto coach extract FILE [--other-cars best|all|none]`, `coach laps [PISTA]`, `coach reference [show [PISTA]]`, `coach reference set GIRO`, `coach reference clear PISTA`, `coach export GIRO [-o FILE|CARTELLA]`, `coach import FILE`. Un giro si indica con qualsiasi inizio non ambiguo del nome del file. Le regole su cosa tenere stanno in `LapKeeper` (`coach/module.py`), uguali per `muretto run` ed `extract`. Corretto anche un errore trovato da un test che falliva ogni tanto: alla chiusura `CoachModule.stop()` cancellava il giro che il thread stava ancora scrivendo; ora lo aspetta (al massimo 10 s). README: tabella dei comandi e sezione "Saved laps". Prova sulla registrazione intera: `muretto coach extract ../muretto/recordings/20261114-192801.murec.gz` legge 140 giri e ne tiene 30 (8 del pilota, il migliore pulito di 22 altre auto tra qualifica e gara), 0,8 MB. 1150 test verdi.
+Per verificare:
 
-**Cose viste costruendo le tracce**:
+```
+uv sync --all-extras
+uv run pytest                     # 1150 test, circa un minuto
+uv run ruff check . && uv run ruff format --check .
+uv run muretto coach extract tests/coach/data/silverstone_laps.murec.gz
+uv run muretto coach laps         # tre giri lanciati: Leclerc 1:29.905, Tsunoda, Hulkenberg
+uv run muretto run                # in un terminale, e nell'altro:
+uv run muretto replay tests/coach/data/silverstone_laps.murec.gz --speed 5
+```
 
-- In corsia box, all'uscita dal garage e prima del via guida il gioco, e CarStatus/CarSetups riportano le sue regolazioni: ABS acceso, TC pieno, differenziale al 90%. Quei campioni non contano per aiuti, assetto e `setup_changed`; il contesto di un giro iniziato ai box si prende quando il pilota riprende l'auto. Il gioco però guida ancora per qualche centinaio di metri dopo l'uscita dalla corsia (nella gara: da 379 a 572 m) e nessun campo lo dice: nei giri con `pit_lane` aiuti e `setup_changed` possono essere quelli del gioco. Il coach non deve confrontare giri con `pit_lane`.
-- Il gioco continua a contare la distanza un po' oltre la lunghezza della pista prima di cambiare giro: la linea si mette col tempo ufficiale.
-- Nella gara vera la ripartizione di Filippo resta al 58% per tutta la gara.
+Con `muretto run` il log scrive `Lap trace: LECLERC lap 1, 89.905 s, 1179 of 1179 points` e il giro finisce in `laps/silverstone/`.
 
-**Cose viste nel campione, per A4**:
+**Note per chi riparte**:
 
-- In gara un buco vero: nessun pacchetto per 3,9 s attorno alla linea del giro 3, poi quelli in coda arrivano tutti insieme. Il tempo dei campioni va preso dall'orologio di sessione del gioco (`session_time_s`, con `frame`), mai dall'orario di arrivo.
-- In qualifica il giro di lancio è "giro 1" con distanza negativa, e il giro lanciato tiene lo stesso numero quando la distanza diventa positiva. Il giro comincia quando la distanza passa da negativa (o da quasi la lunghezza della pista) a quasi zero, non al cambio di numero.
-- Il giro 1 di gara parte da 121 m.
-- Flashback, soste e prove a tempo non sono nel campione: vanno costruiti nei test con `encode()`.
+- Il tempo dei campioni viene dal cronometro del gioco (LapData), mai dall'orario di arrivo: dopo un buco di Wi-Fi i pacchetti arrivano tutti insieme (nella gara vera: 3,9 s senza niente attorno alla linea del giro 3).
+- Un giro comincia quando la distanza torna vicino a zero, non al cambio di numero: in qualifica il giro di lancio è "giro 1" con distanza negativa e il giro lanciato tiene lo stesso numero. Il giro 1 di gara parte dalla griglia, a 121 m.
+- In corsia box, all'uscita dal garage e prima del via guida il gioco e riporta le sue regolazioni (ABS acceso, TC pieno, differenziale al 90%): quei campioni non contano. Il gioco guida ancora per qualche centinaio di metri dopo l'uscita dai box senza dirlo, quindi **il coach non deve confrontare giri con `pit_lane`**, e deve confrontare solo giri `complete` e `valid`.
+- Lo slittamento laterale arriva in radianti (la specifica non lo dice) e in `LapTrace` è in gradi. Slittamento longitudinale: -1 ruota bloccata, oltre 0 pattinamento (fino a 3,4 visto).
+- Anche le auto dell'IA mandano telemetria, ERS e assetto completi. Online, chi ha la telemetria privata (`your_telemetry` 0) ha solo posizione e velocità.
+- Nella gara vera la ripartizione di Filippo resta al 58% per tutta la gara. Aiuti: cambio manuale, linea ideale completa, TC e ABS spenti.
+- `test_heavy_packet_loss_still_gives_the_same_race` (area 1) ora estrae a caso solo tra i pacchetti che lo stato usa: con i pacchetti nuovi il seme 3 perdeva l'ultimo giro per caso.
 
-**Cose viste nei pacchetti nuovi**:
+**Da fare** (fase B, curve e confronto sul tempo):
 
-- Lo slittamento laterale (`wheel_slip_angle`) è in radianti (da -0,22 a 0,34 in gara), anche se la specifica non lo dice: in A4 va convertito nei gradi di `LapTrace.wheel_slip_angle_deg`. Lo slittamento longitudinale va da -1 (ruota bloccata) a circa 3,4 (pattinamento).
-- Anche le auto dell'IA mandano il loro assetto completo.
-- Aiuti di Filippo nella registrazione: cambio manuale, linea ideale completa, TC e ABS spenti.
-- Esiste un secondo formato UDP, "2026 Season Pack" (`packet_format` 2026), con dimensioni diverse quasi ovunque. Muretto legge solo il 2025.
-
-**Da fare** (fase A):
-
-1. A8: verifica sulla registrazione intera, Registro, PR in bozza, CI verde.
+1. Divisione della pista in curve dalla traccia (frenate e minimi di velocità), provata sui tre giri lanciati del campione; poi i numeri ufficiali delle curve da TracingInsights (Apache-2.0, già in `THIRD_PARTY_NOTICES.md`).
+2. Per curva, rispetto al riferimento: punto e intensità della frenata, velocità minima, ritorno al gas, velocità d'uscita, marcia, traiettoria, tempo perso o guadagnato (differenza di `time_s` tra ingresso e uscita).
+3. Scelta automatica del riferimento: quello scelto con `coach reference set`, altrimenti il giro ideale proprio, altrimenti il proprio migliore; confronto solo tra giri confrontabili (pista, mescola, meteo, aiuti), dicendo cosa differisce.
+4. Classifica delle curve per tempo perso con la causa probabile.
+5. Servono da Filippo le registrazioni elencate in "Dati per sviluppare", soprattutto la n. 1 (dieci giri, alcuni sbagliati apposta): il criterio della fase B si verifica solo lì.
 
 **Dubbi aperti**:
 
-- Formato 2026: se l'amico non ha mai giocato a F1 25 prima della Season Pack, il gioco gli manda il 2026 e muretto non legge nulla. Riguarda tutto il progetto (area 1 e 7), non solo il coach: da decidere con Filippo.
+- Formato UDP 2026 (Season Pack): ha dimensioni diverse quasi ovunque e muretto legge solo il 2025. Secondo EA chi non ha mai giocato a F1 25 prima riceve il 2026 in automatico: se è il caso dell'amico, muretto da lui non legge nulla. Riguarda le aree 1 e 7.
+- Prove a tempo: non c'è ancora una registrazione, quindi non si sa se il gioco manda i dati dell'auto fantasma. `PacketTimeTrial` è letto ma non ancora usato.
+- Quanto parla il coach in gara (fase F).
 
-**Richieste ad altre aree**: nessuna.
+**Richieste ad altre aree**:
+
+- Aree 1 e 7: decidere cosa fare col formato 2026 (leggerlo, oppure spiegare nella guida come impostare il 2025 nel gioco).

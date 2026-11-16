@@ -12,7 +12,9 @@ Stato del piano: **bozza v1 del 14 novembre 2026**, decisa in chat con Filippo. 
 - Funziona per due persone, ognuna con la propria copia in locale: Filippo (Xbox + Mac) e un amico (gioco e programma sullo stesso PC Windows).
 - Costo zero. Progetto pubblico su GitHub con licenza MIT, non in vendita.
 
-Fuori dalla prima versione: coaching curva per curva, consigli sull'assetto, funzioni specifiche della carriera, server condiviso tra i due piloti, confronto live tra i due, prove a tempo.
+- Un coach di guida dice, con dati misurati curva per curva, dove si perde tempo, dove si consumano le gomme e l'energia, e quali regolazioni dal volante provare (area 9, decisione di Filippo del 16 novembre 2026). Vale anche per prove libere e prove a tempo.
+
+Fuori dalla prima versione: consigli sull'assetto da box, funzioni specifiche della carriera, server condiviso tra i due piloti, confronto live tra i due.
 
 ## 2. Decisioni prese
 
@@ -35,6 +37,7 @@ Fuori dalla prima versione: coaching curva per curva, consigli sull'assetto, fun
 | Catalogo frasi | TOML, una cartella per lingua con un file per area (dettagli in `docs/CONTRACTS.md`, sezione 6) |
 | Comando | `argparse`. Le aree si collegano con `create_module` e `register_cli` (CONTRACTS, sezione 11) |
 | Ordine | Prima il Mac di Filippo, poi Windows e la guida per l'amico |
+| Coach di guida | Obiettivo principale dal 16/11/2026 (area 9). `telemetry` costruisce a ogni giro un `LapTrace` per auto su una griglia di 5 m e lo pubblica su `lap.completed`; il coach tiene i giri in `laps/` (file `.mulap`) e li confronta. Al modello arriva solo un riassunto di poche righe. Solo Python standard, niente `numpy` |
 
 ## 3. Le due postazioni
 
@@ -79,6 +82,7 @@ Ogni macroarea è una chat di Claude Code, con la sua scheda in `docs/areas/`.
 | 6 | Report | `06-report.md` | 0, 1 |
 | 7 | Windows e guide | `07-windows-e-guide.md` | tutte le precedenti |
 | 8 | Uscita Discord (facoltativa) | `08-discord.md` | 0, 3 |
+| 9 | Coach di guida | `09-coach.md` | 0, 1, 3, 4, 6 |
 
 ### Ordine di lavoro
 
@@ -89,6 +93,7 @@ Ogni macroarea è una chat di Claude Code, con la sua scheda in `docs/areas/`.
 5. **Aree 5 e 6** in parallelo.
 6. **Area 7**.
 7. **Area 8**, quando si vuole dopo l'area 3. Inizia con una prova tecnica.
+8. **Area 9**, a fasi (dalla A alla F, ognuna utile da sola): parte dopo le aree 1, 3, 4 e 6.
 
 ### Traguardi
 
@@ -98,6 +103,7 @@ Ogni macroarea è una chat di Claude Code, con la sua scheda in `docs/areas/`.
 - **T4 — "La vedo e la rileggo"** (aree 5 e 6).
 - **T5 — "Anche lui"** (area 7): l'amico installa seguendo solo la guida.
 - **T6 — "In cuffia"** (area 8, facoltativo).
+- **T7 — "Dove perdo"** (area 9): a fine giro un consiglio sensato a voce, e risposte basate sui dati a "dove sto sbagliando", "dove consumo le gomme", "dove sbaglio con l'energia".
 
 ## 6. Come lavorare con le chat di Claude Code
 
@@ -131,7 +137,6 @@ Poi proponimi un piano di lavoro a passi e aspetta il mio via prima di scrivere 
 
 ## 8. Idee per dopo
 
-- Coaching curva per curva sul proprio giro migliore.
 - Confronto tra le sessioni dei due piloti scambiandosi i file.
 - Ingegnere che conosce la strategia del compagno di squadra nella carriera in coppia.
 - Personalità e nome dell'ingegnere, effetto radio più curato.

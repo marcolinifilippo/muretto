@@ -37,6 +37,10 @@ class ConversationConfig:
     history_turns: int = 3
     # How many recent radio messages go to the model with each question.
     radio_context: int = 5
+    # A recording needs at least min_voice_s of audio louder than min_voice_dbfs (20 ms
+    # blocks) to be sent for transcription: silence and key bumps are dropped.
+    min_voice_dbfs: float = -46.0
+    min_voice_s: float = 0.3
 
     def __post_init__(self) -> None:
         if self.ptt_mode not in PTT_MODES:
@@ -45,6 +49,10 @@ class ConversationConfig:
             raise ValueError("max_listen_s must be positive")
         if not 0 <= self.min_listen_s < self.max_listen_s:
             raise ValueError("min_listen_s must be between 0 and max_listen_s")
+        if not -90 <= self.min_voice_dbfs <= 0:
+            raise ValueError("min_voice_dbfs must be between -90 and 0")
+        if self.min_voice_s < 0:
+            raise ValueError("min_voice_s must not be negative")
         for name in ("history_turns", "radio_context"):
             if getattr(self, name) < 0:
                 raise ValueError(f"{name} must not be negative")
@@ -64,10 +72,15 @@ class ProviderConfig:
     # For models that reason before answering (gpt-oss): "low", "medium" or "high".
     # Empty: not sent. Low keeps answers fast and within max_tokens.
     reasoning_effort: str = ""
+    # A second model of the same provider, tried right after the first one fails or is
+    # slow, before the next provider of the chain. Empty: none.
+    fallback_model: str = ""
+    fallback_reasoning_effort: str = ""
 
     def __post_init__(self) -> None:
-        if self.reasoning_effort not in ("", "low", "medium", "high"):
-            raise ValueError("reasoning_effort must be low, medium, high or empty")
+        for effort in (self.reasoning_effort, self.fallback_reasoning_effort):
+            if effort not in ("", "low", "medium", "high"):
+                raise ValueError("reasoning_effort must be low, medium, high or empty")
         if self.daily_requests < 0:
             raise ValueError("daily_requests must not be negative")
 
@@ -82,6 +95,12 @@ class Provider:
     api_key: str = field(repr=False)
     daily_requests: int
     reasoning_effort: str = ""
+    fallback: bool = False  # the second model of a provider
+
+    @property
+    def label(self) -> str:
+        """For logs: the provider, and the model when it is a fallback."""
+        return f"{self.name}:{self.model}" if self.fallback else self.name
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,4 +156,16 @@ def load_providers(llm: LLMConfig, config: Config) -> tuple[list[Provider], list
                 table.reasoning_effort,
             )
         )
+        if table.fallback_model and table.fallback_model != table.model:
+            ready.append(
+                Provider(
+                    name,
+                    table.fallback_model,
+                    base_url,
+                    table.api_key,
+                    table.daily_requests,
+                    table.fallback_reasoning_effort,
+                    fallback=True,
+                )
+            )
     return ready, skipped

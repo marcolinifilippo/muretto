@@ -166,6 +166,13 @@ uv run muretto sim --speed 10 # ...e questo nell'altro: righe "Engineer:" nel lo
 - `delta_s` confronta i tempi del modello e non tempi reali: dice di quanto un piano è peggiore di un altro, non quanto dura un giro. Non viene esportata da `muretto.strategy.__init__`, che deve restare leggero: si importa da `muretto.strategy.options`.
 - Verifica: `uv run pytest tests/strategy/test_options.py`.
 
+**Correzioni dopo il collaudo di Spa (16/11/2026, ramo `fix/collaudo-spa`)**:
+
+- Sorpassi ai box: `RuleContext.last_in_pits` (istante dell'ultimo stato con il pilota in corsia box) e `PIT_QUIET_S = 25` in `gaps.py`: nessun `overtake.made` né `overtake.lost` per 25 secondi dopo i box. A Spa la raffica di 17 "ti ha passato" in sosta era già filtrata, ma il primo (lo stato dei box arriva dopo) e quelli dopo l'uscita passavano. Resta possibile che il primo sorpasso in ingresso ai box esca ancora: lo stato è in ritardo di qualche secondo e non c'è modo di saperlo prima.
+- `strategy/scadvice.py`: `neutralised_stop_advice(state)` dà `StopAdvice(status, verdict, rejoin_position)`. Il verdetto è `rules.safety.stop_verdict` (ora condiviso con `sc.box`): `due`, `worn` sì; `not_needed`, `too_late`, `just_stopped`, `in_pits`, `unknown` no. La posizione di rientro usa `pits.rejoin` con il tempo ai box della safety car. Sotto safety car il gruppo si compatta, quindi è una stima e viene detta tale.
+- `strategy/options.py`: `missing_reason(state)` dice perché non c'è un piano (`no_lap`, `rain`, `tyres`, `wear`, `few_laps`, `race_over`). Lo usa l'area 4.
+- Test: `test_gaps.py` (due casi), `test_scadvice.py`.
+
 **Da fare**, in ordine:
 
 1. Decidere con Filippo i dubbi qui sotto, almeno il limite per giro e dove documentare i tipi di evento.

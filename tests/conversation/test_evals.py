@@ -39,7 +39,7 @@ def test_model_cases_are_skipped_without_providers(catalog):
 
 
 def test_model_answer_checks(catalog):
-    case = evals.Case(question="Quanti giri mancano alla fine?", contains=[["15", "quindici"]])
+    case = evals.Case(question="Come va la gara?", contains=[["15", "quindici"]])
     good = evals.run_case(case, catalog, FakeClient("Mancano 15 giri."), "it")
     assert good.ok and good.provider == "groq"
     bad = evals.run_case(case, catalog, FakeClient("Mancano 14 giri. Spingi. Dai."), "it")

@@ -79,13 +79,13 @@ class ChainClient:
             try:
                 pieces = self._start(provider, messages, max_tokens)
             except _Skip as skip:
-                log.warning("llm %s skipped: %s", provider.name, skip)
-                reasons.append(f"{provider.name}: {skip}")
+                log.warning("llm %s skipped: %s", provider.label, skip)
+                reasons.append(f"{provider.label}: {skip}")
                 all_offline = all_offline and skip.offline
                 continue
-            self.last_provider = provider.name
+            self.last_provider = provider.label
             for piece in pieces:
-                yield Chunk(piece, provider.name)
+                yield Chunk(piece, provider.label)
             return
         raise LLMError("; ".join(reasons), offline=all_offline)
 
@@ -147,7 +147,7 @@ class ChainClient:
                 if text:
                     yield text
         except (OSError, ValueError) as exc:
-            log.warning("llm %s: answer cut short: %s", provider.name, exc)
+            log.warning("llm %s: answer cut short: %s", provider.label, exc)
         finally:
             response.close()
             self._record(provider, response.headers, sum(tokens))

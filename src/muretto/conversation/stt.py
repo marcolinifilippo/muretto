@@ -13,6 +13,7 @@ import urllib.error
 import urllib.request
 import uuid
 import wave
+from dataclasses import dataclass
 from typing import Any
 
 from muretto.core.interfaces import AudioClip
@@ -34,6 +35,14 @@ def clip_to_wav(clip: AudioClip) -> bytes:
     return buffer.getvalue()
 
 
+@dataclass(frozen=True, slots=True)
+class Quality:
+    """How sure Whisper is, from the segments of its answer (None: not reported)."""
+
+    no_speech_prob: float | None = None  # highest over the segments
+    avg_logprob: float | None = None  # lowest over the segments; below -1 is doubtful
+
+
 class GroqWhisper:
     """``SpeechToText`` through Groq's OpenAI-compatible transcription endpoint."""
 
@@ -52,15 +61,30 @@ class GroqWhisper:
         self._url = url
         self._timeout = timeout_s
         self._open = opener or urllib.request.urlopen
+        self._hint = ""
+        self.last_quality = Quality()
 
     def __repr__(self) -> str:  # never show the key
         return f"GroqWhisper(model={self._model!r})"
 
+    def set_hint(self, hint: str) -> None:
+        """Words Whisper should expect (names, terms): sent as its prompt. Max about 200 tokens."""
+        self._hint = hint[-800:]
+
     def transcribe(self, audio: AudioClip, lang: str) -> str:
+        self.last_quality = Quality()
         if not audio.pcm:
             return ""
         boundary = uuid.uuid4().hex
-        fields = {"model": self._model, "language": lang, "response_format": "json"}
+        # The language is always sent: Whisper must not guess it from a short phrase.
+        fields = {
+            "model": self._model,
+            "language": lang,
+            "response_format": "verbose_json",
+            "temperature": "0",
+        }
+        if self._hint:
+            fields["prompt"] = self._hint
         body = io.BytesIO()
         for name, value in fields.items():
             body.write(
@@ -95,4 +119,14 @@ class GroqWhisper:
         text = payload.get("text") if isinstance(payload, dict) else None
         if not isinstance(text, str):
             raise STTError("transcription service sent no text")
+        self.last_quality = _quality(payload)
         return text.strip()
+
+
+def _quality(payload: dict) -> Quality:
+    segments = [s for s in payload.get("segments") or [] if isinstance(s, dict)]
+    no_speech = [
+        s["no_speech_prob"] for s in segments if isinstance(s.get("no_speech_prob"), float)
+    ]
+    logprob = [s["avg_logprob"] for s in segments if isinstance(s.get("avg_logprob"), float)]
+    return Quality(max(no_speech) if no_speech else None, min(logprob) if logprob else None)

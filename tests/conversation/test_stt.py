@@ -79,3 +79,24 @@ def test_empty_audio_gives_empty_text_without_calls():
     opener = FakeOpener()
     assert GroqWhisper("k", opener=opener).transcribe(AudioClip(b"", 16000), "it") == ""
     assert opener.requests == []
+
+
+def test_hint_and_forced_language_are_sent_and_quality_is_read():
+    body = json.dumps(
+        {
+            "text": "Quanto manca?",
+            "segments": [
+                {"no_speech_prob": 0.02, "avg_logprob": -0.3},
+                {"no_speech_prob": 0.1, "avg_logprob": -1.2},
+            ],
+        }
+    ).encode()
+    opener = FakeOpener(body=body)
+    stt = GroqWhisper("k", opener=opener)
+    stt.set_hint("Piloti: Verstappen, Piastri.")
+    assert stt.transcribe(CLIP, "it") == "Quanto manca?"
+    data = opener.requests[0].data
+    assert b'name="prompt"\r\n\r\nPiloti: Verstappen, Piastri.' in data
+    assert b'name="language"\r\n\r\nit' in data
+    assert stt.last_quality.no_speech_prob == 0.1
+    assert stt.last_quality.avg_logprob == -1.2

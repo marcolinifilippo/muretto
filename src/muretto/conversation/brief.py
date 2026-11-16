@@ -186,10 +186,16 @@ def build_brief(
     radio: Sequence[str] = (),
     max_tokens: int = MAX_TOKENS,
     strategy: Sequence[str] = (),
+    extra: Sequence[str] = (),
 ) -> str:
-    """The brief, shrunk until it fits ``max_tokens``. ``strategy``: the rules' plan."""
+    """The brief, shrunk until it fits ``max_tokens``.
+
+    ``strategy``: the rules' plan. ``extra``: facts the question asked for (a driver,
+    the fastest lap), kept to the end of the shrinking.
+    """
     for each_side, laps, calls in ((2, 5, 5), (1, 3, 3), (1, 0, 2), (1, 0, 0), (0, 0, 0)):
-        lines = _session(state) + _player(state) + list(strategy) + _rivals(state, each_side)
+        lines = _session(state) + _player(state) + list(strategy) + list(extra)
+        lines += _rivals(state, each_side)
         lines += _recent_laps(state, laps)
         if calls and radio:
             lines.append("Recent radio: " + " | ".join(radio[-calls:]))

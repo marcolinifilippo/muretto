@@ -88,12 +88,12 @@ contains = [["medie", "gomme"], ["benzina", "carburante"]]
 
 [[case]]
 question = "Ho danni alla macchina?"
-contains = [["motore", "cambio"]]
-absent = ["alettone"]
+scenario = "damaged"
+local = "conversation.damage_report"
 
 [[case]]
 question = "Quanti giri mancano alla fine?"
-contains = [["15", "quindici"]]
+local = "conversation.laps"
 
 [[case]]
 question = "Che temperatura ha la pista?"
@@ -119,5 +119,83 @@ local = "conversation.gap_behind"
 
 [[case]]
 question = "Come sono le gomme di Russell?"
-contains = [["russell"], ["medie", "gomme"]]
-absent = ["unknown"]
+local = "conversation.driver_tyres_wear"
+
+# --- Collaudo di Spa, 16/11/2026: le domande fatte in gara ---------------------------
+# Scenari: damaged (ala anteriore al 57%, motore al 2%), intact (nessun danno),
+# safety_car (safety car in pista), no_plan (pioggia: nessun piano di soste).
+
+[[case]]
+question = "Quanti giri?"
+local = "conversation.laps"
+
+[[case]]
+question = "Qual è il mio settore più veloce?"
+local = "conversation.sector_best"
+
+[[case]]
+question = "Quanto tempo ho fatto nel secondo settore?"
+local = "conversation.sector_one"
+
+[[case]]
+question = "Quanto ha fatto Russell nel primo settore?"
+local = "conversation.sector_rival"
+
+[[case]]
+question = "In che settore va più forte di me Russell?"
+local = "conversation.sector_rival"
+
+[[case]]
+question = "Chi ha il giro più veloce?"
+local = "conversation.fastest_lap"
+
+[[case]]
+question = "Che gomme monta Russell?"
+local = "conversation.driver_tyres_wear"
+
+[[case]]
+question = "In che posizione è Russell?"
+local = "conversation.driver_position_ahead"
+
+[[case]]
+question = "Quanti giri dovrebbero durare le medie?"
+local = "conversation.tyre_life_est"
+
+[[case]]
+question = "Stato dell'auto?"
+scenario = "damaged"
+local = "conversation.damage_report"
+
+[[case]]
+question = "Com'è l'ala?"
+scenario = "damaged"
+local = "conversation.damage_wings"
+
+[[case]]
+question = "Com'è l'ala?"
+scenario = "intact"
+local = "conversation.damage_wings_ok"
+
+[[case]]
+question = "Ho fatto un contatto, ho danni all'auto?"
+scenario = "intact"
+local = "conversation.damage_none"
+
+[[case]]
+question = "Ci fermiamo ora che c'è la safety?"
+scenario = "safety_car"
+local = "conversation.sc_stop_due"
+
+[[case]]
+question = "Hai dati sulla posizione in cui rientrerei se mi fermassi con la safety car?"
+scenario = "safety_car"
+local = "conversation.sc_stop_due"
+
+[[case]]
+question = "Qual è la strategia?"
+absent = ["riassunto", "riga", "strategy"]
+
+[[case]]
+question = "Qual è la strategia?"
+scenario = "no_plan"
+local = "conversation.no_plan"

@@ -23,8 +23,32 @@ def _plan(option) -> str:
     )
 
 
+REASONS = {
+    "no_lap": "the current lap is not known yet",
+    "rain": "it is raining and plans are only worked out on dry tyres",
+    "tyres": "wet tyres are fitted and plans are only worked out on dry tyres",
+    "wear": "the tyre wear is not known",
+    "few_laps": "there are not enough laps on this set of tyres to measure the wear",
+    "race_over": "the race is almost over",
+}
+
+
+def no_plan_line(state: RaceState) -> str:
+    """Said when the rules have no plan: the reason in plain words, for the driver."""
+    try:
+        from muretto.strategy.options import missing_reason
+
+        reason = REASONS.get(missing_reason(state) or "", "the data is not enough yet")
+    except Exception:
+        reason = "the data is not enough yet"
+    return (
+        f"Pit plan: there is none yet, because {reason}. If asked about the strategy, "
+        "tell the driver in simple words that there is no plan yet and why."
+    )
+
+
 def strategy_lines(state: RaceState) -> list[str]:
-    """Empty when the rules have no options (rain, missing wear, race nearly over)."""
+    """The plan lines, or one line saying there is no plan and why."""
     try:
         from muretto.strategy.options import strategy_options
         from muretto.strategy.pitloss import pit_loss_s
@@ -36,8 +60,8 @@ def strategy_lines(state: RaceState) -> list[str]:
         log.exception("Strategy options not available for the brief")
         return []
     if options is None:
-        return []
-    lines = [f"Strategy (computed by the rules, quickest plan): {_plan(options.fastest)}"]
+        return [no_plan_line(state)]
+    lines = [f"Pit plan (computed by the rules, quickest): {_plan(options.fastest)}"]
     by_compound = [
         f"{compound.value} {'(the plan)' if option.delta_s == 0 else f'+{option.delta_s:.1f}s'}"
         for compound, option in sorted(options.by_next_compound.items(), key=lambda i: i[1].delta_s)

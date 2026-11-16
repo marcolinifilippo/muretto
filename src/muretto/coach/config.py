@@ -1,0 +1,30 @@
+"""Settings of the coach area, read from ``[coach]`` in config.toml."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+SAVE_OTHER_CARS = ("best", "all", "none")
+
+
+@dataclass(frozen=True, slots=True)
+class CoachConfig:
+    # Folder for the saved laps, relative to where muretto is started.
+    library_directory: str = "laps"
+    # Upper limit for the space taken by saved laps, in megabytes. The oldest laps
+    # are removed first; reference laps never. 0 means no limit.
+    max_library_mb: int = 200
+    # Laps of the other cars: "best" keeps each car's best clean lap of a session,
+    # "all" every lap, "none" nothing. The player's laps are always kept.
+    save_other_cars: str = "best"
+
+    def __post_init__(self) -> None:
+        if not self.library_directory.strip():
+            raise ValueError("library_directory must not be empty")
+        if self.max_library_mb < 0:
+            raise ValueError(f"max_library_mb must be 0 or more, got {self.max_library_mb}")
+        if self.save_other_cars not in SAVE_OTHER_CARS:
+            raise ValueError(
+                f"save_other_cars must be one of {', '.join(SAVE_OTHER_CARS)}, "
+                f"got {self.save_other_cars!r}"
+            )

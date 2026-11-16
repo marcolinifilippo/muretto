@@ -16,6 +16,7 @@ logs/
 recordings/
 models/
 sessions/
+laps/
 
 # OS and editors
 .DS_Store

@@ -130,6 +130,14 @@ Aggiornato il 16 novembre 2026, ramo `area/09-coach`, worktree `../muretto-coach
 
 - A1, commit `core:`: `LapTrace`, `LapContext`, `Assists`, `CarSetup` in `core/types.py`, argomento `LAP_COMPLETED`, `sample_lap_trace()` in `core/testing.py`, `CONTRACTS.md` sezione 13. Verifica: `uv sync --all-extras && uv run pytest` (1085 test verdi) e `uv run ruff check . && uv run ruff format --check .`.
 - A2, commit `telemetry:`: `packets.py` legge Motion (`PacketMotion`, tutte le auto), MotionEx (`PacketMotionEx`, solo il pilota), CarSetups (`PacketCarSetups`) e TimeTrial (`PacketTimeTrial`), più gli aiuti del pacchetto Session (sterzo, frenata, cambio, linea ideale…). `encode()` li riscrive. Disposizione presa dal file "F1 25 Telemetry Output Structures.txt" allegato alla pagina EA (si apre solo da un browser vero: ai client automatici risponde 403). Sulla registrazione intera: nessuno scarto su 130210 pacchetti, dimensioni 1349, 273, 1133 e 101 byte come da specifica. 1090 test verdi.
+- A3: `tests/coach/data/silverstone_laps.murec.gz` (3,5 MB, 12679 pacchetti, approvato da Filippo), fatto con `make_sample.py` lì accanto; il `README.md` dice cosa contiene. Fixture `lap_sample` in `tests/coach/conftest.py`, fatti del campione fissati in `tests/coach/test_sample.py`. 1094 test verdi.
+
+**Cose viste nel campione, per A4**:
+
+- In gara un buco vero: nessun pacchetto per 3,9 s attorno alla linea del giro 3, poi quelli in coda arrivano tutti insieme. Il tempo dei campioni va preso dall'orologio di sessione del gioco (`session_time_s`, con `frame`), mai dall'orario di arrivo.
+- In qualifica il giro di lancio è "giro 1" con distanza negativa, e il giro lanciato tiene lo stesso numero quando la distanza diventa positiva. Il giro comincia quando la distanza passa da negativa (o da quasi la lunghezza della pista) a quasi zero, non al cambio di numero.
+- Il giro 1 di gara parte da 121 m.
+- Flashback, soste e prove a tempo non sono nel campione: vanno costruiti nei test con `encode()`.
 
 **Cose viste nei pacchetti nuovi**:
 
@@ -140,12 +148,11 @@ Aggiornato il 16 novembre 2026, ramo `area/09-coach`, worktree `../muretto-coach
 
 **Da fare** (fase A):
 
-1. A3: dati di prova in `tests/coach/data/` con lo script di riduzione e il README.
-2. A4: costruzione delle tracce (`telemetry/laps.py`): flashback, soste, giri non validi, partenza da distanza negativa, buchi; una funzione che ricava i `LapTrace` da una registrazione.
-3. A5: `TelemetryModule` pubblica `lap.completed`.
-4. A6: libreria dei giri, export e import, `[coach]` in `config.example.toml`.
-5. A7: comandi `muretto coach extract|laps|reference|export|import`.
-6. A8: verifica sulla registrazione intera, Registro, PR in bozza, CI verde.
+1. A4: costruzione delle tracce (`telemetry/laps.py`): flashback, soste, giri non validi, partenza da distanza negativa, buchi; una funzione che ricava i `LapTrace` da una registrazione.
+2. A5: `TelemetryModule` pubblica `lap.completed`.
+3. A6: libreria dei giri, export e import, `[coach]` in `config.example.toml`.
+4. A7: comandi `muretto coach extract|laps|reference|export|import`.
+5. A8: verifica sulla registrazione intera, Registro, PR in bozza, CI verde.
 
 **Dubbi aperti**:
 

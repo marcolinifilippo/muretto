@@ -1,0 +1,13 @@
+{
+  "_source": "TracingInsights 2025 (Apache-2.0), British Grand Prix/Race/corners.json, layout of 2022 as published by MultiViewer. Kept: corner number and distance from the line in metres, rounded. See THIRD_PARTY_NOTICES.md.",
+  "tracks": {
+    "Silverstone": {
+      "length_m": 5891,
+      "corners": [
+        ["1", 445], ["2", 604], ["3", 866], ["4", 1029], ["5", 1230], ["6", 1954],
+        ["7", 2176], ["8", 2531], ["9", 3042], ["10", 3605], ["11", 3690], ["12", 3848],
+        ["13", 3975], ["14", 4127], ["15", 4984], ["16", 5432], ["17", 5523], ["18", 5676]
+      ]
+    }
+  }
+}

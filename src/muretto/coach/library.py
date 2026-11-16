@@ -88,24 +88,27 @@ class LapLibrary:
 
     def entries(self, track: str | None = None) -> list[LapEntry]:
         """Every readable lap, oldest first. Files that cannot be read are skipped."""
-        found: list[LapEntry] = []
+        return [entry for entry, _ in self.laps(track)]
+
+    def laps(self, track: str | None = None) -> list[tuple[LapEntry, LapTrace]]:
+        """Every readable lap with its trace, oldest first."""
+        found: list[tuple[LapEntry, LapTrace]] = []
         for path in self._files(track):
             try:
                 lap: LapFile = read_lap(path)
                 size = path.stat().st_size
             except (LapFileError, OSError):
                 continue
-            found.append(
-                LapEntry(
-                    path=path,
-                    context=lap.trace.context,
-                    origin=lap.origin,
-                    saved_at=lap.saved_at,
-                    size_bytes=size,
-                    complete=lap.trace.complete,
-                )
+            entry = LapEntry(
+                path=path,
+                context=lap.trace.context,
+                origin=lap.origin,
+                saved_at=lap.saved_at,
+                size_bytes=size,
+                complete=lap.trace.complete,
             )
-        found.sort(key=lambda entry: (entry.saved_at, entry.path.name))
+            found.append((entry, lap.trace))
+        found.sort(key=lambda item: (item[0].saved_at, item[0].path.name))
         return found
 
     def find(self, spec: Path | str) -> Path:

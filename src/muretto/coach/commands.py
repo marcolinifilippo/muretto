@@ -7,6 +7,8 @@ muretto coach reference set LAP     make a lap the reference of its track
 muretto coach reference clear TRACK
 muretto coach export LAP [-o FILE]  copy a lap out, to give it to someone
 muretto coach import FILE           take in someone else's lap
+muretto coach review RECORDING      where each of your laps lost time
+muretto coach compare LAP [--with LAP|ideal|best]   one lap, corner by corner
 """
 
 from __future__ import annotations
@@ -67,6 +69,23 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     import_ = commands.add_parser("import", help="Take in a lap file from someone else")
     import_.add_argument("file", type=Path, help=f"a {SUFFIX} file")
     import_.set_defaults(func=cmd_import)
+
+    review = commands.add_parser("review", help="Where each of your laps in a recording lost time")
+    review.add_argument("recording", type=Path, help="a .murec or .murec.gz file")
+    review.add_argument("--with", dest="against", default=None, help=WITH_HELP)
+    review.add_argument("--top", type=int, default=3, help="corners shown per lap (default: 3)")
+    review.set_defaults(func=cmd_review)
+
+    compare = commands.add_parser("compare", help="One saved lap against its reference")
+    compare.add_argument("lap", help="a lap file, or the start of its name")
+    compare.add_argument("--with", dest="against", default=None, help=WITH_HELP)
+    compare.set_defaults(func=cmd_compare)
+
+
+WITH_HELP = (
+    "what to compare with: a saved lap, 'ideal' or 'best' "
+    "(default: the track's reference, else your ideal lap, else your best)"
+)
 
 
 def _usage(parser: argparse.ArgumentParser) -> int:
@@ -205,6 +224,124 @@ def cmd_import(args: argparse.Namespace) -> int:
     print(f"Imported {_describe(trace.context, trace.complete)} as {path.parent.name}/{path.name}")
     print("To compare with it: muretto coach reference set " + path.name)
     return EXIT_OK
+
+
+def _reference_choice(library: LapLibrary, against: str | None, track: str):
+    """(order, chosen lap) for the reference choice, from --with."""
+    from muretto.coach.reference import BEST, CHOSEN, IDEAL, ORDER
+
+    if against is None:
+        path = library.reference(track)
+        return ORDER, library.load(path) if path else None
+    if against in (IDEAL, BEST):
+        return (against,), None
+    return (CHOSEN,), library.load(library.find(against))
+
+
+def cmd_review(args: argparse.Namespace) -> int:
+    from muretto.coach.analysis import review, track_map
+    from muretto.coach.library import track_folder
+    from muretto.telemetry.laps import traces_from_recording
+
+    try:
+        _, library = _open(args)
+        if not args.recording.is_file():
+            return _fail(f"{args.recording}: no such file")
+        traces = list(traces_from_recording(args.recording))
+    except (ConfigError, RecordingError) as exc:
+        return _fail(str(exc))
+    mine = [t for t in traces if t.context.is_player]
+    if not mine:
+        return _fail("no lap of yours in this recording")
+    track = track_folder(mine[0].context)
+    try:
+        order, chosen = _reference_choice(library, args.against, track)
+    except (LookupError, LapFileError) as exc:
+        return _fail(str(exc))
+    saved = [trace for _, trace in library.laps(track)]
+    corners = track_map(mine[0], [*traces, *saved])
+    name = mine[0].context.track_name or track
+    print(f"{name}: turns {', '.join(c.label for c in corners.corners)}")
+    for lap in mine:
+        result = review(lap, mine, corners=corners, chosen=chosen, order=order)
+        context = lap.context
+        head = f"{_session(context)} lap {context.lap:>2} {_lap_time(context.lap_time_ms)}"
+        if context.valid is False:
+            head += " (invalid)"
+        if result is None:
+            why = "pit lane" if context.pit_lane else "nothing to compare with"
+            print(f"{head}  ({why})")
+            continue
+        print(f"{head}  {_against(result)}")
+        for corner in result.losses(0.0)[: args.top]:
+            print(f"    {_corner_line(corner)}")
+    return EXIT_OK
+
+
+def cmd_compare(args: argparse.Namespace) -> int:
+    from muretto.coach.analysis import review
+
+    try:
+        _, library = _open(args)
+        path = library.find(args.lap)
+        lap = library.load(path)
+        track = path.parent.name
+        order, chosen = _reference_choice(library, args.against, track)
+    except (ConfigError, LookupError, LapFileError) as exc:
+        return _fail(str(exc))
+    laps = library.laps(track)
+    own = [t for entry, t in laps if entry.origin == "recorded" and t.context.is_player]
+    others = [trace for _, trace in laps]
+    result = review(lap, own, others, chosen=chosen, order=order)
+    if result is None:
+        return _fail("nothing to compare this lap with (a lap through the pits, or no other lap)")
+    print(f"{_describe(lap.context, lap.complete)}  {_against(result)}")
+    for corner in result.corners:
+        print(f"  {_corner_line(corner)}")
+    return EXIT_OK
+
+
+CAUSE_TEXT = {
+    "brakes_early": "brakes early",
+    "overshoots": "brakes late, arrives too fast",
+    "slow_apex": "slow in the middle",
+    "late_throttle": "late on the throttle",
+    "slow_exit": "slow exit",
+    "line": "different line",
+}
+REFERENCE_TEXT = {"chosen": "the reference", "ideal": "your ideal lap", "best": "your best lap"}
+
+
+def _against(result) -> str:
+    reference = result.reference
+    kind = REFERENCE_TEXT.get(reference.kind, "the lap given")
+    if reference.kind in ("chosen", "best", "lap"):
+        kind += f" ({_describe(reference.laps[0].context, True)})"
+    delta = "" if result.lap_delta_s is None else f" {result.lap_delta_s:+.3f} s"
+    unlike = f"; differs in {', '.join(result.differences)}" if result.differences else ""
+    return f"vs {kind}{delta}{unlike}"
+
+
+def _corner_line(corner) -> str:
+    if corner.time_delta_s is None:
+        return f"turn {corner.corner.label:<6}  no data"
+    lap, ref = corner.lap, corner.reference
+    causes = ", ".join(CAUSE_TEXT[c] for c in corner.causes) or "-"
+    detail = []
+    if lap.brake_point_m is not None and ref.brake_point_m is not None:
+        detail.append(f"brake {lap.brake_point_m - ref.brake_point_m:+.0f} m")
+    if lap.min_speed_kph is not None and ref.min_speed_kph is not None:
+        detail.append(f"min {lap.min_speed_kph - ref.min_speed_kph:+.0f} km/h")
+    if lap.throttle_on_m is not None and ref.throttle_on_m is not None:
+        detail.append(f"throttle {lap.throttle_on_m - ref.throttle_on_m:+.0f} m")
+    return (
+        f"turn {corner.corner.label:<6}{corner.time_delta_s:+7.3f} s  {causes:<34} "
+        f"({', '.join(detail)})"
+    )
+
+
+def _session(context) -> str:
+    return context.session_type.value if context.session_type else "?"
 
 
 # ----------------------------------------------------------------------- output

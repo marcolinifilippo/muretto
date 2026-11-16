@@ -53,6 +53,7 @@ SOFTWARE.
 Author: TracingInsights (https://tracinginsights.com/)
 License: Apache-2.0
 Files: src/muretto/strategy/pitloss.py (pit loss times per track, through engenheiro's `mapas/curvas.json`, which derives them from TracingInsights public data; modified: reduced to the green flag, safety car and virtual safety car values, and scaled by 0.85 at run time)
+Files: src/muretto/coach/data/corners.json (corner numbers and their distance from the line, from `British Grand Prix/Race/corners.json`, layout of 2022 as published by MultiViewer; modified: only number and distance kept, distances rounded to the metre)
 
 ```
                                  Apache License

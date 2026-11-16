@@ -73,3 +73,25 @@ def test_provider_unknown_key_is_error():
 def test_secret_detected_in_nested_table():
     config = _config({"llm": {"groq": {"api_key": "s3cret"}}})
     assert "s3cret" in config.secrets()
+
+
+def test_fallback_model_follows_the_first_one_of_the_same_provider():
+    from muretto.conversation.config import LLMConfig, load_providers
+    from muretto.core.config import Config
+
+    llm = LLMConfig(
+        chain=["groq"],
+        groq={
+            "model": "qwen/a",
+            "api_key": "k",
+            "fallback_model": "openai/b",
+            "fallback_reasoning_effort": "low",
+        },
+    )
+    ready, skipped = load_providers(llm, Config(path=None))
+    assert skipped == []
+    assert [(p.model, p.fallback, p.reasoning_effort) for p in ready] == [
+        ("qwen/a", False, ""),
+        ("openai/b", True, "low"),
+    ]
+    assert [p.label for p in ready] == ["groq", "groq:openai/b"]

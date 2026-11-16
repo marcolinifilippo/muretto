@@ -133,7 +133,17 @@ def test_gap_to_a_named_driver(catalog):
 def test_other_questions_about_a_named_driver_go_to_the_model():
     state = sample_race_state()
     surname = state.car_at(state.player.position + 1).driver_name.split()[-1]
-    assert answer(f"come sono le gomme di {surname}", state) is None
+    assert answer(f"come sta andando {surname}", state) is None
+    assert answer(f"conviene attaccare {surname}", state) is None
+
+
+def test_tyres_and_position_of_a_named_driver_are_local():
+    state = sample_race_state()
+    surname = state.car_at(state.player.position + 1).driver_name.split()[-1]
+    assert answer(f"che gomme monta {surname}", state).type.startswith("conversation.driver_tyres")
+    assert answer(f"in che posizione è {surname}", state).type.startswith(
+        "conversation.driver_position"
+    )
 
 
 def test_capital_names_are_written_normally():

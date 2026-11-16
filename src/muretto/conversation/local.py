@@ -10,18 +10,13 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 from muretto.core.types import RaceState
 
-
-@dataclass(frozen=True, slots=True)
-class LocalAnswer:
-    """A catalog phrase type and its data. ``repeat`` asks for the last radio message."""
-
-    type: str
-    data: dict[str, Any] = field(default_factory=dict)
+from . import lookup
+from .lookup import LocalAnswer
 
 
 @dataclass(frozen=True, slots=True)
@@ -257,6 +252,29 @@ def match(question: str) -> Callable[[RaceState], LocalAnswer] | RadioCommand | 
     return {"tyres": _tyres, "fuel": _fuel, "weather": _weather, "position": _position}[topic]
 
 
+def render_answer(catalog: Any, local: LocalAnswer, lang: str) -> str:
+    """The text of a local answer and of the phrases that follow it."""
+    parts = [catalog.render(local.type, local.data, lang)]
+    parts += [render_answer(catalog, more, lang) for more in local.then]
+    return " ".join(parts)
+
+
+def _lookups(text: str, state: RaceState, car: Any) -> LocalAnswer | None:
+    """Laps, sectors, fastest lap, damage, tyre life, the stop under a safety car."""
+    for early in (lookup.stop_under_safety_car, lookup.tyre_life, lookup.no_plan):
+        found = early(text, state)
+        if found is not None:
+            return found
+    if _has(text, ADVICE):
+        return None
+    if car is None:
+        for plain in (lookup.damage, lookup.fastest_lap, lookup.lap_times, lookup.laps):
+            found = plain(text, state)
+            if found is not None:
+                return found
+    return lookup.sectors(text, state, car)
+
+
 def answer(question: str, state: RaceState | None) -> LocalAnswer | RadioCommand | None:
     """The local answer or radio command, or ``None`` when the question needs the model."""
     found = match(question)
@@ -265,15 +283,35 @@ def answer(question: str, state: RaceState | None) -> LocalAnswer | RadioCommand
     if state is not None:
         text = normalize(question)
         car = named_car(text, state)
+        looked = _lookups(text, state, car)
+        if looked is not None:
+            return looked
         if car is not None:
-            # "distacco da Hamilton": the gap to that car. Anything else about
-            # another driver ("le gomme di Hamilton") is for the model.
+            # "distacco da Hamilton": the gap to that car. Position and tyres of that car
+            # come from the lookups; anything else about another driver is for the model.
             gap_question = found in (None, _gap_ahead, _gap_behind, _gaps, _gap_leader)
             if gap_question and not _has(text, ADVICE) and _has(text, GAP + AHEAD + BEHIND):
                 return _gap_to(state, car)
+            if not _has(text, ADVICE):
+                info = lookup.driver_info(text, state, car)
+                if info is not None:
+                    return _with_gap(info, state, car)
             return None
     if found is None:
         return None
     if state is None:
         return LocalAnswer("conversation.no_data", {"what": "state"})
     return found(state)
+
+
+def _with_gap(info: LocalAnswer, state: RaceState, car: Any) -> LocalAnswer:
+    """A position answer about another driver also says how far they are from the player."""
+    if info.type != "conversation.driver_position":
+        return info
+    gap = _gap_to(state, car)
+    if gap.type == "conversation.no_data":
+        return info
+    side = "ahead" if gap.type == "conversation.gap_ahead" else "behind"
+    return LocalAnswer(
+        f"conversation.driver_position_{side}", {**info.data, "gap_s": gap.data["gap_s"]}
+    )

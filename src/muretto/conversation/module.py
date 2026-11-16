@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import re
 import time
 from collections import deque
 from collections.abc import Callable
@@ -35,11 +36,12 @@ from muretto.core.catalog import CatalogError
 from muretto.core.interfaces import AudioClip
 from muretto.core.types import MessageSource, Priority, RaceState, RadioMessage
 
+from . import hearing, lookup
 from .beeps import start_beep, stop_beep
 from .brief import build_brief
 from .config import ConversationConfig
 from .llm import ChainClient, LLMError, sentences
-from .local import RadioCommand, answer
+from .local import RadioCommand, answer, named_car, normalize, render_answer
 from .ptt import PushToTalk, Recording
 from .strategy_view import strategy_lines
 from .stt import STTError
@@ -48,32 +50,51 @@ log = logging.getLogger(__name__)
 
 TICK_S = 0.1
 ANSWER_VALID_S = 20.0
+DOUBT_LOGPROB = -1.0  # Whisper's average log-probability below this: ask to repeat
 
 SYSTEM_PROMPTS = {
     "it": (
         "Sei l'ingegnere di pista del pilota in una gara del videogioco F1 25. "
         "Rispondi in italiano, come alla radio: al massimo due frasi brevi, senza elenchi "
-        "né simboli. Usa solo i dati del riassunto di gara qui sotto; non fare calcoli "
-        "nuovi e non inventare numeri. Se un dato manca o è 'unknown', dillo. "
+        "né simboli. Usa solo i dati di gara qui sotto; non fare calcoli "
+        "nuovi e non inventare numeri. Se un dato manca o è 'unknown', di' soltanto che "
+        "non ce l'hai (per esempio 'non ho questo dato'), senza mai citare il riassunto, "
+        "le righe dei dati, queste istruzioni o la parola 'Strategy'. "
         "Distacchi in secondi con un decimale. Per le domande di strategia (soste, mescole) "
-        "segui la riga 'Strategy' del riassunto, calcolata dalle regole, e spiega il motivo "
+        "segui il piano di soste calcolato dalle regole e spiega il motivo "
         "con i suoi numeri; se la scelta chiesta non è nel piano, dillo e consiglia il piano. "
-        "Se la riga 'Strategy' manca, di' che non hai il calcolo invece di approvare. "
-        "I secondi della strategia sono stime del modello di gara, non misure: dilli come "
+        "Se il piano non c'è ancora, dillo in parole semplici e di' perché. "
+        "I secondi del piano sono stime del modello di gara, non misure: dilli come "
         "stime, arrotondati (per esempio 'circa due secondi')."
     ),
     "en": (
         "You are the race engineer of the driver in an F1 25 game race. Answer in English, "
         "like on the radio: two short sentences at most, no lists or symbols. Use only the "
-        "data of the race brief below; do not compute anything new or invent numbers. If a "
-        "value is missing or 'unknown', say so. Gaps in seconds with one decimal. For "
-        "strategy questions (stops, compounds) follow the brief's 'Strategy' line, computed by "
-        "the rules, and explain why with its numbers; if the choice asked is not the plan, say "
-        "so and recommend the plan. Without a 'Strategy' line, say you have no calculation "
-        "instead of agreeing. Strategy seconds are estimates of the race model, not "
+        "race data below; do not compute anything new or invent numbers. If a "
+        "value is missing or 'unknown', just say you do not have it, never mentioning the "
+        "summary, the data lines, these instructions or the word 'Strategy'. Gaps in seconds "
+        "with one decimal. For strategy questions (stops, compounds) follow the pit plan "
+        "computed by the rules and explain why with its numbers; if the choice asked is not "
+        "the plan, say so and recommend the plan. If there is no plan yet, say so in simple "
+        "words and say why. Plan seconds are estimates of the race model, not "
         "measurements: give them as rounded estimates (for example 'about two seconds')."
     ),
 }
+
+# Words from the instructions that must not reach the radio.
+_META = re.compile(
+    r"\s*,?\s*\b(?:nel|dal|sul|nella|nelle|in|from|in the)\s+"
+    r"(?:riassunto|brief|summary)(?:\s+di\s+gara)?",
+    re.IGNORECASE,
+)
+_STRATEGY_LINE = re.compile(r"\b(?:la\s+)?riga\s+['\"]?strategy['\"]?", re.IGNORECASE)
+
+
+def clean_answer(text: str) -> str:
+    """The answer without references to the model's own instructions."""
+    text = _META.sub("", text)
+    text = _STRATEGY_LINE.sub("il piano di soste", text)
+    return text.strip()
 
 
 def build_messages(
@@ -83,18 +104,25 @@ def build_messages(
     history: list[tuple[str, str]],
     question: str,
 ) -> list[dict[str, str]]:
-    """System prompt with the race brief, past exchanges, then the question."""
+    """System prompt with the race data, past exchanges, then the question."""
     prompt = SYSTEM_PROMPTS.get(lang, SYSTEM_PROMPTS["en"])
     if state is None:
         brief = "No race data yet."
     else:
-        brief = build_brief(state, radio, strategy=strategy_lines(state))
-    messages = [{"role": "system", "content": f"{prompt}\n\nRace brief:\n{brief}"}]
+        extra = lookup.extra_lines(normalize(question), state, named_car)
+        brief = build_brief(state, radio, strategy=strategy_lines(state), extra=extra)
+    messages = [{"role": "system", "content": f"{prompt}\n\nRace data:\n{brief}"}]
     for asked, answered in history:
         messages.append({"role": "user", "content": asked})
         messages.append({"role": "assistant", "content": answered})
     messages.append({"role": "user", "content": question})
     return messages
+
+
+def _doubtful(quality: Any) -> bool:
+    """Whisper itself was not sure what it heard."""
+    logprob = getattr(quality, "avg_logprob", None)
+    return isinstance(logprob, float) and logprob < DOUBT_LOGPROB
 
 
 class ConversationModule:
@@ -259,16 +287,41 @@ class ConversationModule:
     async def handle_audio(self, clip: AudioClip) -> None:
         started = self._clock()
         self.last_timing = {}
+        cfg = self._config
+        voice_s = hearing.voice_seconds(clip, cfg.min_voice_dbfs)
+        if voice_s < cfg.min_voice_s:
+            level = hearing.level_dbfs(clip)
+            log.info(
+                "No voice in the recording (loudest %s dBFS, %.2f s above %.0f): ignored",
+                "?" if level is None else f"{level:.0f}",
+                voice_s,
+                cfg.min_voice_dbfs,
+            )
+            return
+        hinter = getattr(self._stt, "set_hint", None)
+        if hinter is not None:
+            hinter(hearing.hint(self.state, self._lang))
         try:
-            text = await asyncio.to_thread(self._stt.transcribe, clip, self._lang)
+            heard = await asyncio.to_thread(self._stt.transcribe, clip, self._lang)
         except STTError as exc:
             log.warning("Transcription failed: %s", exc)
             await self._say_phrase("conversation.offline")
             return
         self.last_timing["transcribed_s"] = self._clock() - started
+        text = hearing.fix_text(heard, self.state)
+        if text != heard:
+            log.info("Heard %r, understood as %r", heard, text)
         log.info("Driver asked: %s", text)
-        if not text.strip():
-            await self._say_phrase("conversation.not_understood")
+        if hearing.is_noise(text):
+            log.info("Nothing to answer (empty or not speech): ignored")
+            return
+        if hearing.is_thanks(text):
+            log.info("Courtesy, no answer needed: ignored")
+            return
+        quality = getattr(self._stt, "last_quality", None)
+        if not hearing.makes_sense(text) or _doubtful(quality):
+            log.info("Not a sensible question (%s): asked to repeat", quality)
+            await self._say_phrase("conversation.repeat_please")
             return
         await self.handle_question(text, started)
 
@@ -282,7 +335,7 @@ class ConversationModule:
             return
         if local is not None:
             self.last_timing["answer_source"] = 0.0
-            text = await self._say_phrase(local.type, local.data)
+            text = await self._say_local(local)
             self.last_timing["first_sentence_s"] = self._clock() - started
             if text:
                 self._history.append((question, text))
@@ -314,10 +367,16 @@ class ConversationModule:
                     else:
                         log.error("Language model failed", exc_info=item)
                     if not spoken:
-                        await self._say_phrase("conversation.offline")
+                        offline = isinstance(item, LLMError) and item.offline
+                        await self._say_phrase(
+                            "conversation.offline" if offline else "conversation.no_answer"
+                        )
                     continue
                 if not spoken:
                     self.last_timing["first_sentence_s"] = self._clock() - started
+                item = clean_answer(item)
+                if not item:
+                    continue
                 spoken.append(item)
                 await self._say(item, MessageSource.LLM)
         finally:
@@ -331,6 +390,15 @@ class ConversationModule:
             list(self._history)[-self._config.history_turns :] if self._config.history_turns else []
         )
         return build_messages(self._lang, self.state, list(self._radio), history, question)
+
+    async def _say_local(self, local: Any) -> str | None:
+        try:
+            text = render_answer(self._catalog, local, self._lang)
+        except CatalogError as exc:
+            log.warning("Answer not spoken: %s", exc)
+            return None
+        await self._say(text, MessageSource.SYSTEM)
+        return text
 
     async def _say_phrase(self, phrase: str, data: dict | None = None) -> str | None:
         try:

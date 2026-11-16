@@ -268,3 +268,26 @@ def test_an_overtake_without_the_other_car_says_nothing():
 def test_other_game_events_are_ignored():
     event = GameEvent(type=GameEventType.COLLISION, timestamp=1.0, car_index=PLAYER, data={})
     assert on_event(event) == []
+
+
+def _pit_then_track(gap_s: float):
+    """An engine that saw the player in the pit lane, then back on track ``gap_s`` later."""
+    engine = StrategyEngine(gaps.RULES, gaps.SPECS)
+    base = lap_start(12, cars={PLAYER: {"pit_status": PitStatus.IN_PIT_AREA}})
+    engine.on_state(base)
+    after = lap_start(12)
+    engine.on_state(replace(after, timestamp=base.timestamp + gap_s))
+    return engine, base.timestamp + gap_s
+
+
+def test_no_overtake_call_just_after_the_pit_lane():
+    engine, now = _pit_then_track(5.0)
+    event = overtake(BEHIND, PLAYER)
+    event = replace(event, timestamp=now)
+    assert engine.on_game_event(event) == []
+
+
+def test_overtakes_are_said_again_once_the_pit_stop_is_over():
+    engine, now = _pit_then_track(40.0)
+    event = replace(overtake(BEHIND, PLAYER), timestamp=now)
+    assert [e.type for e in engine.on_game_event(event)] == ["overtake.lost"]

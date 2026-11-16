@@ -24,6 +24,7 @@ from typing import Annotated, Any, get_type_hints
 
 U8 = Annotated[int, "B"]
 I8 = Annotated[int, "b"]
+I16 = Annotated[int, "h"]
 U16 = Annotated[int, "H"]
 U32 = Annotated[int, "I"]
 U64 = Annotated[int, "Q"]
@@ -597,6 +598,35 @@ class PacketCarDamage:
     cars: tuple[CarDamage, ...]
 
 
+# --------------------------------------------------------------------------- tyre sets
+
+NUM_TYRE_SETS = 20  # 13 dry and 7 wet slots, listed whether used or not
+
+
+@dataclass(frozen=True, slots=True)
+class TyreSetData:
+    actual_compound: U8
+    visual_compound: U8
+    wear_pct: U8
+    available: U8
+    recommended_session: U8
+    life_left_laps: U8  # counts down from usable_life_laps as the set is used
+    usable_life_laps: U8
+    lap_delta_ms: I16  # against the fitted set
+    fitted: U8
+
+
+_TYRE_SET = Layout(TyreSetData)
+
+
+@dataclass(frozen=True, slots=True)
+class PacketTyreSets:
+    header: Header
+    car_index: int
+    sets: tuple[TyreSetData, ...]
+    fitted_index: int
+
+
 # ------------------------------------------------------------------ session history
 
 
@@ -706,6 +736,7 @@ Packet = (
     | PacketCarTelemetry
     | PacketCarStatus
     | PacketCarDamage
+    | PacketTyreSets
     | PacketSessionHistory
     | PacketFinalClassification
 )
@@ -780,6 +811,16 @@ def _parse_car_damage(header: Header, data: bytes) -> PacketCarDamage:
     return PacketCarDamage(header, _CAR_DAMAGE.unpack_array(data, _H, NUM_CARS))
 
 
+def _parse_tyre_sets(header: Header, data: bytes) -> PacketTyreSets:
+    sets_at = _H + 1
+    return PacketTyreSets(
+        header=header,
+        car_index=data[_H],
+        sets=_TYRE_SET.unpack_array(data, sets_at, NUM_TYRE_SETS),
+        fitted_index=data[sets_at + NUM_TYRE_SETS * _TYRE_SET.size],
+    )
+
+
 def _parse_session_history(header: Header, data: bytes) -> PacketSessionHistory:
     head = _HISTORY_HEAD.unpack(data, _H)
     laps_at = _H + _HISTORY_HEAD.size
@@ -820,7 +861,7 @@ _FORMAT_2025: dict[int, tuple[int, Any]] = {
     PacketId.LOBBY_INFO: (0, None),
     PacketId.CAR_DAMAGE: (1041, _parse_car_damage),
     PacketId.SESSION_HISTORY: (1460, _parse_session_history),
-    PacketId.TYRE_SETS: (0, None),
+    PacketId.TYRE_SETS: (231, _parse_tyre_sets),
     PacketId.MOTION_EX: (0, None),
     PacketId.TIME_TRIAL: (0, None),
     PacketId.LAP_POSITIONS: (0, None),
@@ -939,6 +980,12 @@ def encode(packet: Packet) -> bytes:
         body = _padded(_CAR_STATUS, packet.cars, NUM_CARS)
     elif isinstance(packet, PacketCarDamage):
         body = _padded(_CAR_DAMAGE, packet.cars, NUM_CARS)
+    elif isinstance(packet, PacketTyreSets):
+        body = (
+            bytes([packet.car_index])
+            + _padded(_TYRE_SET, packet.sets, NUM_TYRE_SETS)
+            + bytes([packet.fitted_index])
+        )
     elif isinstance(packet, PacketSessionHistory):
         head = _HistoryHead(
             packet.car_index,

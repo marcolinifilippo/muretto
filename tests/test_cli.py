@@ -88,6 +88,39 @@ def test_run_without_modules_exits_cleanly(config_file, restore_logging, caplog,
     assert "nothing to run" in caplog.text
 
 
+def test_run_with_the_udp_port_taken_says_so_and_exits_with_1(
+    config_file, free_port, restore_logging, capsys, monkeypatch
+):
+    from muretto.telemetry import create_module
+
+    # Only the telemetry module, so the test does not open the other areas' devices.
+    monkeypatch.setattr(
+        cli, "discover_modules", lambda ctx: ({"telemetry": create_module(ctx)}, [])
+    )
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as busy:
+        busy.bind(("127.0.0.1", free_port))
+        assert cli.main(["--config", str(config_file), "run"]) == cli.EXIT_FAILED
+    output = capsys.readouterr()
+    assert "already in use" in output.err
+    assert "another telemetry app" in output.err
+    assert "Traceback" not in output.err + output.out
+
+
+def test_run_with_another_os_error_still_has_no_traceback(
+    config_file, restore_logging, capsys, monkeypatch
+):
+    class Broken:
+        async def start(self):
+            raise OSError(5, "Input/output error")
+
+        async def stop(self):
+            pass
+
+    monkeypatch.setattr(cli, "discover_modules", lambda ctx: ({"radio": Broken()}, []))
+    assert cli.main(["--config", str(config_file), "run"]) == cli.EXIT_FAILED
+    assert "could not start (Input/output error)" in capsys.readouterr().err
+
+
 def test_run_reports_a_broken_config(tmp_path, capsys):
     path = tmp_path / "config.toml"
     path.write_text("[telemetry]\nport = 0\n", encoding="utf-8")

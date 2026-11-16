@@ -201,13 +201,15 @@ uv run muretto sim --speed 10 # ...e questo nell'altro: righe "Engineer:" nel lo
 - Area 3: il catalogo ora ha le tabelle di termini (`CONTRACTS.md` sezione 6). Nulla cambia per `system.toml`; se la radio ha bisogno di parole del gioco, può usare le stesse tabelle senza ridefinirle (un nome di tabella vale per tutti i file della lingua).
 
 - Area 0: in `core/testing.py`, `fake_game_events()` usa chiavi di `data` diverse dai contratti (`overtaken_index` invece di `overtaken_car_index`, `other_index` invece di `other_car_index`, `penalty_s` invece di `time_s` e `penalty`, `status` della safety car come stringa senza `phase`). Le regole di strategia non lo usano per questo motivo; sarebbe da allineare.
-- Area 1 (eventuale): i treni di gomme del pilota dal pacchetto TyreSets (mescola, usura, disponibile), per il piano delle soste. È un tipo nuovo in `core`.
-- Area 1: aggiungere a `CarState` il danno delle gomme per ruota (`tyre_damage_pct: Wheels`, dal campo `tyresDamage` di CarDamage), almeno per il pilota. Serve per riconoscere la foratura. È un campo nuovo in `core/types.py`, quindi un commit `core:`.
+- ~~Area 1 (eventuale): i treni di gomme del pilota dal pacchetto TyreSets (mescola, usura, disponibile), per il piano delle soste. È un tipo nuovo in `core`.~~ **Fatto il 15 novembre 2026** (manutenzione): `CarState.tyre_sets`, tuple di `TyreSet`, solo per il pilota. Arriva a rotazione, quindi può essere `None` per qualche secondo; nei dati ridotti di prova e nel simulatore è sempre `None`. `life_left_laps` sono i giri rimasti. Vedi `CONTRACTS.md` sezione 1.
+- ~~Area 1: aggiungere a `CarState` il danno delle gomme per ruota (`tyre_damage_pct: Wheels`, dal campo `tyresDamage` di CarDamage), almeno per il pilota. Serve per riconoscere la foratura. È un campo nuovo in `core/types.py`, quindi un commit `core:`.~~ **Fatto il 15 novembre 2026** (manutenzione): `CarState.tyre_damage_pct`, per tutte le vetture che non nascondono i dati. **Ma** nella gara vera registrata `tyresDamage` è sempre uguale all'usura arrotondata: non permette ancora di riconoscere una foratura. Va verificato con una gara con una foratura vera prima di scrivere la regola.
 - Area 1 (o 0): in `core/types.py` e in `CONTRACTS.md` scrivere cosa significa `fuel_remaining_laps`. Nei dati veri è il margine oltre il traguardo (+2,4 al giro 2 di 13 con 27 kg), non i giri di benzina nel serbatoio. Il simulatore lo manda già così. Nessun significato cambia: va solo scritto.
 - Area 1: quando si capisce quale campo segnala i nomi nascosti, mettere `driver_name = None` in quel caso (come proposto nel Registro dell'area 1).
 - Area 1 (eventuale): copioni del simulatore con virtual safety car, bandiera rossa e doppiati, e una pioggia in cui le auto si fermano per le intermedie in giri diversi (così si vede il cambio gomme suggerito dal confronto dei tempi). Per ora le relative regole si provano con stati costruiti a mano.
 
 **Note per chi riparte**:
+
+- Una regola nuova va anche nella tabella di `docs/CONTRACTS.md` sezione 3 (tipo, priorità, chiavi di `data`): `tests/strategy/test_contracts.py` confronta la tabella con le `EventSpec` e fallisce se non coincidono.
 
 - Una regola nuova: dichiara le `EventSpec` e le `Rule` in un modulo di `strategy/rules/`, aggiungilo a `FAMILIES`, scrivi le frasi in `catalog/it/strategy.toml` e `catalog/en/strategy.toml` con gli stessi segnaposto dell'`example`.
 - Gli eventi causati da un evento di gioco vanno costruiti con `timestamp=event.timestamp`: l'attesa e il limite per giro usano quel tempo.

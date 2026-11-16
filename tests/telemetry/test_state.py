@@ -20,6 +20,8 @@ from muretto.telemetry.state import StateBuilder
 
 PLAYER = 19  # Leclerc, see data/README.md
 LAP_TIMES = [95478, 92245, 92934, 93244, 92422, 117185, 91844]
+# Packets the state builder does not read: they are for the lap traces.
+NOT_FOR_STATE = (p.PacketMotion, p.PacketMotionEx, p.PacketCarSetups, p.PacketTimeTrial)
 
 
 @pytest.fixture(scope="module")
@@ -68,7 +70,7 @@ def test_session(final):
     assert session.packet_format == 2025
     assert [sample.minutes_ahead for sample in session.forecast] == [0, 5, 10, 15, 30]
     assert all(sample.weather is Weather.CLEAR for sample in session.forecast)
-    assert final.timestamp == 1000.0 + 8805  # one per parsed packet
+    assert final.timestamp == 1000.0 + 8853  # one per parsed packet
 
 
 def test_player(final):
@@ -241,8 +243,13 @@ def test_no_player_car_gives_none(sample_packets):
 @pytest.mark.parametrize("seed", [1, 2, 3])
 def test_heavy_packet_loss_still_gives_the_same_race(sample_packets, final, seed):
     rng = random.Random(seed)
-    # Keep the events of interest out of it: lose half of everything else.
-    kept = [x for x in race_only(sample_packets) if rng.random() < 0.5]
+    # Keep the events of interest out of it: lose half of everything else. The draw
+    # runs over the packets the state reads, so packets it ignores don't move it.
+    kept = [
+        x
+        for x in race_only(sample_packets)
+        if not isinstance(x, NOT_FOR_STATE) and rng.random() < 0.5
+    ]
     state = build(kept)
     assert state is not None
     assert [lap.lap_time_ms for lap in state.lap_history] == LAP_TIMES

@@ -114,7 +114,7 @@ Versioni ridotte entrano nei dati di prova, come per l'area 1.
 
 ## Registro
 
-Aggiornato il 16 novembre 2026, ramo `area/09-coach`, worktree `../muretto-coach`. **Fase A finita**; fasi B-F da fare.
+Aggiornato il 16 novembre 2026, ramo `area/09-coach`, worktree `../muretto-coach`. **Fase A finita e unita in `main` (PR #11)**. Fase B scritta, da verificare sulla registrazione con errori voluti. Poi F minima, C, D, E.
 
 **Decisioni prese con Filippo (16/11/2026)**:
 
@@ -122,7 +122,10 @@ Aggiornato il 16 novembre 2026, ramo `area/09-coach`, worktree `../muretto-coach
 - Passo della griglia 5 m. Solo Python standard, niente `numpy`.
 - Giri in file `.mulap` (formato in `docs/formats/mulap.md`), uguali per libreria ed export. Cartella `laps/` esclusa da git, 200 MB al massimo, mai cancellati i riferimenti.
 - Campione di prova da 3,5 MB in `tests/coach/data/`.
-- Si comincia da Silverstone. Quanto parla il coach in gara si decide nella fase F.
+- Si comincia da Silverstone.
+- Ordine dopo la A (deciso il 16/11): B, poi una F minima solo sul tempo (un consiglio a voce a fine giro e la risposta a "dove sto sbagliando"), poi C, D, E, ognuna aggiungendo le sue scoperte allo stesso canale.
+- Per la domanda a voce l'area 9 fa la modifica minima in `src/muretto/conversation/` (area 4), con commit `conversation:`, più un argomento del bus `coach.summary` con il tipo `CoachSummary` in `core` (commit `core:`).
+- In gara il coach parla a priorità LOW, ed è disattivabile con `[coach] speak_in_race`. Parla solo se la curva peggiore vale almeno 0,15 s. Le soglie delle cause partono dai valori di `Thresholds` in `coach/compare.py` e si tarano sulla registrazione con errori voluti.
 
 **Fatto** (fase A, provato su macOS con Python 3.12; non provato su Windows né con la console accesa):
 
@@ -132,6 +135,15 @@ Aggiornato il 16 novembre 2026, ramo `area/09-coach`, worktree `../muretto-coach
 - `coach/`: `lapfile.py` (file `.mulap`), `library.py` (`LapLibrary`: cartella per pista, riferimenti in `references.json`, limite di spazio, export e import), `module.py` (`CoachModule` e `LapKeeper`: tutti i giri del pilota, per le altre auto il miglior giro pulito della sessione), `commands.py` (`muretto coach extract|laps|reference|export|import`), `config.py` (`[coach]` in `config.example.toml`). README: comandi e sezione "Saved laps".
 - Criterio "Fatto quando" della fase A verificato sulla registrazione intera di Silverstone: escono i giri del pilota (qualifica giro 1, gara giri 1-7) e di altre 19 auto; i 140 giri esportati e reimportati tornano con lo stesso contesto e i valori entro l'arrotondamento del formato.
 - `docs/PLAN.md`: area 9 nella tabella, coach e prove a tempo dentro lo scopo, traguardo T7.
+
+**Fatto** (fase B, codice e test; criterio non ancora verificato):
+
+- `coach/corners.py`: una curva è un calo di almeno 20 km/h rispetto ai picchi entro 400 m, con una frenata o un rilascio prima; minimi entro 100 m sono la stessa curva. `corner_map(giri)` tiene le curve trovate in almeno metà dei giri puliti (qualsiasi auto). Il giro si divide in un tratto per curva, da dove si comincia a rallentare a dove si comincia a rallentare per la successiva: i tratti sommati fanno il giro.
+- `coach/numbering.py` e `coach/data/corners.json`: numeri ufficiali delle curve da TracingInsights (solo Silverstone per ora; altre piste si aggiungono allo stesso file). Silverstone con tutti i giri della registrazione: 3, 4, 6, 7, 9, 12-13, 14, 15, 16-17.
+- `coach/compare.py`: per curva punto di frenata, picco e lunghezza della frenata, primo rilascio, velocità minima, ritorno al gas pieno, velocità 150 m dopo il punto più lento, marcia minima, tempo del tratto, tempo perso prima e dopo il punto più lento, distanza tra le traiettorie. Cause: `brakes_early`, `overshoots`, `slow_apex`, `late_throttle`, `slow_exit`, `line`.
+- `coach/reference.py`: riferimento scelto, poi ideale della sessione, poi migliore della sessione (per le prove a tempo vale qualsiasi sessione); solo giri completi, validi e senza corsia box. `differences()`: pista, asciutto o bagnato, mescola, TC e ABS, auto, ali, benzina (oltre 5 kg, non detta tra giri della stessa sessione).
+- `coach/analysis.py`: `review(giro, giri_propri, altri_giri)`. Non analizza i giri con corsia box; analizza quelli annullati dal gioco, che però non fanno da riferimento.
+- Comandi `muretto coach review REGISTRAZIONE [--with GIRO|ideal|best] [--top N]` e `muretto coach compare GIRO [--with ...]`. 1177 test verdi.
 
 Per verificare:
 
@@ -157,13 +169,11 @@ Con `muretto run` il log scrive `Lap trace: LECLERC lap 1, 89.905 s, 1179 of 117
 - Nella gara vera la ripartizione di Filippo resta al 58% per tutta la gara. Aiuti: cambio manuale, linea ideale completa, TC e ABS spenti.
 - `test_heavy_packet_loss_still_gives_the_same_race` (area 1) ora estrae a caso solo tra i pacchetti che lo stato usa: con i pacchetti nuovi il seme 3 perdeva l'ultimo giro per caso.
 
-**Da fare** (fase B, curve e confronto sul tempo):
+**Da fare**:
 
-1. Divisione della pista in curve dalla traccia (frenate e minimi di velocità), provata sui tre giri lanciati del campione; poi i numeri ufficiali delle curve da TracingInsights (Apache-2.0, già in `THIRD_PARTY_NOTICES.md`).
-2. Per curva, rispetto al riferimento: punto e intensità della frenata, velocità minima, ritorno al gas, velocità d'uscita, marcia, traiettoria, tempo perso o guadagnato (differenza di `time_s` tra ingresso e uscita).
-3. Scelta automatica del riferimento: quello scelto con `coach reference set`, altrimenti il giro ideale proprio, altrimenti il proprio migliore; confronto solo tra giri confrontabili (pista, mescola, meteo, aiuti), dicendo cosa differisce.
-4. Classifica delle curve per tempo perso con la causa probabile.
-5. Servono da Filippo le registrazioni elencate in "Dati per sviluppare", soprattutto la n. 1 (dieci giri, alcuni sbagliati apposta): il criterio della fase B si verifica solo lì.
+1. Verifica della fase B sulla registrazione di Silverstone con errori voluti (Filippo la porta il 16/11 pomeriggio): `muretto coach review FILE`, Filippo conferma curve e cause; tarare `Thresholds`; ricavarne una versione ridotta per i test.
+2. F minima: `CoachSummary` e `coach.summary` in `core`; il modulo analizza ogni giro del pilota in un thread e pubblica `coach.lap_loss` (curva, secondi, causa) su `engineer.event`; frasi in `catalog/it/coach.toml` e `catalog/en/coach.toml`; `[coach] speak_in_race`; in `conversation/` le domande "dove sto sbagliando / dove perdo" con risposta locale e il riassunto del coach al modello per le altre domande sulla guida.
+3. Fase C (gomme), poi D (energia), poi E (regolazioni dal volante), ognuna con le sue scoperte nel riassunto e nel consiglio di fine giro.
 
 **Dubbi aperti**:
 

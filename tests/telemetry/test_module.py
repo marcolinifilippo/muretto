@@ -1,6 +1,7 @@
 import asyncio
 import socket
 from dataclasses import replace
+from pathlib import Path
 
 from muretto.app import AppContext
 from muretto.core.bus import (
@@ -254,3 +255,37 @@ def test_events_of_finished_sessions_are_dropped(sample_datagrams):
     held = (0x00100000).to_bytes(4, "little")
     published = feed_all(module, [event_datagram(sample_datagrams, b"BUTN", first, held)])
     assert len(published) == 1
+
+
+# --------------------------------------------------------------------- lap traces
+
+LAP_SAMPLE = Path(__file__).parents[1] / "coach" / "data" / "silverstone_laps.murec.gz"
+
+
+def test_lap_traces_are_published_as_laps_end():
+    from muretto.core.bus import LAP_COMPLETED
+    from muretto.telemetry.recording import read_recording
+
+    module, _ = make_module()
+    published = feed_all(module, [data for _, data in read_recording(LAP_SAMPLE)])
+    traces = [payload for topic, payload in published if topic == LAP_COMPLETED]
+    complete = {
+        trace.context.car_index: trace.context.lap_time_ms for trace in traces if trace.complete
+    }
+    assert complete == {19: 89_905, 3: 92_087, 18: 91_387}
+    # The state goes on as before next to the traces.
+    assert module.builder.snapshot() is not None
+
+
+def test_a_failing_lap_builder_does_not_stop_the_state(sample_datagrams, caplog):
+    module, _ = make_module()
+
+    def broken(packet):
+        raise RuntimeError("boom")
+
+    module.laps.feed = broken
+    published = feed_all(module, sample_datagrams[-500:])
+    assert module.builder.snapshot() is not None
+    assert module._lap_failures == module.parser.stats.parsed
+    assert sum("Cannot build the lap traces" in r.message for r in caplog.records) == 1
+    assert all(topic != "lap.completed" for topic, _ in published)

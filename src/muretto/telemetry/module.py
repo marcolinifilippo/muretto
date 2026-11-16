@@ -1,4 +1,8 @@
-"""The running part of the telemetry area: socket -> parser -> state -> bus."""
+"""The running part of the telemetry area: socket -> parser -> state -> bus.
+
+Next to the state, every packet also goes to the lap trace builder, which publishes
+one ``LapTrace`` on ``lap.completed`` each time a car crosses the line.
+"""
 
 from __future__ import annotations
 
@@ -9,16 +13,18 @@ from typing import TYPE_CHECKING, Any
 
 from muretto.core.bus import (
     GAME_EVENT,
+    LAP_COMPLETED,
     PTT_PRESSED,
     PTT_RELEASED,
     SESSION_ENDED,
     SESSION_STARTED,
     STATE_UPDATED,
 )
-from muretto.core.types import GameEventType, RaceState, SessionInfo, SessionType
+from muretto.core.types import GameEventType, LapTrace, RaceState, SessionInfo, SessionType
 from muretto.telemetry import monitor
 from muretto.telemetry.events import EventTranslator
-from muretto.telemetry.packets import PacketEvent, PacketSession, Parser
+from muretto.telemetry.laps import LapTraceBuilder
+from muretto.telemetry.packets import Packet, PacketEvent, PacketSession, Parser
 from muretto.telemetry.receiver import UdpReceiver
 from muretto.telemetry.state import StateBuilder
 
@@ -38,6 +44,8 @@ class TelemetryModule:
         self.parser = Parser()
         self.builder = StateBuilder()
         self.events = EventTranslator()
+        self.laps = LapTraceBuilder()
+        self._lap_failures = 0
         self.receiver = UdpReceiver(self._config.host, self._config.port, self._on_packet)
         self._dirty = False
         self._tasks: list[asyncio.Task[None]] = []
@@ -82,6 +90,7 @@ class TelemetryModule:
         packet = self.parser.parse(data)
         if packet is None:
             return
+        self._feed_laps(packet)
         if isinstance(packet, PacketEvent):
             self._on_event(packet, timestamp)
             return
@@ -97,6 +106,18 @@ class TelemetryModule:
                 self._pending.put_nowait((SESSION_STARTED, self._open_info))
         elif uid == self._open_uid and isinstance(packet, PacketSession):
             self._open_info = self.builder.session_info()
+
+    def _feed_laps(self, packet: Packet) -> None:
+        try:
+            traces = self.laps.feed(packet)
+        except Exception:
+            # A bug in the lap traces must not stop the race state and the engineer.
+            self._lap_failures += 1
+            if self._lap_failures == 1:
+                logger.exception("Cannot build the lap traces (further failures not logged)")
+            return
+        for trace in traces:
+            self._pending.put_nowait((LAP_COMPLETED, trace))
 
     def _on_event(self, packet: PacketEvent, timestamp: float) -> None:
         uid = packet.header.session_uid
@@ -152,6 +173,8 @@ class TelemetryModule:
             logger.info("Session started: %s", monitor.describe_session(payload))
         elif topic == SESSION_ENDED:
             logger.info("Session ended")
+        elif topic == LAP_COMPLETED:
+            _log_lap(payload)
 
     async def _publish_loop(self) -> None:
         interval = 1.0 / self._config.publish_hz
@@ -177,3 +200,19 @@ class TelemetryModule:
                     next_line = loop.time() + STATUS_LINE_EVERY_S
                     logger.info("%s", monitor.describe_state(state))
                 await self._bus.publish(STATE_UPDATED, state)
+
+
+def _log_lap(trace: LapTrace) -> None:
+    context = trace.context
+    known = sum(value is not None for value in trace.time_s)
+    level = logging.INFO if context.is_player else logging.DEBUG
+    logger.log(
+        level,
+        "Lap trace: %s lap %d, %s, %d of %d points%s",
+        context.driver_name or f"car {context.car_index}",
+        context.lap,
+        f"{context.lap_time_ms / 1000:.3f} s" if context.lap_time_ms else "no time",
+        known,
+        len(trace),
+        "" if context.valid is not False else ", invalid",
+    )

@@ -131,6 +131,13 @@ Aggiornato il 16 novembre 2026, ramo `area/09-coach`, worktree `../muretto-coach
 - A1, commit `core:`: `LapTrace`, `LapContext`, `Assists`, `CarSetup` in `core/types.py`, argomento `LAP_COMPLETED`, `sample_lap_trace()` in `core/testing.py`, `CONTRACTS.md` sezione 13. Verifica: `uv sync --all-extras && uv run pytest` (1085 test verdi) e `uv run ruff check . && uv run ruff format --check .`.
 - A2, commit `telemetry:`: `packets.py` legge Motion (`PacketMotion`, tutte le auto), MotionEx (`PacketMotionEx`, solo il pilota), CarSetups (`PacketCarSetups`) e TimeTrial (`PacketTimeTrial`), più gli aiuti del pacchetto Session (sterzo, frenata, cambio, linea ideale…). `encode()` li riscrive. Disposizione presa dal file "F1 25 Telemetry Output Structures.txt" allegato alla pagina EA (si apre solo da un browser vero: ai client automatici risponde 403). Sulla registrazione intera: nessuno scarto su 130210 pacchetti, dimensioni 1349, 273, 1133 e 101 byte come da specifica. 1090 test verdi.
 - A3: `tests/coach/data/silverstone_laps.murec.gz` (3,5 MB, 12679 pacchetti, approvato da Filippo), fatto con `make_sample.py` lì accanto; il `README.md` dice cosa contiene. Fixture `lap_sample` in `tests/coach/conftest.py`, fatti del campione fissati in `tests/coach/test_sample.py`. 1094 test verdi.
+- A4, commit `telemetry:`: `telemetry/laps.py`. `LapTraceBuilder().feed(pacchetto)` restituisce i `LapTrace` dei giri appena finiti, `flush()` alla fine; `traces_from_recording(file)` li ricava da una registrazione. I pacchetti di uno stesso fotogramma (`overall_frame`) diventano un campione per auto; a fine giro il giro si ricampiona su 5 m, col cronometro del gioco e il tempo ufficiale sulla linea. Buchi oltre 25 m restano `None`, giri visti per meno di metà si scartano, i flashback cancellano i campioni annullati e il giro si ripubblica (lo stesso sessione/auto/giro sostituisce il precedente). Per le auto con telemetria privata la velocità viene dalla velocità nel mondo (pubblica), i comandi sono `None`. Sulla registrazione intera: 140 giri in circa 10 s, i tre giri lanciati della qualifica completi con 89.905, 92.087 e 91.387. Test in `tests/telemetry/test_laps.py` (17, sul campione vero e su flussi costruiti con `encode()`). 1111 test verdi.
+
+**Cose viste costruendo le tracce**:
+
+- In corsia box, all'uscita dal garage e prima del via guida il gioco, e CarStatus/CarSetups riportano le sue regolazioni: ABS acceso, TC pieno, differenziale al 90%. Quei campioni non contano per aiuti, assetto e `setup_changed`; il contesto di un giro iniziato ai box si prende quando il pilota riprende l'auto. Il gioco però guida ancora per qualche centinaio di metri dopo l'uscita dalla corsia (nella gara: da 379 a 572 m) e nessun campo lo dice: nei giri con `pit_lane` aiuti e `setup_changed` possono essere quelli del gioco. Il coach non deve confrontare giri con `pit_lane`.
+- Il gioco continua a contare la distanza un po' oltre la lunghezza della pista prima di cambiare giro: la linea si mette col tempo ufficiale.
+- Nella gara vera la ripartizione di Filippo resta al 58% per tutta la gara.
 
 **Cose viste nel campione, per A4**:
 
@@ -148,11 +155,10 @@ Aggiornato il 16 novembre 2026, ramo `area/09-coach`, worktree `../muretto-coach
 
 **Da fare** (fase A):
 
-1. A4: costruzione delle tracce (`telemetry/laps.py`): flashback, soste, giri non validi, partenza da distanza negativa, buchi; una funzione che ricava i `LapTrace` da una registrazione.
-2. A5: `TelemetryModule` pubblica `lap.completed`.
-3. A6: libreria dei giri, export e import, `[coach]` in `config.example.toml`.
-4. A7: comandi `muretto coach extract|laps|reference|export|import`.
-5. A8: verifica sulla registrazione intera, Registro, PR in bozza, CI verde.
+1. A5: `TelemetryModule` pubblica `lap.completed`.
+2. A6: libreria dei giri, export e import, `[coach]` in `config.example.toml`.
+3. A7: comandi `muretto coach extract|laps|reference|export|import`.
+4. A8: verifica sulla registrazione intera, Registro, PR in bozza, CI verde.
 
 **Dubbi aperti**:
 

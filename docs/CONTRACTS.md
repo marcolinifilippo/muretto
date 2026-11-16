@@ -4,7 +4,7 @@ Questo file descrive i tipi e le interfacce che i moduli si scambiano. L'area 0 
 
 | Cosa | Dove |
 |---|---|
-| Tipi (sezioni 1-4 e 13) | `core/types.py` |
+| Tipi (sezioni 1-4, 13 e 14) | `core/types.py` |
 | Interfacce (sezione 7) | `core/interfaces.py` |
 | Bus (sezione 8) | `core/bus.py` |
 | Configurazione (sezione 10) | `core/config.py` |
@@ -286,6 +286,7 @@ Bus interno pubblica/sottoscrivi su `asyncio` (`EventBus`). I lavori lenti (sint
 | `ptt.pressed`, `ptt.released` | telemetry | tasto "parla", nessun contenuto (`None`) |
 | `session.started`, `session.ended` | telemetry | cambio di sessione, con `SessionInfo` |
 | `lap.completed` | telemetry | `LapTrace` (sezione 13), uno per auto a ogni giro concluso |
+| `coach.summary` | coach | `CoachSummary` (sezione 14), dopo ogni giro del pilota |
 
 ## 9. Tasti (UDP Action)
 
@@ -323,6 +324,7 @@ In `core/testing.py`, senza gioco, audio o rete, e sempre uguali a parità di ar
 - `sample_race_state(player_position=6, current_lap=12, total_laps=27)`: gara asciutta a Monza con 20 vetture, nessuna sosta ancora. Il pilota ha tutti i dati; gli avversari non hanno i dati di guida e gli ultimi quattro non hanno usura, carburante ed energia, come succede online. Per le varianti usare `dataclasses.replace`.
 - `fake_game_events()`: una gara breve raccontata in `GameEvent`, con una pressione e un rilascio del tasto "parla".
 - `fake_engineer_events()`: `EngineerEvent` di tutte le priorità, con una `dedupe_key` ripetuta. I `type` e le chiavi di `data` sono esempi: quelli veri li definisce l'area 2.
+- `sample_coach_summary(lap=5)`: il coach dopo un giro a Silverstone che perde tempo alla 15 (frena presto) e alla 7 (causa sconosciuta).
 - `sample_lap_trace(length_m=1000, step_m=5, brake_at_m=400, min_speed_kph=120, lap=3)`: un `LapTrace` del pilota su un circuito inventato di un chilometro con una sola curva. Cambiando `brake_at_m` o `min_speed_kph` si ottiene un altro giro dello stesso circuito, da confrontare con il primo.
 
 ## 13. LapTrace
@@ -348,6 +350,31 @@ Un giro di un'auto, ricampionato su una griglia fissa di distanza. Lo costruisce
 - `setup: CarSetup` a inizio giro: ali, differenziale in accelerazione e in rilascio, camber, convergenza, sospensioni, barre, altezze, pressione e ripartizione dei freni, freno motore, pressioni delle gomme (`Wheels`), zavorra, carburante caricato. Dal volante in pista si cambiano solo ripartizione di frenata e differenziale in accelerazione.
 - `setup_changed`: vero se ripartizione o differenziale sono cambiati durante il giro. Quel giro mescola due regolazioni e non serve a misurarne l'effetto.
 
+## 14. Coach
+
+Il coach (area 9) confronta ogni giro del pilota con un riferimento e pubblica cosa ha trovato. I calcoli li fanno le regole del coach: le frasi le sceglie il catalogo, il modello riceve solo `text`.
+
+**CoachSummary** (su `coach.summary`, dopo ogni giro del pilota che si è potuto confrontare)
+- `timestamp`, `session_uid`, `lap`, `track_name`
+- `reference`: `chosen` (scelto con `muretto coach reference set`), `ideal` (il miglior passaggio in ogni curva tra i giri puliti della sessione), `best` (il giro migliore della sessione)
+- `lap_delta_s`: differenza sul giro intero, sopra 0 più lento; `None` per un giro visto in parte
+- `differences`: cosa rende diversi giro e riferimento, tra `track`, `weather`, `compound`, `assists`, `car`, `wings`, `fuel`
+- `findings`: tuple di `CoachFinding`, la più importante per prima
+- `text`: poche righe in inglese per il modello linguistico, entro circa 400 token. Non contiene mai la traccia del giro.
+
+**CoachFinding**: `kind` (oggi solo `time`; poi gomme, energia, regolazioni), `corner` (etichetta della curva: il numero ufficiale come `7` o `16-17`, oppure l'ordine), `loss_s` (tempo perso), `cause` (chiave, vedi sotto, `None` se nessuna regola la spiega), `data` (le misure dietro la scoperta).
+
+Cause del tempo perso: `brakes_early`, `overshoots` (frena dopo ma arriva troppo veloce e passa più piano), `slow_apex`, `late_throttle`, `slow_exit`, `line`. Le traduce la tabella `[terms.cause]` del catalogo.
+
+**Eventi `coach.*`** su `engineer.event` (le frasi stanno in `catalog/<lingua>/coach.toml`):
+
+| `type` | Priorità | Chiavi di `data` |
+|---|---|---|
+| `coach.lap_loss` | NORMAL, in gara LOW | `cause`, `corner`, `loss_s` |
+| `coach.lap_loss_time` | NORMAL, in gara LOW | `corner`, `loss_s` |
+
+Al massimo uno a fine giro, per la curva che costa di più, e solo se vale almeno `[coach] min_loss_s`. In gara solo con `[coach] speak_in_race`.
+
 ## Registro delle modifiche ai contratti
 
 - 2026-11-14: prima stesura.
@@ -360,4 +387,5 @@ Un giro di un'auto, ricampionato su una griglia fissa di distanza. Lo costruisce
 - 2026-11-15 (manutenzione, richiesta dall'area 2): `CarState` ha due campi nuovi, `tyre_damage_pct` (`Wheels`, dal campo `tyresDamage` di CarDamage) e `tyre_sets` (tuple di `TyreSet`, dal pacchetto TyreSets, solo per il pilota). Entrambi `None` se il dato manca. Nessun campo esistente cambia significato.
 - 2026-11-15 (manutenzione): sezione 3, aggiunto l'elenco dei tipi di `EngineerEvent` con priorità e chiavi di `data`, controllato da un test. Nessun tipo cambia.
 - 2026-11-16 (area 9, approvato da Filippo): sezione 13 nuova con `LapTrace`, `LapContext`, `Assists`, `CarSetup` e gli enum `TractionControl`, `BrakingAssist`, `RacingLine`; argomento del bus `lap.completed`; `sample_lap_trace()` tra gli oggetti finti. Nessun campo esistente cambia.
+- 2026-11-16 (area 9, approvato da Filippo): sezione 14 nuova con `CoachSummary`, `CoachFinding` e gli eventi `coach.*`; argomento del bus `coach.summary`; `sample_coach_summary()` tra gli oggetti finti. Nessun campo esistente cambia.
 - 2026-11-16 (area 9): sezione 13, quando arriva `lap.completed` e cosa sostituisce un giro ripubblicato dopo un flashback; avvertenza sui giri con `pit_lane`. Nessun tipo cambia.

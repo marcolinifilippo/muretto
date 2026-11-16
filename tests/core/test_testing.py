@@ -66,3 +66,13 @@ def test_sample_lap_trace_braking_later_is_faster():
     assert sample_lap_trace() == sample_lap_trace()
     early = sample_lap_trace(brake_at_m=380.0)
     assert early.time_s[-1] > sample_lap_trace().time_s[-1]
+
+
+def test_sample_coach_summary_puts_the_costliest_first():
+    from muretto.core.testing import sample_coach_summary
+
+    summary = sample_coach_summary()
+    losses = [f.loss_s for f in summary.findings]
+    assert losses == sorted(losses, reverse=True)
+    assert summary.findings[1].cause is None
+    assert len(summary.text) < 400 * 4  # about 400 tokens at most

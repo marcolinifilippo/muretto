@@ -501,6 +501,35 @@ _TRACE_CHANNELS = (
 )
 
 
+# ----------------------------------------------------------------------- coaching
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CoachFinding:
+    """One thing the coach found in a lap, measured, not worded."""
+
+    kind: str  # "time" for now; tyres, energy and wheel settings will follow
+    corner: str | None = None  # the corner's label, such as "7" or "16-17"
+    loss_s: float | None = None  # time it cost against the reference
+    cause: str | None = None  # stable key, such as "brakes_early"; None when unknown
+    data: Mapping[str, Any] = field(default_factory=dict)  # the measures behind it
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CoachSummary:
+    """What the coach knows after the player's last lap. Published by ``coach``."""
+
+    timestamp: float
+    session_uid: int | None
+    lap: int
+    track_name: str | None = None
+    reference: str | None = None  # "chosen", "ideal" or "best"; None: nothing to compare
+    lap_delta_s: float | None = None  # against the reference, whole lap
+    differences: tuple[str, ...] = ()  # what makes the lap and the reference unalike
+    findings: tuple[CoachFinding, ...] = ()  # the most valuable first
+    text: str = ""  # a few lines for the language model, about 400 tokens at most
+
+
 # -------------------------------------------------------------------------- events
 
 

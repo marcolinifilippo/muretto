@@ -13,6 +13,8 @@ from muretto.core.types import (
     ActualCompound,
     Assists,
     CarState,
+    CoachFinding,
+    CoachSummary,
     EngineerEvent,
     ErsMode,
     Flag,
@@ -341,5 +343,32 @@ def sample_lap_trace(
         wheel_slip_ratio=tuple(Wheels(0.0, 0.0, 0.0, 0.0) for _ in distance),
         wheel_slip_angle_deg=tuple(
             Wheels(3.0, 3.0, 2.0, 2.0) if c else Wheels(0.0, 0.0, 0.0, 0.0) for c in in_corner
+        ),
+    )
+
+
+def sample_coach_summary(lap: int = 5) -> CoachSummary:
+    """The coach after a lap that lost time in two corners of Silverstone."""
+    return CoachSummary(
+        timestamp=SAMPLE_TIMESTAMP,
+        session_uid=1234,
+        lap=lap,
+        track_name="Silverstone",
+        reference="ideal",
+        lap_delta_s=0.62,
+        findings=(
+            CoachFinding(
+                kind="time",
+                corner="15",
+                loss_s=0.34,
+                cause="brakes_early",
+                data={"brake_point_m": -22.0, "min_speed_kph": -6.0},
+            ),
+            CoachFinding(kind="time", corner="7", loss_s=0.18, cause=None),
+        ),
+        text=(
+            "Lap 5 against the ideal lap of the session: +0.62 s.\n"
+            "Turn 15: loses 0.34 s, brakes early (22 m before), 6 km/h slower at the apex.\n"
+            "Turn 7: loses 0.18 s, cause unknown."
         ),
     )

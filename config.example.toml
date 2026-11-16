@@ -164,3 +164,13 @@ open_report = true
 # Upper limit for the space taken by recorded sessions, in megabytes.
 # The oldest ones are removed first. 0 means no limit.
 max_size_mb = 500
+
+[coach]
+# Folder for the saved laps, relative to where muretto is started.
+library_directory = "laps"
+# Upper limit for the space taken by saved laps, in megabytes. The oldest laps
+# are removed first; reference laps never. 0 means no limit.
+max_library_mb = 200
+# Laps of the other cars: "best" keeps each car's best clean lap of a session,
+# "all" every lap, "none" nothing. The player's laps are always kept.
+save_other_cars = "best"

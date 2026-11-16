@@ -6,10 +6,12 @@ Everything here is deterministic: same arguments, same result. To vary a sample 
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterator
 
 from muretto.core.types import (
     ActualCompound,
+    Assists,
     CarState,
     EngineerEvent,
     ErsMode,
@@ -17,7 +19,9 @@ from muretto.core.types import (
     ForecastSample,
     GameEvent,
     GameEventType,
+    LapContext,
     LapRecord,
+    LapTrace,
     PitStatus,
     Priority,
     RaceState,
@@ -253,3 +257,89 @@ def fake_engineer_events(start: float = SAMPLE_TIMESTAMP) -> Iterator[EngineerEv
             data=data,
             lap=lap,
         )
+
+
+def sample_lap_trace(
+    *,
+    length_m: float = 1000.0,
+    step_m: float = 5.0,
+    brake_at_m: float = 400.0,
+    min_speed_kph: float = 120.0,
+    lap: int = 3,
+) -> LapTrace:
+    """A player lap on a made-up 1 km circuit with one corner.
+
+    Full throttle at 300 km/h, braking from ``brake_at_m`` for 100 m down to
+    ``min_speed_kph``, 100 m through the corner, then full throttle back to 300 km/h
+    at the line. Moving ``brake_at_m`` or ``min_speed_kph`` gives a different lap
+    of the same circuit, which is what a comparison needs.
+    """
+    top_kph = 300.0
+    corner_end_m = brake_at_m + 200.0
+    count = int(length_m // step_m) + 1
+    distance = tuple(i * step_m for i in range(count))
+
+    def profile(d: float) -> tuple[float, float, float, int]:  # speed, throttle, brake, gear
+        if d < brake_at_m:
+            return top_kph, 1.0, 0.0, 8
+        if d < brake_at_m + 100.0:
+            share = (d - brake_at_m) / 100.0
+            return top_kph - share * (top_kph - min_speed_kph), 0.0, 1.0 - 0.6 * share, 4
+        if d < corner_end_m:
+            return min_speed_kph, 0.3, 0.0, 3
+        share = min((d - corner_end_m) / (length_m - corner_end_m), 1.0)
+        return min_speed_kph + share * (top_kph - min_speed_kph), 1.0, 0.0, 6
+
+    samples = [profile(d) for d in distance]
+    elapsed = [0.0]
+    for i in range(1, count):
+        mean_mps = (samples[i - 1][0] + samples[i][0]) / 2 / 3.6
+        elapsed.append(elapsed[-1] + step_m / mean_mps)
+    radius = length_m / (2 * math.pi)
+    angles = [d / radius for d in distance]
+    in_corner = [brake_at_m + 100.0 <= d < corner_end_m for d in distance]
+    return LapTrace(
+        context=LapContext(
+            car_index=2,
+            lap=lap,
+            is_player=True,
+            driver_name="Leclerc",
+            team="Ferrari",
+            session_uid=1234,
+            session_type=SessionType.TIME_TRIAL,
+            track_id=0,
+            track_name="Sample circuit",
+            track_length_m=length_m,
+            lap_time_ms=round(elapsed[-1] * 1000),
+            valid=True,
+            pit_lane=False,
+            weather=Weather.CLEAR,
+            track_temp_c=32.0,
+            air_temp_c=24.0,
+            compound_visual=VisualCompound.SOFT,
+            compound_actual=ActualCompound.C4,
+            tyre_age_laps=2,
+            fuel_kg=10.0,
+            assists=Assists(anti_lock_brakes=False, automatic_gears=False),
+            setup_changed=False,
+        ),
+        step_m=step_m,
+        distance_m=distance,
+        time_s=tuple(elapsed),
+        speed_kph=tuple(s[0] for s in samples),
+        throttle=tuple(s[1] for s in samples),
+        brake=tuple(s[2] for s in samples),
+        steer=tuple(0.4 if c else 0.0 for c in in_corner),
+        gear=tuple(s[3] for s in samples),
+        x_m=tuple(radius * math.cos(a) for a in angles),
+        y_m=tuple(0.0 for _ in distance),
+        z_m=tuple(radius * math.sin(a) for a in angles),
+        drs_open=tuple(d < brake_at_m - 100.0 for d in distance),
+        ers_store_pct=tuple(80.0 - 20.0 * d / length_m for d in distance),
+        ers_mode=tuple(ErsMode.MEDIUM for _ in distance),
+        tyre_surface_temp_c=tuple(Wheels(95.0, 95.0, 92.0, 92.0) for _ in distance),
+        wheel_slip_ratio=tuple(Wheels(0.0, 0.0, 0.0, 0.0) for _ in distance),
+        wheel_slip_angle_deg=tuple(
+            Wheels(3.0, 3.0, 2.0, 2.0) if c else Wheels(0.0, 0.0, 0.0, 0.0) for c in in_corner
+        ),
+    )

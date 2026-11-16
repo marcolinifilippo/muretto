@@ -1,0 +1,176 @@
+# Area 9 — Coach di guida
+
+**Obiettivo**: dire al pilota, con dati misurati curva per curva, dove perde tempo, dove consuma le gomme, dove usa male l'energia e quali regolazioni dal volante conviene provare.
+
+È uno degli obiettivi principali del progetto (decisione di Filippo del 16 novembre 2026). Sostituisce la voce "coaching curva per curva" che in `docs/PLAN.md` era tra le idee per dopo.
+
+**Dipende da**: aree 0 e 1 (con aggiunte alla telemetria, vedi sotto), 3 e 4 per voce e domande, 6 per il report.
+
+## Principio
+
+Lo stesso del resto del progetto: **i calcoli li fa il codice, il modello linguistico riceve solo le conclusioni**. Un giro sono migliaia di campioni: al modello non arriva mai una traccia grezza, ma un "riassunto del coach" di poche righe con le scoperte più pesanti. Così tutto continua a girare sui piani gratuiti. Gran parte del coach deve funzionare anche senza modello: le scoperte si calcolano e si dicono con frasi del catalogo.
+
+## Riferimenti: con chi ci si confronta
+
+Tre riferimenti, in ordine di preferenza configurabile:
+
+1. **Riferimento esterno**: il giro di qualcun altro più veloce. Si ottiene in due modi:
+   - catturato in sessione: il gioco manda posizione, velocità, gas, freno, sterzo e marcia di tutte le auto, quindi il giro di un'IA forte, dell'amico o di un avversario online (se ha la telemetria pubblica) si può salvare come riferimento;
+   - importato da file: un giro esportato da un altro utente di muretto.
+2. **Giro ideale proprio**: il miglior passaggio in ogni curva tra tutti i propri giri, messi in fila. Mostra quanto tempo c'è già nelle proprie mani.
+3. **Proprio giro migliore**.
+
+Un riferimento esterno si confronta solo dove ha senso. Vanno registrati con ogni giro, e controllati prima del confronto: pista, asciutto o bagnato, mescola, auto, aiuti attivi, assetto. Se differiscono va detto. Filippo guida col controller: con chi usa il volante si confrontano i risultati (punti di frenata, velocità minime, traiettoria), non i comandi.
+
+Da verificare con una registrazione: se nelle prove a tempo il gioco manda anche i dati dell'auto fantasma.
+
+## Cosa costruire
+
+Sei fasi, ognuna consegnabile e utile da sola.
+
+### Fase A — Le tracce dei giri
+
+- Parser dei pacchetti che oggi sono ignorati e servono qui: Motion (posizione di tutte le auto), MotionEx (slittamento delle ruote del pilota), CarSetups (regolazioni), ed eventualmente TimeTrial. Disposizione dei campi da controllare sulla specifica EA e sulle registrazioni vere.
+- `LapTrace`: un giro di un'auto come serie di campioni su una griglia fissa di distanza. Per ogni punto: tempo trascorso, velocità, gas, freno, sterzo, marcia, posizione in pista. Per il pilota anche slittamento e temperatura delle quattro ruote, energia in batteria e modalità, DRS.
+- Dati di contorno del giro: pista, tipo di sessione, mescola ed età delle gomme, carburante, meteo, aiuti attivi, ripartizione di frenata e differenziale, validità del giro, auto.
+- Nuovo argomento del bus `lap.completed` con il `LapTrace`, pubblicato a fine giro. I campioni ad alta frequenza non passano da `state.updated`. È una modifica ai contratti: commit `core:` e `docs/CONTRACTS.md` aggiornato.
+- Libreria dei giri su disco, in una cartella locale esclusa da git, con un limite di spazio. Formato compatto e documentato.
+- Esporta e importa un giro di riferimento come file unico.
+- Comandi: elenco dei giri salvati, scelta del riferimento per una pista.
+
+### Fase B — Curve e confronto sul tempo
+
+- Divisione della pista in curve: automatica dalla traccia (frenate e minimi di velocità), con i numeri ufficiali delle curve quando i dati della pista sono disponibili.
+- Per ogni curva, rispetto al riferimento: punto di frenata, durata e intensità della frenata, velocità minima, punto di ritorno al gas, velocità d'uscita, marcia, traiettoria, **tempo perso o guadagnato**.
+- Classifica delle curve per tempo perso, e una causa probabile per ciascuna (frena presto, entra piano, torna tardi sul gas, traiettoria diversa).
+
+### Fase C — Gomme
+
+- Per curva e per ruota: bloccaggi in frenata, pattinamento in uscita, scivolamento laterale, picchi di temperatura.
+- Un indice di "fatica" della gomma per curva, da confrontare con l'usura misurata a fine giro.
+- Classifica delle curve che costano più gomma, confronto tra i propri giri gentili e aggressivi e con il riferimento.
+
+### Fase D — Energia
+
+- Mappa di dove la batteria si scarica e si ricarica lungo il giro.
+- Segnalazione degli usi poco redditizi e confronto con il riferimento quando i suoi dati di energia sono disponibili.
+
+### Fase E — Regolazioni dal volante
+
+- Solo ciò che si cambia in pista: ripartizione di frenata e differenziale in accelerazione. Verificare cosa permette davvero F1 25.
+- Regole semplici e dichiarate come indicazioni, non certezze. Esempi: bloccaggi anteriori ricorrenti, ripartizione più verso il posteriore; posteriore instabile in frenata, più verso l'anteriore; pattinamento in uscita e usura posteriore, differenziale più aperto.
+- **Misura dell'effetto**: dopo un cambio, confrontare i giri prima e dopo (bloccaggi, pattinamenti, tempo) e dirlo al pilota. È la parte che rende credibile il consiglio.
+
+### Fase F — Come lo dice
+
+- A fine giro, al massimo **un** consiglio: quello che vale più tempo. Evento `coach.*` per la radio, con frasi italiane nel catalogo.
+- In gara: priorità bassa e disattivabile. In prove libere e prove a tempo: più loquace.
+- Domande a voce: le domande sulla guida ("dove perdo", "dove consumo le gomme", "dove sbaglio con l'energia", "cosa cambio") ricevono il **riassunto del coach** al posto del riassunto di gara. Al massimo circa 400 token, da 5 a 8 scoperte. Risposte locali senza modello per le più comuni.
+- Report di fine sessione: sezione coach con velocità sulla distanza sovrapposta al riferimento e mappa delle perdite per curva.
+
+## Fuori dallo scopo
+
+Suggerimenti in tempo reale del tipo "frena adesso" (idea per dopo). Assetto da box: ali, sospensioni, pressioni. Dati della Formula 1 reale. Analisi video.
+
+## Da riusare
+
+- Dati delle curve per pista di TracingInsights (Apache-2.0), già citati in `THIRD_PARTY_NOTICES.md` per i tempi ai box.
+- Solo idee, niente codice: apexmind-f1-coach (AGPL) e AiMotor (commerciale). Vedi `docs/SOURCES.md`.
+
+## Dati per sviluppare
+
+Le registrazioni contengono tutti i pacchetti, quindi si lavora senza console. Oggi c'è la gara di Silverstone (sette giri). Servono da Filippo:
+
+1. Prova a tempo o prove libere, una sola pista, almeno dieci giri: alcuni tirati, alcuni volutamente sbagliati (frenata lunga, gas troppo presto).
+2. Una sessione con un riferimento più veloce in pista: l'amico con telemetria pubblica, oppure IA a difficoltà alta.
+3. Una sessione con un cambio di ripartizione di frenata a metà.
+
+Versioni ridotte entrano nei dati di prova, come per l'area 1.
+
+## Vincoli
+
+- Nessuna traccia grezza al modello. Riassunto del coach entro circa 400 token.
+- Deve pesare poco: sul PC dell'amico gira accanto al gioco. L'analisi parte a fine giro, non a ogni campione.
+- Dati mancanti (avversari con telemetria limitata, pacchetti persi): il giro si scarta o si usa in parte, senza inventare.
+- Tutto su macOS e Windows.
+
+## Fatto quando
+
+- **A**: da una registrazione vera escono i `LapTrace` di tutti i giri del pilota e di almeno un'altra auto; un giro esportato si reimporta.
+- **B**: sulla registrazione con giri volutamente sbagliati, il coach indica le curve giuste e la causa giusta. Filippo conferma che corrisponde a ciò che ha fatto.
+- **C**: le curve indicate come più pesanti per le gomme corrispondono ai giri con più usura misurata.
+- **D**: la mappa dell'energia di un giro corrisponde a quando Filippo ha usato il tasto.
+- **E**: dopo il cambio di ripartizione registrato, il coach riporta l'effetto con numeri.
+- **F**: in una sessione vera, a fine giro arriva un consiglio sensato a voce, e le tre domande di Filippo ("dove sto sbagliando", "dove consumo di più le gomme", "dove sbaglio con l'energia") ricevono una risposta basata sui dati.
+- Test su registrazioni vere per ogni fase, senza console e senza rete.
+- `docs/PLAN.md` aggiornato: area 9 nella tabella, coaching e prove a tempo dentro lo scopo.
+
+## Decisioni aperte
+
+- Passo della griglia di distanza.
+- Solo Python standard oppure `numpy` come dipendenza facoltativa `coach`.
+- Quanto parla il coach in gara.
+- Da quale pista cominciare.
+
+## Registro
+
+Aggiornato il 16 novembre 2026, ramo `area/09-coach`, worktree `../muretto-coach`. **Fase A finita**; fasi B-F da fare.
+
+**Decisioni prese con Filippo (16/11/2026)**:
+
+- L'area 9 tocca `src/muretto/telemetry/`, che è dell'area 1 (chiusa), solo per leggere i pacchetti nuovi, costruire le tracce (`telemetry/laps.py`) e pubblicare `lap.completed`, con commit `telemetry:`. Tutto il resto sta in `src/muretto/coach/`.
+- Passo della griglia 5 m. Solo Python standard, niente `numpy`.
+- Giri in file `.mulap` (formato in `docs/formats/mulap.md`), uguali per libreria ed export. Cartella `laps/` esclusa da git, 200 MB al massimo, mai cancellati i riferimenti.
+- Campione di prova da 3,5 MB in `tests/coach/data/`.
+- Si comincia da Silverstone. Quanto parla il coach in gara si decide nella fase F.
+
+**Fatto** (fase A, provato su macOS con Python 3.12; non provato su Windows né con la console accesa):
+
+- `core:` `LapTrace`, `LapContext`, `Assists`, `CarSetup` in `core/types.py`, argomento `lap.completed`, `sample_lap_trace()` in `core/testing.py`, `coach` in `RUNTIME_AREAS` (`app.py`). `CONTRACTS.md` sezioni 8, 10, 11, 12 e 13.
+- `telemetry/packets.py` legge Motion, MotionEx, CarSetups, TimeTrial e gli aiuti di Session. Disposizione dal file "F1 25 Telemetry Output Structures.txt" della pagina EA (si apre solo da un browser vero, ai client automatici risponde 403). Nessuno scarto sulla registrazione intera.
+- `telemetry/laps.py`: `LapTraceBuilder` (un campione per auto a ogni fotogramma, ricampionamento a fine giro, buchi oltre 25 m lasciati vuoti, giri visti per meno di metà scartati, flashback, corsia box) e `traces_from_recording()`. `TelemetryModule` pubblica su `lap.completed`. Costo sul Mac: 0,3% di un core, circa 9 ms a fine giro.
+- `coach/`: `lapfile.py` (file `.mulap`), `library.py` (`LapLibrary`: cartella per pista, riferimenti in `references.json`, limite di spazio, export e import), `module.py` (`CoachModule` e `LapKeeper`: tutti i giri del pilota, per le altre auto il miglior giro pulito della sessione), `commands.py` (`muretto coach extract|laps|reference|export|import`), `config.py` (`[coach]` in `config.example.toml`). README: comandi e sezione "Saved laps".
+- Criterio "Fatto quando" della fase A verificato sulla registrazione intera di Silverstone: escono i giri del pilota (qualifica giro 1, gara giri 1-7) e di altre 19 auto; i 140 giri esportati e reimportati tornano con lo stesso contesto e i valori entro l'arrotondamento del formato.
+- `docs/PLAN.md`: area 9 nella tabella, coach e prove a tempo dentro lo scopo, traguardo T7.
+
+Per verificare:
+
+```
+uv sync --all-extras
+uv run pytest                     # 1150 test, circa un minuto
+uv run ruff check . && uv run ruff format --check .
+uv run muretto coach extract tests/coach/data/silverstone_laps.murec.gz
+uv run muretto coach laps         # tre giri lanciati: Leclerc 1:29.905, Tsunoda, Hulkenberg
+uv run muretto run                # in un terminale, e nell'altro:
+uv run muretto replay tests/coach/data/silverstone_laps.murec.gz --speed 5
+```
+
+Con `muretto run` il log scrive `Lap trace: LECLERC lap 1, 89.905 s, 1179 of 1179 points` e il giro finisce in `laps/silverstone/`.
+
+**Note per chi riparte**:
+
+- Il tempo dei campioni viene dal cronometro del gioco (LapData), mai dall'orario di arrivo: dopo un buco di Wi-Fi i pacchetti arrivano tutti insieme (nella gara vera: 3,9 s senza niente attorno alla linea del giro 3).
+- Un giro comincia quando la distanza torna vicino a zero, non al cambio di numero: in qualifica il giro di lancio è "giro 1" con distanza negativa e il giro lanciato tiene lo stesso numero. Il giro 1 di gara parte dalla griglia, a 121 m.
+- In corsia box, all'uscita dal garage e prima del via guida il gioco e riporta le sue regolazioni (ABS acceso, TC pieno, differenziale al 90%): quei campioni non contano. Il gioco guida ancora per qualche centinaio di metri dopo l'uscita dai box senza dirlo, quindi **il coach non deve confrontare giri con `pit_lane`**, e deve confrontare solo giri `complete` e `valid`.
+- Lo slittamento laterale arriva in radianti (la specifica non lo dice) e in `LapTrace` è in gradi. Slittamento longitudinale: -1 ruota bloccata, oltre 0 pattinamento (fino a 3,4 visto).
+- Anche le auto dell'IA mandano telemetria, ERS e assetto completi. Online, chi ha la telemetria privata (`your_telemetry` 0) ha solo posizione e velocità.
+- Nella gara vera la ripartizione di Filippo resta al 58% per tutta la gara. Aiuti: cambio manuale, linea ideale completa, TC e ABS spenti.
+- `test_heavy_packet_loss_still_gives_the_same_race` (area 1) ora estrae a caso solo tra i pacchetti che lo stato usa: con i pacchetti nuovi il seme 3 perdeva l'ultimo giro per caso.
+
+**Da fare** (fase B, curve e confronto sul tempo):
+
+1. Divisione della pista in curve dalla traccia (frenate e minimi di velocità), provata sui tre giri lanciati del campione; poi i numeri ufficiali delle curve da TracingInsights (Apache-2.0, già in `THIRD_PARTY_NOTICES.md`).
+2. Per curva, rispetto al riferimento: punto e intensità della frenata, velocità minima, ritorno al gas, velocità d'uscita, marcia, traiettoria, tempo perso o guadagnato (differenza di `time_s` tra ingresso e uscita).
+3. Scelta automatica del riferimento: quello scelto con `coach reference set`, altrimenti il giro ideale proprio, altrimenti il proprio migliore; confronto solo tra giri confrontabili (pista, mescola, meteo, aiuti), dicendo cosa differisce.
+4. Classifica delle curve per tempo perso con la causa probabile.
+5. Servono da Filippo le registrazioni elencate in "Dati per sviluppare", soprattutto la n. 1 (dieci giri, alcuni sbagliati apposta): il criterio della fase B si verifica solo lì.
+
+**Dubbi aperti**:
+
+- Formato UDP 2026 (Season Pack): ha dimensioni diverse quasi ovunque e muretto legge solo il 2025. Secondo EA chi non ha mai giocato a F1 25 prima riceve il 2026 in automatico: se è il caso dell'amico, muretto da lui non legge nulla. Riguarda le aree 1 e 7.
+- Prove a tempo: non c'è ancora una registrazione, quindi non si sa se il gioco manda i dati dell'auto fantasma. `PacketTimeTrial` è letto ma non ancora usato.
+- Quanto parla il coach in gara (fase F).
+
+**Richieste ad altre aree**:
+
+- Aree 1 e 7: decidere cosa fare col formato 2026 (leggerlo, oppure spiegare nella guida come impostare il 2025 nel gioco).

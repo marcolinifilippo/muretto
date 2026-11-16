@@ -202,11 +202,26 @@ class _SessionTail:
     pit_rejoin_position: U8
 
 
+@dataclass(frozen=True, slots=True)
+class _SessionAssists:
+    steering_assist: U8  # 0 off, 1 on
+    braking_assist: U8  # 0 off, 1 low, 2 medium, 3 high
+    gearbox_assist: U8  # 1 manual, 2 manual with suggested gear, 3 automatic
+    pit_assist: U8
+    pit_release_assist: U8
+    ers_assist: U8
+    drs_assist: U8
+    dynamic_racing_line: U8  # 0 off, 1 corners only, 2 full
+    dynamic_racing_line_type: U8  # 0 2D, 1 3D
+
+
 _SESSION_HEAD = Layout(_SessionHead)
 _MARSHAL_ZONE = Layout(MarshalZone)
 _SESSION_MID = Layout(_SessionMid)
 _FORECAST = Layout(ForecastEntry)
 _SESSION_TAIL = Layout(_SessionTail)
+_SESSION_ASSISTS = Layout(_SessionAssists)
+_SESSION_ASSISTS_FIELDS = tuple(field.name for field in dataclasses.fields(_SessionAssists))
 MAX_MARSHAL_ZONES = 21
 MAX_FORECAST_SAMPLES = 64
 
@@ -237,7 +252,17 @@ class PacketSession:
     pit_window_ideal_lap: int
     pit_window_latest_lap: int
     pit_rejoin_position: int
-    # The rest of the packet (assists, rules, weekend structure) is not read.
+    # Assists of the player, see _SessionAssists for the values. Zero when not set.
+    steering_assist: int = 0
+    braking_assist: int = 0
+    gearbox_assist: int = 0
+    pit_assist: int = 0
+    pit_release_assist: int = 0
+    ers_assist: int = 0
+    drs_assist: int = 0
+    dynamic_racing_line: int = 0
+    dynamic_racing_line_type: int = 0
+    # The rest of the packet (rules, weekend structure) is not read.
 
 
 # ------------------------------------------------------------------------- lap data
@@ -726,10 +751,163 @@ class PacketFinalClassification:
     cars: tuple[FinalClassification, ...]  # always 22 slots, only the first ones in use
 
 
+# --------------------------------------------------------------------------- motion
+
+NORMALISED_I16 = 32767.0  # forward and right directions are sent as int16 / 32767
+
+
+@dataclass(frozen=True, slots=True)
+class CarMotion:
+    world_position_x_m: F32
+    world_position_y_m: F32  # up
+    world_position_z_m: F32
+    world_velocity_x_mps: F32
+    world_velocity_y_mps: F32
+    world_velocity_z_mps: F32
+    world_forward_dir_x: I16  # normalised, divide by NORMALISED_I16
+    world_forward_dir_y: I16
+    world_forward_dir_z: I16
+    world_right_dir_x: I16
+    world_right_dir_y: I16
+    world_right_dir_z: I16
+    g_force_lateral: F32
+    g_force_longitudinal: F32
+    g_force_vertical: F32
+    yaw_rad: F32
+    pitch_rad: F32
+    roll_rad: F32
+
+
+_CAR_MOTION = Layout(CarMotion)
+
+
+@dataclass(frozen=True, slots=True)
+class PacketMotion:
+    header: Header
+    cars: tuple[CarMotion, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class MotionEx:
+    """Extra motion data of the player's car only. Wheel arrays: RL, RR, FL, FR."""
+
+    suspension_position: PerWheelF32
+    suspension_velocity: PerWheelF32
+    suspension_acceleration: PerWheelF32
+    wheel_speed: PerWheelF32
+    wheel_slip_ratio: PerWheelF32
+    wheel_slip_angle: PerWheelF32  # radians: no unit in the specification, about +-0.3 in a race
+    wheel_lat_force: PerWheelF32
+    wheel_long_force: PerWheelF32
+    height_of_cog_above_ground: F32
+    local_velocity_x_mps: F32
+    local_velocity_y_mps: F32
+    local_velocity_z_mps: F32
+    angular_velocity_x: F32  # rad/s
+    angular_velocity_y: F32
+    angular_velocity_z: F32
+    angular_acceleration_x: F32  # rad/s/s
+    angular_acceleration_y: F32
+    angular_acceleration_z: F32
+    front_wheels_angle_rad: F32
+    wheel_vert_force: PerWheelF32
+    front_aero_height: F32
+    rear_aero_height: F32
+    front_roll_angle: F32
+    rear_roll_angle: F32
+    chassis_yaw_rad: F32  # relative to the direction of motion
+    chassis_pitch_rad: F32
+    wheel_camber_rad: PerWheelF32
+    wheel_camber_gain_rad: PerWheelF32
+
+
+_MOTION_EX = Layout(MotionEx)
+
+
+@dataclass(frozen=True, slots=True)
+class PacketMotionEx:
+    header: Header
+    car: MotionEx  # the player's car
+
+
+# ----------------------------------------------------------------------- car setups
+
+
+@dataclass(frozen=True, slots=True)
+class CarSetup:
+    front_wing: U8
+    rear_wing: U8
+    on_throttle_pct: U8  # differential on throttle
+    off_throttle_pct: U8  # differential off throttle
+    front_camber: F32
+    rear_camber: F32
+    front_toe: F32
+    rear_toe: F32
+    front_suspension: U8
+    rear_suspension: U8
+    front_anti_roll_bar: U8
+    rear_anti_roll_bar: U8
+    front_ride_height: U8
+    rear_ride_height: U8
+    brake_pressure_pct: U8
+    brake_bias_pct: U8
+    engine_braking_pct: U8
+    tyre_pressure_rl_psi: F32  # this record names the wheels one by one, in game order
+    tyre_pressure_rr_psi: F32
+    tyre_pressure_fl_psi: F32
+    tyre_pressure_fr_psi: F32
+    ballast: U8
+    fuel_load_kg: F32
+
+
+_CAR_SETUP = Layout(CarSetup)
+
+
+@dataclass(frozen=True, slots=True)
+class PacketCarSetups:
+    header: Header
+    cars: tuple[CarSetup, ...]
+    next_front_wing: float  # front wing after the next pit stop, player only
+
+
+# ----------------------------------------------------------------------- time trial
+
+
+@dataclass(frozen=True, slots=True)
+class TimeTrialDataSet:
+    car_index: U8
+    team_id: U8
+    lap_time_ms: U32
+    sector1_ms: U32
+    sector2_ms: U32
+    sector3_ms: U32
+    traction_control: U8  # 0 off, 1 on
+    gearbox_assist: U8  # 0 off, 1 on
+    anti_lock_brakes: U8  # 0 off, 1 on
+    equal_car_performance: U8  # 0 realistic, 1 equal
+    custom_setup: U8
+    valid: U8
+
+
+_TIME_TRIAL_SET = Layout(TimeTrialDataSet)
+
+
+@dataclass(frozen=True, slots=True)
+class PacketTimeTrial:
+    header: Header
+    player_session_best: TimeTrialDataSet
+    personal_best: TimeTrialDataSet
+    rival: TimeTrialDataSet
+
+
 # --------------------------------------------------------------------------- parser
 
 Packet = (
-    PacketSession
+    PacketMotion
+    | PacketMotionEx
+    | PacketCarSetups
+    | PacketTimeTrial
+    | PacketSession
     | PacketLapData
     | PacketEvent
     | PacketParticipants
@@ -756,6 +934,7 @@ def _parse_session(header: Header, data: bytes) -> PacketSession:
     )
     offset += MAX_FORECAST_SAMPLES * _FORECAST.size
     tail = _SESSION_TAIL.unpack(data, offset)
+    assists = _SESSION_ASSISTS.unpack(data, offset + _SESSION_TAIL.size)
     return PacketSession(
         header=header,
         weather=head.weather,
@@ -781,6 +960,7 @@ def _parse_session(header: Header, data: bytes) -> PacketSession:
         pit_window_ideal_lap=tail.pit_window_ideal_lap,
         pit_window_latest_lap=tail.pit_window_latest_lap,
         pit_rejoin_position=tail.pit_rejoin_position,
+        **{name: getattr(assists, name) for name in _SESSION_ASSISTS_FIELDS},
     )
 
 
@@ -846,15 +1026,34 @@ def _parse_final_classification(header: Header, data: bytes) -> PacketFinalClass
     )
 
 
+def _parse_motion(header: Header, data: bytes) -> PacketMotion:
+    return PacketMotion(header, _CAR_MOTION.unpack_array(data, _H, NUM_CARS))
+
+
+def _parse_motion_ex(header: Header, data: bytes) -> PacketMotionEx:
+    return PacketMotionEx(header, _MOTION_EX.unpack(data, _H))
+
+
+def _parse_car_setups(header: Header, data: bytes) -> PacketCarSetups:
+    cars = _CAR_SETUP.unpack_array(data, _H, NUM_CARS)
+    (next_front_wing,) = struct.unpack_from("<f", data, _H + NUM_CARS * _CAR_SETUP.size)
+    return PacketCarSetups(header, cars, next_front_wing)
+
+
+def _parse_time_trial(header: Header, data: bytes) -> PacketTimeTrial:
+    best, personal, rival = _TIME_TRIAL_SET.unpack_array(data, _H, 3)
+    return PacketTimeTrial(header, best, personal, rival)
+
+
 # Packet id -> (exact size in bytes, parser). A parser of None means "known, not used":
 # for those the size is not checked.
 _FORMAT_2025: dict[int, tuple[int, Any]] = {
-    PacketId.MOTION: (0, None),
+    PacketId.MOTION: (1349, _parse_motion),
     PacketId.SESSION: (753, _parse_session),
     PacketId.LAP_DATA: (1285, _parse_lap_data),
     PacketId.EVENT: (45, _parse_event),
     PacketId.PARTICIPANTS: (1284, _parse_participants),
-    PacketId.CAR_SETUPS: (0, None),
+    PacketId.CAR_SETUPS: (1133, _parse_car_setups),
     PacketId.CAR_TELEMETRY: (1352, _parse_car_telemetry),
     PacketId.CAR_STATUS: (1239, _parse_car_status),
     PacketId.FINAL_CLASSIFICATION: (1042, _parse_final_classification),
@@ -862,8 +1061,8 @@ _FORMAT_2025: dict[int, tuple[int, Any]] = {
     PacketId.CAR_DAMAGE: (1041, _parse_car_damage),
     PacketId.SESSION_HISTORY: (1460, _parse_session_history),
     PacketId.TYRE_SETS: (231, _parse_tyre_sets),
-    PacketId.MOTION_EX: (0, None),
-    PacketId.TIME_TRIAL: (0, None),
+    PacketId.MOTION_EX: (273, _parse_motion_ex),
+    PacketId.TIME_TRIAL: (101, _parse_time_trial),
     PacketId.LAP_POSITIONS: (0, None),
 }
 
@@ -963,6 +1162,9 @@ def encode(packet: Packet) -> bytes:
             + _SESSION_MID.pack(mid)
             + _padded(_FORECAST, packet.forecast, MAX_FORECAST_SAMPLES)
             + _SESSION_TAIL.pack(tail)
+            + _SESSION_ASSISTS.pack(
+                _SessionAssists(*(getattr(packet, name) for name in _SESSION_ASSISTS_FIELDS))
+            )
         )
     elif isinstance(packet, PacketLapData):
         body = _padded(_LAP_DATA, packet.cars, NUM_CARS) + bytes([NO_CAR, NO_CAR])
@@ -1003,6 +1205,19 @@ def encode(packet: Packet) -> bytes:
         )
     elif isinstance(packet, PacketFinalClassification):
         body = bytes([packet.num_cars]) + _padded(_FINAL_CLASSIFICATION, packet.cars, NUM_CARS)
+    elif isinstance(packet, PacketMotion):
+        body = _padded(_CAR_MOTION, packet.cars, NUM_CARS)
+    elif isinstance(packet, PacketMotionEx):
+        body = _MOTION_EX.pack(packet.car)
+    elif isinstance(packet, PacketCarSetups):
+        body = _padded(_CAR_SETUP, packet.cars, NUM_CARS) + struct.pack(
+            "<f", packet.next_front_wing
+        )
+    elif isinstance(packet, PacketTimeTrial):
+        body = b"".join(
+            _TIME_TRIAL_SET.pack(one)
+            for one in (packet.player_session_best, packet.personal_best, packet.rival)
+        )
     else:  # pragma: no cover - every Packet type is handled above
         raise TypeError(f"cannot encode {type(packet).__name__}")
     return (header + body).ljust(size, b"\x00")

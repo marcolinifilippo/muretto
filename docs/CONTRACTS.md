@@ -4,7 +4,7 @@ Questo file descrive i tipi e le interfacce che i moduli si scambiano. L'area 0 
 
 | Cosa | Dove |
 |---|---|
-| Tipi (sezioni 1-4) | `core/types.py` |
+| Tipi (sezioni 1-4 e 13) | `core/types.py` |
 | Interfacce (sezione 7) | `core/interfaces.py` |
 | Bus (sezione 8) | `core/bus.py` |
 | Configurazione (sezione 10) | `core/config.py` |
@@ -285,6 +285,7 @@ Bus interno pubblica/sottoscrivi su `asyncio` (`EventBus`). I lavori lenti (sint
 | `radio.control` | conversation | comando per la radio, una stringa: `repeat` (ripeti l'ultimo messaggio), `mute` e `unmute` (silenzio radio), `less` e `more` (loquacità di un livello in meno o in più per la sessione: essential, normal, full). La radio conferma a voce; un valore sconosciuto finisce nel log e viene ignorato |
 | `ptt.pressed`, `ptt.released` | telemetry | tasto "parla", nessun contenuto (`None`) |
 | `session.started`, `session.ended` | telemetry | cambio di sessione, con `SessionInfo` |
+| `lap.completed` | telemetry | `LapTrace` (sezione 13), uno per auto a ogni giro concluso |
 
 ## 9. Tasti (UDP Action)
 
@@ -299,7 +300,7 @@ Assegnazione predefinita, modificabile da configurazione. L'azione 1 è `telemet
 
 ## 10. Configurazione
 
-Un solo file `config.toml` locale, escluso da git. Nella repo c'è `config.example.toml`. Sezioni previste: `[driver]`, `[telemetry]`, `[logging]`, `[strategy]`, `[radio]`, `[audio]`, `[conversation]`, `[llm]`, `[dashboard]`, `[report]`, `[discord]`. Ogni area aggiunge e documenta le proprie chiavi in `config.example.toml`.
+Un solo file `config.toml` locale, escluso da git. Nella repo c'è `config.example.toml`. Sezioni previste: `[driver]`, `[telemetry]`, `[logging]`, `[strategy]`, `[radio]`, `[audio]`, `[conversation]`, `[llm]`, `[dashboard]`, `[report]`, `[discord]`, `[coach]`. Ogni area aggiunge e documenta le proprie chiavi in `config.example.toml`.
 
 - Il file si cerca in quest'ordine: opzione `--config`, variabile d'ambiente `MURETTO_CONFIG`, `./config.toml`. Se manca valgono i valori predefiniti.
 - `core` conosce solo le proprie sezioni: `config.driver` (`name`, `language`), `config.telemetry` (`host`, `port`, `publish_hz`, `ptt_action`, `recordings_directory`), `config.logging` (`level`, `directory`).
@@ -310,7 +311,7 @@ Un solo file `config.toml` locale, escluso da git. Nella repo c'è `config.examp
 
 Un'area si collega al programma definendo, nel proprio `src/muretto/<area>/__init__.py`, una o entrambe queste funzioni. Non serve toccare `app.py` o `cli.py`.
 
-- `create_module(ctx) -> Module`: restituisce la parte dell'area che gira durante `muretto run`. `ctx` è un `AppContext` con `config`, `bus` e `catalog`. Il modulo ha due metodi: `async start()` (si sottoscrive al bus e avvia i propri task, deve tornare subito) e `async stop()` (li ferma e rilascia dispositivi e porte). I moduli partono nell'ordine telemetry, strategy, radio, conversation, dashboard, report e si fermano al contrario. Un'area senza `create_module`, o che non si riesce a importare, viene saltata con un avviso.
+- `create_module(ctx) -> Module`: restituisce la parte dell'area che gira durante `muretto run`. `ctx` è un `AppContext` con `config`, `bus` e `catalog`. Il modulo ha due metodi: `async start()` (si sottoscrive al bus e avvia i propri task, deve tornare subito) e `async stop()` (li ferma e rilascia dispositivi e porte). I moduli partono nell'ordine telemetry, strategy, radio, conversation, dashboard, report, coach e si fermano al contrario. Un'area senza `create_module`, o che non si riesce a importare, viene saltata con un avviso.
 - `register_cli(subparsers)`: aggiunge sottocomandi a `muretto` con `argparse`. Ogni sottocomando imposta `func` a una funzione che riceve gli argomenti e restituisce il codice d'uscita. `sim` e `replay` hanno un segnaposto che sparisce quando l'area 1 li registra.
 
 L'`__init__.py` di un'area deve restare leggero: le librerie pesanti si importano dentro `create_module` o dentro il comando, non in cima al file, perché ogni avvio di `muretto` importa tutte le aree.
@@ -322,6 +323,30 @@ In `core/testing.py`, senza gioco, audio o rete, e sempre uguali a parità di ar
 - `sample_race_state(player_position=6, current_lap=12, total_laps=27)`: gara asciutta a Monza con 20 vetture, nessuna sosta ancora. Il pilota ha tutti i dati; gli avversari non hanno i dati di guida e gli ultimi quattro non hanno usura, carburante ed energia, come succede online. Per le varianti usare `dataclasses.replace`.
 - `fake_game_events()`: una gara breve raccontata in `GameEvent`, con una pressione e un rilascio del tasto "parla".
 - `fake_engineer_events()`: `EngineerEvent` di tutte le priorità, con una `dedupe_key` ripetuta. I `type` e le chiavi di `data` sono esempi: quelli veri li definisce l'area 2.
+- `sample_lap_trace(length_m=1000, step_m=5, brake_at_m=400, min_speed_kph=120, lap=3)`: un `LapTrace` del pilota su un circuito inventato di un chilometro con una sola curva. Cambiando `brake_at_m` o `min_speed_kph` si ottiene un altro giro dello stesso circuito, da confrontare con il primo.
+
+## 13. LapTrace
+
+Un giro di un'auto, ricampionato su una griglia fissa di distanza. Lo costruisce `telemetry` a fine giro e lo pubblica su `lap.completed`; lo usa il coach (area 9). I campioni ad alta frequenza non passano mai da `state.updated`.
+
+**LapTrace**
+- `context: LapContext`, `step_m` (passo della griglia), `distance_m` con `distance_m[i] = i * step_m`.
+- Un canale è una tupla con un valore per punto della griglia: `time_s` (dalla linea di partenza), `speed_kph`, `throttle` e `brake` (da 0 a 1), `steer` (da -1 a 1), `gear`, `x_m`, `y_m`, `z_m` (posizione nel sistema del gioco: `y` verso l'alto).
+- Canali che possono mancare per intero (`None`) quando il gioco non li manda per quell'auto: `drs_open`, `ers_store_pct`, `ers_mode`, `tyre_surface_temp_c` (un `Wheels` per punto), e per il solo pilota `wheel_slip_ratio` (0 rotola, sotto 0 blocca, sopra 0 pattina) e `wheel_slip_angle_deg`.
+- Un singolo valore è `None` dove l'auto non ha mandato dati abbastanza vicini a quel punto (pacchetti persi, giro preso a metà). `complete` è vero se tempo e velocità sono noti in ogni punto.
+- Tutti i canali hanno la stessa lunghezza di `distance_m`: se no la creazione dà errore.
+- Quando arriva: a ogni passaggio sulla linea, per ogni auto in pista (non per le auto nel garage), anche per i giri visti solo in parte se ne è noto almeno metà. Dopo un flashback che annulla un giro già pubblicato, lo stesso giro (stessa sessione, auto e numero) viene pubblicato di nuovo quando l'auto ripassa sulla linea: l'ultimo sostituisce il precedente.
+- In corsia box e prima del via il gioco guida l'auto e riporta i suoi aiuti e le sue regolazioni. `telemetry` non li conta, ma il gioco guida ancora per qualche centinaio di metri dopo l'uscita dalla corsia senza dirlo: per un giro con `pit_lane` vero aiuti e `setup_changed` possono essere quelli del gioco.
+
+**LapContext**: con cosa è stato guidato il giro, per confrontare solo giri confrontabili.
+- auto: `car_index`, `lap`, `is_player`, `driver_name`, `team`
+- sessione: `session_uid`, `session_type`, `track_id`, `track_name`, `track_length_m`
+- esito, preso sulla linea: `lap_time_ms`, `valid` (falso se il gioco ha annullato il giro), `pit_lane` (vero se l'auto è passata dalla corsia box)
+- meteo: `weather`, `track_temp_c`, `air_temp_c`
+- gomme e carburante a inizio giro: `compound_visual`, `compound_actual`, `tyre_age_laps`, `fuel_kg`
+- `assists: Assists`: `traction_control` (off, medium, full), `anti_lock_brakes`, `braking_assist` (off, low, medium, high), `steering_assist`, `automatic_gears`, `racing_line` (off, corners, full)
+- `setup: CarSetup` a inizio giro: ali, differenziale in accelerazione e in rilascio, camber, convergenza, sospensioni, barre, altezze, pressione e ripartizione dei freni, freno motore, pressioni delle gomme (`Wheels`), zavorra, carburante caricato. Dal volante in pista si cambiano solo ripartizione di frenata e differenziale in accelerazione.
+- `setup_changed`: vero se ripartizione o differenziale sono cambiati durante il giro. Quel giro mescola due regolazioni e non serve a misurarne l'effetto.
 
 ## Registro delle modifiche ai contratti
 
@@ -334,3 +359,5 @@ In `core/testing.py`, senza gioco, audio o rete, e sempre uguali a parità di ar
 - 2026-11-14 (area 2, approvato da Filippo): sezione 6, tabelle `[terms.<nome>]` nel catalogo per tradurre i valori di `data`. `render()` e `check_languages()` le usano; un catalogo senza tabelle si comporta come prima.
 - 2026-11-15 (manutenzione, richiesta dall'area 2): `CarState` ha due campi nuovi, `tyre_damage_pct` (`Wheels`, dal campo `tyresDamage` di CarDamage) e `tyre_sets` (tuple di `TyreSet`, dal pacchetto TyreSets, solo per il pilota). Entrambi `None` se il dato manca. Nessun campo esistente cambia significato.
 - 2026-11-15 (manutenzione): sezione 3, aggiunto l'elenco dei tipi di `EngineerEvent` con priorità e chiavi di `data`, controllato da un test. Nessun tipo cambia.
+- 2026-11-16 (area 9, approvato da Filippo): sezione 13 nuova con `LapTrace`, `LapContext`, `Assists`, `CarSetup` e gli enum `TractionControl`, `BrakingAssist`, `RacingLine`; argomento del bus `lap.completed`; `sample_lap_trace()` tra gli oggetti finti. Nessun campo esistente cambia.
+- 2026-11-16 (area 9): sezione 13, quando arriva `lap.completed` e cosa sostituisce un giro ripubblicato dopo un flashback; avvertenza sui giri con `pit_lane`. Nessun tipo cambia.

@@ -241,6 +241,10 @@ def test_layout_sizes_match_the_specification():
     assert p._CAR_DAMAGE.size == 46
     assert p._FINAL_CLASSIFICATION.size == 46
     assert p._LAP_HISTORY.size == 14
+    assert p._CAR_MOTION.size == 60
+    assert p._MOTION_EX.size == 244
+    assert p._CAR_SETUP.size == 50
+    assert p._TIME_TRIAL_SET.size == 24
     assert max(layout.size for layout in p.EVENT_DETAILS.values() if layout) <= 12
 
 
@@ -253,8 +257,8 @@ def test_bad_packets_are_counted_not_raised(sample_datagrams):
     assert parser.stats.unsupported_format == 1
     assert parser.parse(datagram(99, 500)) is None
     assert parser.stats.unknown == 1
-    assert parser.parse(datagram(p.PacketId.MOTION, 1349)) is None
-    assert parser.parse(datagram(p.PacketId.MOTION, 40)) is None  # size of unused packets is free
+    assert parser.parse(datagram(p.PacketId.LAP_POSITIONS, 1131)) is None
+    assert parser.parse(datagram(p.PacketId.LAP_POSITIONS, 40)) is None  # unused: size is free
     assert parser.stats.ignored == 2
     assert parser.stats.parsed == 0
 
@@ -269,8 +273,8 @@ def test_every_used_packet_cut_short_or_padded_is_malformed(sample_datagrams):
         seen.add(packet_id)
         assert parser.parse(data[:-1]) is None
         assert parser.parse(data + b"\x00") is None
-    assert len(seen) == 10
-    assert parser.stats.malformed == 20
+    assert len(seen) == 13  # time trial is not in the sample
+    assert parser.stats.malformed == 26
     assert parser.stats.parsed == 0
 
 
@@ -345,14 +349,22 @@ def test_encode_then_parse_gives_the_same_packet(parsed):
         data = p.encode(packet)
         assert len(data) == p._FORMAT_2025[packet.header.packet_id][0]
         assert parser.parse(data) == packet
-    assert len(seen) == 10
+    assert len(seen) == 13
     assert parser.stats.malformed == 0
 
 
 def test_encode_matches_the_game_bytes_where_we_read_them(sample_datagrams):
     """For the packets we read in full, the bytes are the game's own."""
     parser = p.Parser()
-    full = (p.PacketCarStatus, p.PacketCarDamage, p.PacketParticipants, p.PacketTyreSets)
+    full = (
+        p.PacketCarStatus,
+        p.PacketCarDamage,
+        p.PacketParticipants,
+        p.PacketTyreSets,
+        p.PacketMotion,
+        p.PacketMotionEx,
+        p.PacketCarSetups,
+    )
     checked = 0
     for data in sample_datagrams:
         packet = parser.parse(data)
@@ -360,3 +372,63 @@ def test_encode_matches_the_game_bytes_where_we_read_them(sample_datagrams):
             assert p.encode(packet) == data
             checked += 1
     assert checked > 1000
+
+
+# ------------------------------------------------------------- motion, setups, time trial
+
+
+def test_motion_of_the_real_session(parsed):
+    motions = race(of_type(parsed, p.PacketMotion))
+    assert motions
+    for packet in motions:
+        player = packet.cars[PLAYER]
+        speed_kph = (player.world_velocity_x_mps**2 + player.world_velocity_z_mps**2) ** 0.5 * 3.6
+        assert 0 <= speed_kph < 360
+        forward = (
+            player.world_forward_dir_x**2
+            + player.world_forward_dir_y**2
+            + player.world_forward_dir_z**2
+        ) ** 0.5 / p.NORMALISED_I16
+        assert forward == pytest.approx(1.0, abs=0.01)
+    # Twenty cars on track, the last two slots empty.
+    last = motions[-1]
+    assert all(car.world_position_x_m or car.world_position_z_m for car in last.cars[:20])
+    assert last.cars[20] == last.cars[21] == p.CarMotion(*([0.0] * 6 + [0] * 6 + [0.0] * 6))
+
+
+def test_motion_ex_of_the_real_session(parsed):
+    extras = of_type(parsed, p.PacketMotionEx)
+    assert extras
+    for packet in extras:
+        assert all(-1.0 <= ratio < 5.0 for ratio in packet.car.wheel_slip_ratio)
+        assert all(abs(angle) < 1.0 for angle in packet.car.wheel_slip_angle)
+        assert all(speed >= 0 for speed in packet.car.wheel_speed) or packet.car.wheel_speed
+
+
+def test_car_setups_of_the_real_session(parsed):
+    setups = race(of_type(parsed, p.PacketCarSetups))
+    player = setups[-1].cars[PLAYER]
+    assert (player.front_wing, player.rear_wing) == (23, 23)
+    assert (player.on_throttle_pct, player.off_throttle_pct) == (30, 55)
+    assert player.brake_bias_pct == 58
+    assert player.tyre_pressure_fl_psi == pytest.approx(24.2, abs=0.01)
+    assert setups[-1].next_front_wing == 23.0
+    # AI cars send their setup too.
+    assert setups[-1].cars[0].front_wing > 0
+
+
+def test_session_assists_of_the_real_session(parsed):
+    last = of_type(parsed, p.PacketSession)[-1]
+    assert (last.steering_assist, last.braking_assist) == (0, 0)
+    assert last.gearbox_assist == 1  # manual
+    assert last.dynamic_racing_line == 2  # full
+
+
+def test_time_trial_round_trip():
+    best = p.TimeTrialDataSet(19, 1, 89_905, 28_000, 35_000, 26_905, 0, 0, 0, 0, 1, 1)
+    rival = p.TimeTrialDataSet(3, 2, 89_535, 27_900, 34_900, 26_735, 1, 1, 1, 0, 0, 1)
+    header = p.Header(2025, 25, 1, 26, 1, p.PacketId.TIME_TRIAL, 42, 1.0, 1, 1, 19, 255)
+    packet = p.PacketTimeTrial(header, best, best, rival)
+    data = p.encode(packet)
+    assert len(data) == 101
+    assert p.Parser().parse(data) == packet

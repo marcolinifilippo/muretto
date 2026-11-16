@@ -26,6 +26,7 @@ from muretto.core.types import (
     EngineerEvent,
     GameEvent,
     GameEventType,
+    PitStatus,
     Priority,
     RaceState,
     SessionType,
@@ -55,6 +56,8 @@ class RuleContext:
     # The player as seen in every state of the last few completed laps, by lap
     # number: for what needs the whole lap, not just the line (temperatures).
     player_laps: Mapping[int, tuple[CarState, ...]]
+    # Timestamp of the last state in which the player was in the pit lane, if any.
+    last_in_pits: float | None = None
 
 
 StateRule = Callable[[RuleContext], Iterable[EngineerEvent]]
@@ -86,6 +89,7 @@ class _Memory:
         self.seen: dict[GameEventType, float] = {}
         self.player_laps: dict[int, tuple[CarState, ...]] = {}
         self._this_lap: list[CarState] = []
+        self.last_in_pits: float | None = None
 
     def update(self, state: RaceState) -> None:
         self.previous, self.current = self.current, state
@@ -103,6 +107,8 @@ class _Memory:
             for undone in [n for n in self.player_laps if n >= lap]:
                 del self.player_laps[undone]
         self._this_lap.append(state.player)
+        if state.player.pit_status not in (None, PitStatus.NONE):
+            self.last_in_pits = state.timestamp
         if lap is None:
             return
         for undone in [n for n in self.lap_starts if n > lap]:
@@ -118,6 +124,7 @@ class _Memory:
             lap_starts=MappingProxyType(self.lap_starts),
             seen=MappingProxyType(self.seen),
             player_laps=MappingProxyType(self.player_laps),
+            last_in_pits=self.last_in_pits,
         )
 
 

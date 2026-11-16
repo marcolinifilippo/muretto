@@ -76,3 +76,39 @@ def test_wheels_extremes():
     wheels = Wheels(front_left=10, front_right=40, rear_left=20, rear_right=30)
     assert wheels.max == 40
     assert wheels.min == 10
+
+
+def test_lap_trace_channels_must_match_the_grid():
+    from muretto.core.testing import sample_lap_trace
+
+    trace = sample_lap_trace()
+    with pytest.raises(ValueError, match="speed_kph has 2 values"):
+        dataclasses.replace(trace, speed_kph=(1.0, 2.0))
+    with pytest.raises(ValueError, match="step_m"):
+        dataclasses.replace(trace, step_m=0.0)
+
+
+def test_lap_trace_without_player_channels_is_fine():
+    from muretto.core.testing import sample_lap_trace
+
+    trace = dataclasses.replace(
+        sample_lap_trace(), wheel_slip_ratio=None, wheel_slip_angle_deg=None, ers_mode=None
+    )
+    assert trace.wheel_slip_ratio is None
+    assert trace.complete
+
+
+def test_lap_trace_with_a_hole_is_not_complete():
+    from muretto.core.testing import sample_lap_trace
+
+    trace = sample_lap_trace()
+    holed = (*trace.time_s[:10], None, *trace.time_s[11:])
+    assert trace.complete
+    assert not dataclasses.replace(trace, time_s=holed).complete
+
+
+def test_lap_context_defaults_to_unknown():
+    from muretto.core.types import LapContext
+
+    context = LapContext(car_index=4, lap=1)
+    assert context.valid is None and context.setup is None and context.assists is None

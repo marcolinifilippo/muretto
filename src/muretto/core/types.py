@@ -101,6 +101,25 @@ class ErsMode(StrEnum):
     OVERTAKE = "overtake"
 
 
+class TractionControl(StrEnum):
+    OFF = "off"
+    MEDIUM = "medium"
+    FULL = "full"
+
+
+class BrakingAssist(StrEnum):
+    OFF = "off"
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+
+
+class RacingLine(StrEnum):
+    OFF = "off"
+    CORNERS = "corners"
+    FULL = "full"
+
+
 class Priority(IntEnum):
     """Lower value is more urgent, so sorting ascending puts CRITICAL first."""
 
@@ -332,6 +351,154 @@ class RaceState:
         if self.player.position is None:
             return None
         return self.car_at(self.player.position + 1)
+
+
+# ------------------------------------------------------------------------ LapTrace
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Assists:
+    """Driving aids active during a lap. Laps compare fairly only with the same aids."""
+
+    traction_control: TractionControl | None = None
+    anti_lock_brakes: bool | None = None
+    braking_assist: BrakingAssist | None = None
+    steering_assist: bool | None = None
+    automatic_gears: bool | None = None
+    racing_line: RacingLine | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CarSetup:
+    """The car setup as the game reports it. Only brake bias and the on-throttle
+    differential can be changed from the wheel during a lap; the rest is garage setup."""
+
+    front_wing: int | None = None
+    rear_wing: int | None = None
+    diff_on_throttle_pct: float | None = None
+    diff_off_throttle_pct: float | None = None
+    front_camber_deg: float | None = None
+    rear_camber_deg: float | None = None
+    front_toe_deg: float | None = None
+    rear_toe_deg: float | None = None
+    front_suspension: int | None = None
+    rear_suspension: int | None = None
+    front_anti_roll_bar: int | None = None
+    rear_anti_roll_bar: int | None = None
+    front_ride_height: int | None = None
+    rear_ride_height: int | None = None
+    brake_pressure_pct: float | None = None
+    front_brake_bias_pct: float | None = None
+    engine_braking_pct: float | None = None
+    tyre_pressure_psi: Wheels | None = None
+    ballast: int | None = None
+    fuel_load_kg: float | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class LapContext:
+    """Everything a lap was driven with, so two laps are compared only when it is fair."""
+
+    car_index: int
+    lap: int  # the game's lap number, 1 for the first lap
+    is_player: bool = False
+    driver_name: str | None = None
+    team: str | None = None
+
+    session_uid: int | None = None
+    session_type: SessionType = SessionType.UNKNOWN
+    track_id: int | None = None
+    track_name: str | None = None
+    track_length_m: float | None = None
+
+    # The game's lap time and validity, taken when the car crossed the line.
+    lap_time_ms: int | None = None
+    valid: bool | None = None  # False once the game has invalidated the lap
+    pit_lane: bool | None = None  # True if the car was in the pit lane during the lap
+
+    weather: Weather | None = None
+    track_temp_c: float | None = None
+    air_temp_c: float | None = None
+
+    compound_visual: VisualCompound | None = None
+    compound_actual: ActualCompound | None = None
+    tyre_age_laps: int | None = None  # at the start of the lap
+    fuel_kg: float | None = None  # at the start of the lap
+
+    assists: Assists | None = None
+    setup: CarSetup | None = None  # at the start of the lap
+    # True if brake bias or the differential changed during the lap: the lap mixes
+    # two settings and should not be used to measure the effect of either.
+    setup_changed: bool | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class LapTrace:
+    """One lap of one car, resampled on a fixed grid of lap distance.
+
+    Every channel has one value per grid point, ``distance_m[i] = i * step_m``.
+    A value is ``None`` where the car sent no data close enough to that point
+    (lost packets, or the lap was joined halfway). The player-only channels are
+    ``None`` as a whole when the game does not send them for this car.
+    """
+
+    context: LapContext
+    step_m: float
+    distance_m: tuple[float, ...]
+    time_s: tuple[float | None, ...]  # elapsed since the start line
+    speed_kph: tuple[float | None, ...]
+    throttle: tuple[float | None, ...]  # 0.0 to 1.0
+    brake: tuple[float | None, ...]  # 0.0 to 1.0
+    steer: tuple[float | None, ...]  # -1.0 full left to 1.0 full right
+    gear: tuple[int | None, ...]  # -1 reverse, 0 neutral, 1-8
+    # World position in metres, in the game's frame: x and z on the ground, y up.
+    x_m: tuple[float | None, ...]
+    y_m: tuple[float | None, ...]
+    z_m: tuple[float | None, ...]
+
+    drs_open: tuple[bool | None, ...] | None = None
+    ers_store_pct: tuple[float | None, ...] | None = None
+    ers_mode: tuple[ErsMode | None, ...] | None = None
+    tyre_surface_temp_c: tuple[Wheels | None, ...] | None = None
+    # Player only (MotionEx). Slip ratio: 0 rolling, below 0 locking, above 0 spinning.
+    wheel_slip_ratio: tuple[Wheels | None, ...] | None = None
+    wheel_slip_angle_deg: tuple[Wheels | None, ...] | None = None
+
+    def __post_init__(self) -> None:
+        if self.step_m <= 0:
+            raise ValueError("step_m must be positive")
+        size = len(self.distance_m)
+        for name in _TRACE_CHANNELS:
+            channel = getattr(self, name)
+            if channel is not None and len(channel) != size:
+                raise ValueError(f"{name} has {len(channel)} values, distance_m has {size}")
+
+    def __len__(self) -> int:
+        return len(self.distance_m)
+
+    @property
+    def complete(self) -> bool:
+        """True if time and speed are known at every grid point."""
+        return None not in self.time_s and None not in self.speed_kph
+
+
+_TRACE_CHANNELS = (
+    "time_s",
+    "speed_kph",
+    "throttle",
+    "brake",
+    "steer",
+    "gear",
+    "x_m",
+    "y_m",
+    "z_m",
+    "drs_open",
+    "ers_store_pct",
+    "ers_mode",
+    "tyre_surface_temp_c",
+    "wheel_slip_ratio",
+    "wheel_slip_angle_deg",
+)
 
 
 # -------------------------------------------------------------------------- events

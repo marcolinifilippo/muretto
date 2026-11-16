@@ -47,3 +47,22 @@ def test_fake_engineer_events_cover_every_priority():
     assert {e.priority for e in events} == set(Priority)
     keys = [e.dedupe_key for e in events]
     assert len(keys) > len(set(keys))  # one repeat, to exercise deduplication
+
+
+def test_sample_lap_trace_is_coherent():
+    from muretto.core.testing import sample_lap_trace
+
+    trace = sample_lap_trace()
+    assert len(trace) == 201 and trace.distance_m[-1] == 1000.0
+    assert trace.complete
+    assert all(b > a for a, b in zip(trace.time_s, trace.time_s[1:], strict=False))
+    assert min(trace.speed_kph) == 120.0
+    assert trace.context.lap_time_ms == round(trace.time_s[-1] * 1000)
+
+
+def test_sample_lap_trace_braking_later_is_faster():
+    from muretto.core.testing import sample_lap_trace
+
+    assert sample_lap_trace() == sample_lap_trace()
+    early = sample_lap_trace(brake_at_m=380.0)
+    assert early.time_s[-1] > sample_lap_trace().time_s[-1]

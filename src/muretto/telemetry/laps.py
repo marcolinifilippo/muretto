@@ -1,0 +1,591 @@
+"""Builds a ``LapTrace`` for every lap of every car, from the stream of packets.
+
+The game sends, many times per second and for every car, where it is on the lap
+(LapData), where it is in the world (Motion) and what the driver is doing
+(CarTelemetry). Packets of the same frame are put together and become one sample
+per car; at the line the samples of the lap are resampled on a fixed distance grid.
+
+What the real data taught us (see tests/coach/data/README.md):
+- time comes from the game (the lap timer in LapData), never from arrival: after a
+  Wi-Fi hole the queued packets arrive in a burst, all at once;
+- a lap starts where the lap distance comes back near zero, not where the lap number
+  changes: in qualifying the out-lap already counts as lap 1, with a negative
+  distance, and the flying lap keeps that number;
+- the first lap of a race starts after the line, from the grid;
+- in the pit lane and before the start the game drives the car and reports its own
+  aids and settings (ABS on, full traction control, differential at 90): those
+  samples do not count for the lap's aids, setup or ``setup_changed``. The game
+  keeps driving for a few hundred metres after the pit exit and no field says when
+  it hands back the car, so on a lap with ``pit_lane`` those may still be the game's.
+
+Missing data stays missing: a grid point with no sample close enough on both sides
+is None, and a lap seen for less than ``min_coverage`` of its length is dropped.
+After a flashback the undone samples are forgotten; a lap already published that
+the flashback undoes is published again when it is completed again, with the same
+session, car and lap: the later one replaces the earlier.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from muretto.core.types import (
+    Assists,
+    BrakingAssist,
+    CarSetup,
+    LapContext,
+    LapTrace,
+    RacingLine,
+    SessionType,
+    TractionControl,
+    Wheels,
+)
+from muretto.telemetry import gamedata
+from muretto.telemetry.packets import (
+    NUM_CARS,
+    CarMotion,
+    CarStatus,
+    CarTelemetry,
+    LapData,
+    MotionEx,
+    Packet,
+    PacketCarSetups,
+    PacketCarStatus,
+    PacketCarTelemetry,
+    PacketEvent,
+    PacketLapData,
+    PacketMotion,
+    PacketMotionEx,
+    PacketParticipants,
+    PacketSession,
+    Parser,
+)
+from muretto.telemetry.packets import (
+    CarSetup as GameCarSetup,
+)
+from muretto.telemetry.recording import read_recording
+
+STEP_M = 5.0
+# Two samples further apart than this are a hole: nothing is drawn between them.
+# At 300 km/h the game sends a sample every 4.4 m, so this is about five lost packets.
+MAX_GAP_M = 25.0
+MIN_COVERAGE = 0.5  # share of the grid that must be known to publish a lap
+_REWIND_S = 1.0  # as in state.py: the clock going back this much is a flashback
+_START_TIMER_S = 1.0  # a first sample later than this into the lap did not see the line
+_EMPTY_SLOT = 0  # LapData.result_status
+_IN_GARAGE = 0  # LapData.driver_status
+_GEARBOX_AUTOMATIC = 3
+
+_TRACTION_CONTROL = {0: TractionControl.OFF, 1: TractionControl.MEDIUM, 2: TractionControl.FULL}
+_BRAKING_ASSIST = {
+    0: BrakingAssist.OFF,
+    1: BrakingAssist.LOW,
+    2: BrakingAssist.MEDIUM,
+    3: BrakingAssist.HIGH,
+}
+_RACING_LINE = {0: RacingLine.OFF, 1: RacingLine.CORNERS, 2: RacingLine.FULL}
+
+# The channels of a trace, in the order a sample stores them, and how a value
+# between two samples is found: "linear" interpolates, "step" takes the nearer one.
+_CHANNELS: tuple[tuple[str, str], ...] = (
+    ("time_s", "linear"),
+    ("speed_kph", "linear"),
+    ("throttle", "linear"),
+    ("brake", "linear"),
+    ("steer", "linear"),
+    ("gear", "step"),
+    ("x_m", "linear"),
+    ("y_m", "linear"),
+    ("z_m", "linear"),
+    ("drs_open", "step"),
+    ("ers_store_pct", "linear"),
+    ("ers_mode", "step"),
+    ("tyre_surface_temp_c", "linear"),
+    ("wheel_slip_ratio", "linear"),
+    ("wheel_slip_angle_deg", "linear"),
+)
+_TIME = 0
+# Channels that are None as a whole when no sample of the lap has them.
+_OPTIONAL = {
+    "drs_open",
+    "ers_store_pct",
+    "ers_mode",
+    "tyre_surface_temp_c",
+    "wheel_slip_ratio",
+    "wheel_slip_angle_deg",
+}
+
+
+@dataclass(slots=True)
+class _Sample:
+    session_time_s: float
+    distance_m: float
+    values: tuple[Any, ...]  # one per _CHANNELS
+    pit_lane: bool
+    invalid: bool
+    brake_bias_pct: int | None
+    diff_on_throttle_pct: int | None
+
+    @property
+    def driven(self) -> bool:
+        """True if the driver has the car. In the pit lane, and before the lap timer
+        starts, the game drives and reports its own aids and settings (seen in the
+        data: ABS on, full traction control, differential at 90)."""
+        return not self.pit_lane and self.values[_TIME] > 0
+
+
+@dataclass(slots=True)
+class _Lap:
+    number: int
+    # What the car had at the start of the lap, or, for a lap begun in the pit lane
+    # or before the start, when the driver took the car (settled).
+    context: dict[str, Any]
+    samples: list[_Sample] = field(default_factory=list)
+    published: bool = False
+    settled: bool = False
+
+
+@dataclass(slots=True)
+class LapStats:
+    published: int = 0
+    dropped: int = 0  # seen too little, or the track length was unknown
+    stale_frames: int = 0  # packets of a frame older than the one being built
+
+
+class LapTraceBuilder:
+    """Feed it every packet; it returns the traces of the laps that just ended."""
+
+    def __init__(
+        self,
+        *,
+        step_m: float = STEP_M,
+        max_gap_m: float = MAX_GAP_M,
+        min_coverage: float = MIN_COVERAGE,
+    ) -> None:
+        self.step_m = step_m
+        self.max_gap_m = max_gap_m
+        self.min_coverage = min_coverage
+        self.stats = LapStats()
+        self._left: set[int] = set()
+        self.session_uid: int | None = None
+        self._reset()
+
+    def _reset(self) -> None:
+        self._frame: int | None = None
+        self._frame_has_laps = False
+        self._session_time = 0.0
+        self._player_index: int | None = None
+        self._session: PacketSession | None = None
+        self._participants: PacketParticipants | None = None
+        self._lap_data: PacketLapData | None = None
+        self._motion: PacketMotion | None = None
+        self._motion_ex: PacketMotionEx | None = None
+        self._telemetry: PacketCarTelemetry | None = None
+        self._status: PacketCarStatus | None = None
+        self._setups: PacketCarSetups | None = None
+        self._laps: dict[int, dict[int, _Lap]] = {}  # car -> lap number -> lap
+
+    # ----------------------------------------------------------------- packets
+
+    def feed(self, packet: Packet) -> list[LapTrace]:
+        header = packet.header
+        uid = header.session_uid
+        if uid == 0 or uid in self._left:
+            return []
+        done: list[LapTrace] = []
+        if uid != self.session_uid:
+            if self.session_uid is not None:
+                self._left.add(self.session_uid)
+            self.session_uid = uid
+            self._reset()
+        if self._frame is not None and header.overall_frame < self._frame:
+            self.stats.stale_frames += 1
+            return []
+        if self._frame is not None and header.overall_frame != self._frame:
+            done = self._end_frame()
+        self._frame = header.overall_frame
+        if header.session_time_s < self._session_time - _REWIND_S:
+            self._rewind(header.session_time_s)
+        self._session_time = header.session_time_s
+        self._player_index = header.player_car_index
+
+        if isinstance(packet, PacketLapData):
+            self._lap_data = packet
+            self._frame_has_laps = True
+        elif isinstance(packet, PacketMotion):
+            self._motion = packet
+        elif isinstance(packet, PacketMotionEx):
+            self._motion_ex = packet
+        elif isinstance(packet, PacketCarTelemetry):
+            self._telemetry = packet
+        elif isinstance(packet, PacketCarStatus):
+            self._status = packet
+        elif isinstance(packet, PacketCarSetups):
+            self._setups = packet
+        elif isinstance(packet, PacketSession):
+            self._session = packet
+        elif isinstance(packet, PacketParticipants):
+            self._participants = packet
+        elif isinstance(packet, PacketEvent):
+            if packet.code == "SEND":  # session ended: what is unfinished stays so
+                self._left.add(uid)
+                self._reset()
+            elif packet.code == "SSTA" and self._laps:  # a restart of the same session
+                self._reset()
+                self._frame = header.overall_frame
+        return done
+
+    def flush(self) -> list[LapTrace]:
+        """Take in the frame being built. Call it when no packet will follow."""
+        done = self._end_frame()
+        self._frame = None
+        return done
+
+    # ----------------------------------------------------------------- samples
+
+    def _end_frame(self) -> list[LapTrace]:
+        if not self._frame_has_laps or self._lap_data is None:
+            return []
+        self._frame_has_laps = False
+        done: list[LapTrace] = []
+        for index, lap in enumerate(self._lap_data.cars[:NUM_CARS]):
+            if lap.result_status == _EMPTY_SLOT or lap.driver_status == _IN_GARAGE:
+                continue
+            trace = self._take(index, lap)
+            if trace is not None:
+                done.append(trace)
+        return done
+
+    def _take(self, index: int, lap: LapData) -> LapTrace | None:
+        """Add the sample of one car. Returns the trace of the lap it just ended."""
+        if lap.lap_distance_m < 0:  # before the line: not part of any timed lap yet
+            return None
+        laps = self._laps.setdefault(index, {})
+        number = lap.current_lap_num
+        trace = None
+        current = laps.get(number)
+        if current is None:
+            ended = laps.get(number - 1)
+            if ended is not None and not ended.published and lap.last_lap_time_ms > 0:
+                ended.published = True
+                trace = self._trace(index, ended, lap.last_lap_time_ms)
+            current = laps[number] = _Lap(number, self._context(index))
+            for old in [n for n in laps if n < number - 1]:
+                del laps[old]
+        sample = self._sample(index, lap)
+        if not current.samples or sample.distance_m > current.samples[-1].distance_m:
+            current.samples.append(sample)
+            if not current.settled and sample.driven:
+                current.context = self._context(index)
+                current.settled = True
+        return trace
+
+    def _rewind(self, session_time_s: float) -> None:
+        """A flashback: forget what happened after the time the game went back to."""
+        for laps in self._laps.values():
+            for number in list(laps):
+                one = laps[number]
+                one.samples = [s for s in one.samples if s.session_time_s <= session_time_s]
+                if not one.samples:
+                    del laps[number]
+            if laps:
+                # The car is back in this lap: it will end again at the line.
+                laps[max(laps)].published = False
+
+    def _restricted(self, index: int) -> bool:
+        if index == self._player_index or self._participants is None:
+            return False
+        return self._participants.participants[index].your_telemetry == 0
+
+    def _sample(self, index: int, lap: LapData) -> _Sample:
+        restricted = self._restricted(index)
+        motion: CarMotion | None = self._motion.cars[index] if self._motion else None
+        telemetry: CarTelemetry | None = (
+            self._telemetry.cars[index] if self._telemetry and not restricted else None
+        )
+        status: CarStatus | None = (
+            self._status.cars[index] if self._status and not restricted else None
+        )
+        setup = self._setup_of(index)
+        extra: MotionEx | None = (
+            self._motion_ex.car if self._motion_ex and index == self._player_index else None
+        )
+        if telemetry is not None:
+            speed: float | None = float(telemetry.speed_kph)
+        elif motion is not None:  # the world velocity is public even when telemetry is not
+            speed = (
+                math.hypot(
+                    motion.world_velocity_x_mps,
+                    motion.world_velocity_y_mps,
+                    motion.world_velocity_z_mps,
+                )
+                * 3.6
+            )
+        else:
+            speed = None
+        values = (
+            lap.current_lap_time_ms / 1000,
+            speed,
+            telemetry.throttle if telemetry else None,
+            telemetry.brake if telemetry else None,
+            telemetry.steer if telemetry else None,
+            telemetry.gear if telemetry else None,
+            motion.world_position_x_m if motion else None,
+            motion.world_position_y_m if motion else None,
+            motion.world_position_z_m if motion else None,
+            bool(telemetry.drs) if telemetry else None,
+            (
+                min(max(status.ers_store_energy_j / gamedata.ERS_STORE_MAX_J * 100, 0.0), 100.0)
+                if status
+                else None
+            ),
+            gamedata.ERS_MODE.get(status.ers_deploy_mode) if status else None,
+            gamedata.wheels(telemetry.tyres_surface_temp_c) if telemetry else None,
+            gamedata.wheels(extra.wheel_slip_ratio) if extra else None,
+            gamedata.wheels(tuple(math.degrees(a) for a in extra.wheel_slip_angle))
+            if extra
+            else None,
+        )
+        return _Sample(
+            session_time_s=self._session_time,
+            distance_m=lap.lap_distance_m,
+            values=values,
+            pit_lane=lap.pit_status != 0,
+            invalid=bool(lap.current_lap_invalid),
+            brake_bias_pct=status.front_brake_bias_pct if status else None,
+            diff_on_throttle_pct=setup.on_throttle_pct if setup else None,
+        )
+
+    def _setup_of(self, index: int) -> GameCarSetup | None:
+        if self._setups is None or self._restricted(index):
+            return None
+        setup = self._setups.cars[index]
+        if setup.front_wing == 0 and setup.rear_wing == 0 and setup.fuel_load_kg == 0:
+            return None  # an empty slot, or a car whose setup the game hides
+        return setup
+
+    # ----------------------------------------------------------------- context
+
+    def _context(self, index: int) -> dict[str, Any]:
+        """What the car has at the start of a lap."""
+        is_player = index == self._player_index
+        restricted = self._restricted(index)
+        status = self._status.cars[index] if self._status and not restricted else None
+        session = self._session
+        participant = self._participants.participants[index] if self._participants else None
+        setup = self._setup_of(index)
+        assists = None
+        if status is not None:
+            assists = Assists(
+                traction_control=_TRACTION_CONTROL.get(status.traction_control),
+                anti_lock_brakes=bool(status.anti_lock_brakes),
+            )
+            if is_player and session is not None and session.gearbox_assist:
+                assists = Assists(
+                    traction_control=assists.traction_control,
+                    anti_lock_brakes=assists.anti_lock_brakes,
+                    braking_assist=_BRAKING_ASSIST.get(session.braking_assist),
+                    steering_assist=bool(session.steering_assist),
+                    automatic_gears=session.gearbox_assist == _GEARBOX_AUTOMATIC,
+                    racing_line=_RACING_LINE.get(session.dynamic_racing_line),
+                )
+        return {
+            "car_index": index,
+            "is_player": is_player,
+            "driver_name": (participant.name or None) if participant else None,
+            "team": gamedata.TEAMS.get(participant.team_id) if participant else None,
+            "session_uid": self.session_uid,
+            "session_type": gamedata.session_type(session.session_type) if session else None,
+            "track_id": session.track_id if session and session.track_id >= 0 else None,
+            "track_name": gamedata.TRACKS.get(session.track_id) if session else None,
+            "track_length_m": (
+                float(session.track_length_m) if session and session.track_length_m else None
+            ),
+            "weather": gamedata.WEATHER.get(session.weather) if session else None,
+            "track_temp_c": float(session.track_temp_c) if session else None,
+            "air_temp_c": float(session.air_temp_c) if session else None,
+            "compound_visual": (
+                gamedata.VISUAL_COMPOUND.get(status.visual_tyre_compound) if status else None
+            ),
+            "compound_actual": (
+                gamedata.ACTUAL_COMPOUND.get(status.actual_tyre_compound) if status else None
+            ),
+            "tyre_age_laps": status.tyres_age_laps if status else None,
+            "fuel_kg": status.fuel_in_tank_kg if status else None,
+            "assists": assists,
+            "setup": _setup(setup) if setup else None,
+        }
+
+    # ------------------------------------------------------------------- trace
+
+    def _trace(self, index: int, lap: _Lap, lap_time_ms: int) -> LapTrace | None:
+        context = dict(lap.context)
+        length = context["track_length_m"]
+        if length is None and self._session is not None and self._session.track_length_m:
+            length = context["track_length_m"] = float(self._session.track_length_m)
+        if length is None or not lap.samples:
+            self.stats.dropped += 1
+            return None
+        # Who drives and where do not change during a lap: if they were not known
+        # at the start (the lap began before those packets), take them from now.
+        fresh = self._context(index)
+        for key in _LATE_KEYS:
+            if context[key] is None:
+                context[key] = fresh[key]
+        if context["session_type"] is None:
+            context["session_type"] = SessionType.UNKNOWN
+        samples = lap.samples
+        driven = [s for s in samples if s.driven]
+        biases = {s.brake_bias_pct for s in driven if s.brake_bias_pct is not None}
+        diffs = {s.diff_on_throttle_pct for s in driven if s.diff_on_throttle_pct is not None}
+        trace = self._resample(
+            samples,
+            length,
+            LapContext(
+                lap=lap.number,
+                lap_time_ms=lap_time_ms,
+                valid=not samples[-1].invalid,
+                pit_lane=any(s.pit_lane for s in samples),
+                setup_changed=len(biases) > 1 or len(diffs) > 1,
+                **context,
+            ),
+            lap_time_ms / 1000,
+        )
+        known = sum(value is not None for value in trace.time_s)
+        if known < self.min_coverage * len(trace):
+            self.stats.dropped += 1
+            return None
+        self.stats.published += 1
+        return trace
+
+    def _resample(
+        self, samples: list[_Sample], length_m: float, context: LapContext, lap_time_s: float
+    ) -> LapTrace:
+        # The game goes on counting a little past the track length before the lap
+        # number changes; the line itself is placed with the official lap time.
+        points: list[tuple[float, tuple[Any, ...]]] = [
+            (s.distance_m, s.values) for s in samples if s.distance_m < length_m
+        ]
+        if points:
+            first, last = points[0], points[-1]
+            # The line is a known point when the car was seen right across it: time
+            # is zero at the start and the lap time at the end, the rest is held.
+            if 0 < first[0] <= self.max_gap_m and first[1][_TIME] <= _START_TIMER_S:
+                points.insert(0, (0.0, (0.0, *first[1][1:])))
+            if last[0] >= length_m - self.max_gap_m:
+                points.append((length_m, (lap_time_s, *last[1][1:])))
+        else:
+            points = [(length_m, (None,) * len(_CHANNELS))]
+        count = int(length_m // self.step_m) + 1
+        grid = [i * self.step_m for i in range(count)]
+        columns = _interpolate(points, grid, self.max_gap_m)
+        channels: dict[str, tuple[Any, ...] | None] = {}
+        for (name, _), column in zip(_CHANNELS, columns, strict=True):
+            if name in _OPTIONAL and all(value is None for value in column):
+                channels[name] = None
+            else:
+                channels[name] = tuple(column)
+        return LapTrace(context=context, step_m=self.step_m, distance_m=tuple(grid), **channels)
+
+
+_LATE_KEYS = {
+    "driver_name",
+    "team",
+    "session_type",
+    "track_id",
+    "track_name",
+    "track_length_m",
+    "weather",
+    "track_temp_c",
+    "air_temp_c",
+}
+
+
+def _setup(setup: GameCarSetup) -> CarSetup:
+    return CarSetup(
+        front_wing=setup.front_wing,
+        rear_wing=setup.rear_wing,
+        diff_on_throttle_pct=float(setup.on_throttle_pct),
+        diff_off_throttle_pct=float(setup.off_throttle_pct),
+        front_camber_deg=setup.front_camber,
+        rear_camber_deg=setup.rear_camber,
+        front_toe_deg=setup.front_toe,
+        rear_toe_deg=setup.rear_toe,
+        front_suspension=setup.front_suspension,
+        rear_suspension=setup.rear_suspension,
+        front_anti_roll_bar=setup.front_anti_roll_bar,
+        rear_anti_roll_bar=setup.rear_anti_roll_bar,
+        front_ride_height=setup.front_ride_height,
+        rear_ride_height=setup.rear_ride_height,
+        brake_pressure_pct=float(setup.brake_pressure_pct),
+        front_brake_bias_pct=float(setup.brake_bias_pct),
+        engine_braking_pct=float(setup.engine_braking_pct),
+        tyre_pressure_psi=gamedata.wheels(
+            (
+                setup.tyre_pressure_rl_psi,
+                setup.tyre_pressure_rr_psi,
+                setup.tyre_pressure_fl_psi,
+                setup.tyre_pressure_fr_psi,
+            )
+        ),
+        ballast=setup.ballast,
+        fuel_load_kg=setup.fuel_load_kg,
+    )
+
+
+def _interpolate(
+    points: list[tuple[float, tuple[Any, ...]]], grid: list[float], max_gap_m: float
+) -> list[list[Any]]:
+    """One column per channel, one value per grid point. ``points`` go forward."""
+    width = len(_CHANNELS)
+    kinds = [kind == "linear" for _, kind in _CHANNELS]
+    columns: list[list[Any]] = [[] for _ in range(width)]
+    missing = (None,) * width
+    last = len(points) - 1
+    i = 0
+    for d in grid:
+        while i < last and points[i + 1][0] <= d:
+            i += 1
+        d0, v0 = points[i]
+        if d0 == d:
+            row: tuple[Any, ...] = v0
+        elif d0 > d or i == last or points[i + 1][0] - d0 > max_gap_m:
+            row = missing  # before the first sample, after the last, or in a hole
+        else:
+            d1, v1 = points[i + 1]
+            share = (d - d0) / (d1 - d0)
+            row = tuple(
+                _between(a, b, share) if linear else (a if share < 0.5 else b)
+                for a, b, linear in zip(v0, v1, kinds, strict=True)
+            )
+        for column, value in zip(columns, row, strict=True):
+            column.append(value)
+    return columns
+
+
+def _between(a: Any, b: Any, share: float) -> Any:
+    if a is None or b is None:
+        return None
+    if isinstance(a, Wheels):
+        return Wheels(
+            a.front_left + (b.front_left - a.front_left) * share,
+            a.front_right + (b.front_right - a.front_right) * share,
+            a.rear_left + (b.rear_left - a.rear_left) * share,
+            a.rear_right + (b.rear_right - a.rear_right) * share,
+        )
+    return a + (b - a) * share
+
+
+def traces_from_recording(path: Path | str, **options: float) -> Iterator[LapTrace]:
+    """Every lap trace a recording gives, in the order the laps ended."""
+    parser = Parser()
+    builder = LapTraceBuilder(**options)
+    for _, data in read_recording(path):
+        packet = parser.parse(data)
+        if packet is not None:
+            yield from builder.feed(packet)
+    yield from builder.flush()

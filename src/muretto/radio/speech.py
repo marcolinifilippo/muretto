@@ -123,7 +123,7 @@ _SAY_LINE = re.compile(r"^(?P<name>.+?)\s+(?P<locale>[a-z]{2,3})[_-][A-Za-z0-9]+
 
 
 class MacSay(SystemVoice):
-    DEFAULT_VOICES: ClassVar[dict[str, str]] = {"it": "Eddy"}
+    DEFAULT_VOICES: ClassVar[dict[str, str]] = {"it": "Alice"}
 
     def list_voices(self) -> list[Voice]:
         voices = []

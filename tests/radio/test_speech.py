@@ -75,9 +75,9 @@ def test_mac_voice_by_short_name_and_text_on_stdin() -> None:
 
 
 def test_empty_voice_takes_the_default_then_the_first() -> None:
-    assert MacSay({"it": ""}, runner=FakeRunner()).voice_for("it") == "Eddy (Italiano (Italia))"
-    without_eddy = SAY_LIST.replace("Eddy", "Flo")
-    assert MacSay({}, runner=FakeRunner(without_eddy)).voice_for("it") == "Alice"
+    assert MacSay({"it": ""}, runner=FakeRunner()).voice_for("it") == "Alice"
+    without_alice = SAY_LIST.replace("Alice", "Flo")
+    assert MacSay({}, runner=FakeRunner(without_alice)).voice_for("it") == "Flo"
 
 
 def test_unknown_voice_names_the_installed_ones() -> None:

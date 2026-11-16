@@ -114,9 +114,31 @@ Versioni ridotte entrano nei dati di prova, come per l'area 1.
 
 ## Registro
 
-**Fatto**: niente ancora.
+Aggiornato il 16 novembre 2026, ramo `area/09-coach`, worktree `../muretto-coach`.
 
-**Da fare**: tutto, partendo dalla fase A.
+**Decisioni prese con Filippo (16/11/2026)**:
+
+- L'area 9 tocca `src/muretto/telemetry/`, che è dell'area 1 (chiusa), solo per tre cose: leggere i pacchetti Motion, MotionEx, CarSetups e TimeTrial, costruire le tracce (`telemetry/laps.py`) e pubblicare `lap.completed`. Commit separati con prefisso `telemetry:`. Libreria, export e import, comandi e analisi stanno in `src/muretto/coach/`.
+- Passo della griglia: 5 m. Solo Python standard, niente `numpy`.
+- Formato dei giri: un file `.mulap` per giro (JSON compresso con gzip, contesto più una colonna per canale), uguale per la libreria e per l'export. Cartella `laps/` esclusa da git, limite predefinito 200 MB: si cancellano prima i giri più vecchi, mai i riferimenti.
+- Dati di prova del coach in `tests/coach/data/`, ricavati dalla registrazione intera di Silverstone, entro circa 2-3 MB.
+- Si comincia da Silverstone. Quanto parla il coach in gara si decide nella fase F.
+
+**Cose viste nei dati**: nella registrazione intera Motion, MotionEx, LapData, CarTelemetry e CarStatus arrivano a circa 19 al secondo (un campione ogni 4,4 m a 300 km/h), CarSetups a circa 2 al secondo. Nessun pacchetto TimeTrial: servirà una prova a tempo. Il campione ridotto dell'area 1 ha solo 16 pacchetti Motion e al coach non basta.
+
+**Fatto**:
+
+- A1, commit `core:`: `LapTrace`, `LapContext`, `Assists`, `CarSetup` in `core/types.py`, argomento `LAP_COMPLETED`, `sample_lap_trace()` in `core/testing.py`, `CONTRACTS.md` sezione 13. Verifica: `uv sync --all-extras && uv run pytest` (1085 test verdi) e `uv run ruff check . && uv run ruff format --check .`.
+
+**Da fare** (fase A):
+
+1. A2: parser di Motion, MotionEx, CarSetups e TimeTrial in `telemetry/packets.py`, con la funzione inversa, da controllare sulla specifica EA e sulle dimensioni dei pacchetti veri.
+2. A3: dati di prova in `tests/coach/data/` con lo script di riduzione e il README.
+3. A4: costruzione delle tracce (`telemetry/laps.py`): flashback, soste, giri non validi, partenza da distanza negativa, buchi; una funzione che ricava i `LapTrace` da una registrazione.
+4. A5: `TelemetryModule` pubblica `lap.completed`.
+5. A6: libreria dei giri, export e import, `[coach]` in `config.example.toml`.
+6. A7: comandi `muretto coach extract|laps|reference|export|import`.
+7. A8: verifica sulla registrazione intera, Registro, PR in bozza, CI verde.
 
 **Dubbi aperti**: nessuno.
 

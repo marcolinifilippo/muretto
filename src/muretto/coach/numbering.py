@@ -2,11 +2,12 @@
 
 The numbers and their distances from the line come from the real circuits
 (``data/corners.json``, see THIRD_PARTY_NOTICES.md), scaled to the game's track
-length. A corner found in the laps takes the number of the nearest official
-corner within ``MAX_DISTANCE_M`` of its slowest point; an official corner between
-its entry and its slowest point joins it ("16-17": Vale and Club taken as one).
-Official corners taken flat out get no corner of their own. Without data for a
-track the corners keep their order: 1, 2, 3...
+length. Each official corner goes to the found corner whose slowest point is nearest,
+within ``MAX_DISTANCE_M``, if it lies between where that corner's braking starts
+and ``AFTER_APEX_M`` after its slowest point. A found corner can take several
+("16-17": Vale and Club taken as one); official corners taken flat out get none.
+A found corner left without a number takes the nearest one with a "b" ("13b").
+Without data for a track the corners keep their order: 1, 2, 3...
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from pathlib import Path
 from muretto.coach.corners import CornerMap
 
 MAX_DISTANCE_M = 150.0
+AFTER_APEX_M = 100.0
 DATA = Path(__file__).parent / "data" / "corners.json"
 
 
@@ -39,28 +41,29 @@ def official_corners(
 
 def number_corners(corner_map: CornerMap, track_name: str | None) -> CornerMap:
     official = official_corners(track_name, corner_map.track_length_m)
-    if not official:
+    if not official or not corner_map.corners:
         return corner_map
-    taken: set[str] = set()
+    corners = corner_map.corners
+    # Each official corner goes to the found corner whose slowest point is nearest,
+    # if it lies between where that corner's braking starts and a little after it.
+    names: list[list[str]] = [[] for _ in corners]
+    for number, at in official:
+        fits = [
+            (abs(at - corner.apex_m), position)
+            for position, corner in enumerate(corners)
+            if corner.entry_m <= at <= corner.apex_m + AFTER_APEX_M
+            and abs(at - corner.apex_m) <= MAX_DISTANCE_M
+        ]
+        if fits:
+            names[min(fits)[1]].append(number)
     numbered = []
-    for corner in corner_map.corners:
-        free = [(n, d) for n, d in official if n not in taken]
-        near = [
-            (abs(d - corner.apex_m), n, d)
-            for n, d in free
-            if abs(d - corner.apex_m) <= MAX_DISTANCE_M
-        ]
-        if not near:
-            numbered.append(corner)
-            continue
-        _, number, at = min(near)
-        joined = [
-            (d, n)
-            for gap, n, d in near
-            if n != number and corner.entry_m <= d < at  # on the way in to the slowest point
-        ]
-        names = [n for _, n in sorted([*joined, (at, number)])]
-        taken.update(names)
-        label = names[0] if len(names) == 1 else f"{names[0]}-{names[-1]}"
+    for corner, found in zip(corners, names, strict=True):
+        if found:
+            label = found[0] if len(found) == 1 else f"{found[0]}-{found[-1]}"
+        else:
+            # A corner the real circuit does not number (or numbers elsewhere): the
+            # nearest official number with a "b", so it never looks like another one.
+            nearest = min(official, key=lambda item: abs(item[1] - corner.apex_m))[0]
+            label = f"{nearest}b"
         numbered.append(replace(corner, number=label))
     return replace(corner_map, corners=tuple(numbered))

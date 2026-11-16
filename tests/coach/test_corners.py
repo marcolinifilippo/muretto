@@ -69,3 +69,16 @@ def test_tracts_cover_the_whole_lap(flying_laps):
 def test_without_data_for_the_track_corners_keep_their_order(flying_laps):
     corners = number_corners(corner_map(flying_laps), "Nowhere").corners
     assert [c.label for c in corners] == [str(n) for n in range(1, len(corners) + 1)]
+
+
+def test_each_found_corner_gets_its_own_number_at_spa():
+    from muretto.coach.corners import Corner, CornerMap
+
+    def corner(index, entry, apex):
+        return Corner(index=index, apex_m=apex, entry_m=entry, min_speed_kph=200.0)
+
+    # Pouhon in two parts, then a corner the real circuit does not number.
+    found = CornerMap(7004.0, (corner(1, 3765.0, 3930.0), corner(2, 3935.0, 4055.0),
+                               corner(3, 4580.0, 4685.0)))  # fmt: skip
+    labels = [c.label for c in number_corners(found, "Spa").corners]
+    assert labels == ["10", "11", "13b"]

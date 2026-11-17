@@ -66,6 +66,12 @@ def test_only_the_player_has_wheel_slip(real_traces):
     angles = [w.front_left for w in player.wheel_slip_angle_deg if w is not None]
     assert max(ratios) > 0.05  # some wheelspin out of the slow corners
     assert 3 < max(abs(a) for a in angles) < 25  # degrees, no longer radians
+    forces = [w for w in player.wheel_lat_force_n if w is not None]
+    assert len(forces) == len(player)
+    # Newtons: several thousand on the loaded front tyre in the fast corners.
+    assert 3000 < max(abs(w.front_left) for w in forces) < 20000
+    for trace in real_traces:
+        assert (trace.wheel_lat_force_n is not None) == trace.context.is_player
 
 
 def test_laps_joined_halfway_are_kept_in_part(real_traces):

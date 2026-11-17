@@ -108,6 +108,7 @@ _CHANNELS: tuple[tuple[str, str], ...] = (
     ("tyre_surface_temp_c", "linear"),
     ("wheel_slip_ratio", "linear"),
     ("wheel_slip_angle_deg", "linear"),
+    ("wheel_lat_force_n", "linear"),
 )
 _TIME = 0
 # Channels that are None as a whole when no sample of the lap has them.
@@ -118,6 +119,7 @@ _OPTIONAL = {
     "tyre_surface_temp_c",
     "wheel_slip_ratio",
     "wheel_slip_angle_deg",
+    "wheel_lat_force_n",
 }
 
 
@@ -353,6 +355,7 @@ class LapTraceBuilder:
             gamedata.wheels(tuple(math.degrees(a) for a in extra.wheel_slip_angle))
             if extra
             else None,
+            gamedata.wheels(extra.wheel_lat_force) if extra else None,
         )
         return _Sample(
             session_time_s=self._session_time,

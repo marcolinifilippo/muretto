@@ -47,6 +47,10 @@ def test_the_player_lap_has_its_context(real_traces):
     assert context.valid is True and context.pit_lane is False
     assert context.setup is not None and context.setup.front_brake_bias_pct == 58.0
     assert context.setup_changed is False
+    # The flying lap wears the front left most: 3% to 9%.
+    assert context.tyre_wear_start_pct.front_left == 3.0
+    assert context.tyre_wear_end_pct.front_left == 9.0
+    assert context.tyre_wear_end_pct.rear_right == 4.0
     assists = context.assists
     assert assists is not None
     assert assists.traction_control is TractionControl.OFF and assists.anti_lock_brakes is False
@@ -92,6 +96,7 @@ ZERO_TELEMETRY = _zero(p._CAR_TELEMETRY)
 ZERO_STATUS = _zero(p._CAR_STATUS)
 ZERO_SETUP = _zero(p._CAR_SETUP)
 ZERO_PARTICIPANT = _zero(p._PARTICIPANT)
+ZERO_DAMAGE = _zero(p._CAR_DAMAGE)
 
 
 @dataclasses.dataclass
@@ -210,6 +215,15 @@ def packets(states, *, session_uid=42, restricted=False, garage_car=True, frame0
         out.append(
             p.PacketCarStatus(h(p.PacketId.CAR_STATUS), (status, status) + (ZERO_STATUS,) * 20)
         )
+        # Each lap wears 1% of the rear left, 2% of the rear right, 3% and 4% of the
+        # fronts (the game's order).
+        laps_done = state["session_time_s"] / LAP_S
+        damage = dataclasses.replace(
+            ZERO_DAMAGE, tyres_wear_pct=tuple(laps_done * k for k in (1, 2, 3, 4))
+        )
+        out.append(
+            p.PacketCarDamage(h(p.PacketId.CAR_DAMAGE), (damage, damage) + (ZERO_DAMAGE,) * 20)
+        )
     return out
 
 
@@ -235,6 +249,24 @@ def test_made_up_laps_are_complete_and_exact():
     assert trace.ers_store_pct[0] == 50.0
     assert trace.context.track_length_m == 1000.0
     assert builder.stats.published == len(traces)
+
+
+def test_the_tyre_wear_at_the_start_and_the_end_of_each_lap():
+    traces, _ = build(packets(Drive(laps=3).states()))
+    for trace in player(traces):
+        n = trace.context.lap
+        start, end = trace.context.tyre_wear_start_pct, trace.context.tyre_wear_end_pct
+        assert start.rear_left == pytest.approx(n - 1, abs=0.01)
+        assert start.front_right == pytest.approx(4 * (n - 1), abs=0.05)
+        assert end.rear_left == pytest.approx(n, abs=0.01)
+        assert (end.front_left, end.rear_right) == (pytest.approx(3 * n, abs=0.05),
+                                                    pytest.approx(2 * n, abs=0.05))  # fmt: skip
+
+
+def test_hidden_telemetry_hides_the_tyre_wear():
+    traces, _ = build(packets(Drive(laps=2).states(), restricted=True))
+    other = next(t for t in traces if t.context.car_index == 1)
+    assert other.context.tyre_wear_start_pct is None and other.context.tyre_wear_end_pct is None
 
 
 def test_cars_in_the_garage_and_empty_slots_give_no_trace():

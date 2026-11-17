@@ -53,6 +53,7 @@ from muretto.telemetry.packets import (
     LapData,
     MotionEx,
     Packet,
+    PacketCarDamage,
     PacketCarSetups,
     PacketCarStatus,
     PacketCarTelemetry,
@@ -187,6 +188,7 @@ class LapTraceBuilder:
         self._telemetry: PacketCarTelemetry | None = None
         self._status: PacketCarStatus | None = None
         self._setups: PacketCarSetups | None = None
+        self._damage: PacketCarDamage | None = None
         self._laps: dict[int, dict[int, _Lap]] = {}  # car -> lap number -> lap
 
     # ----------------------------------------------------------------- packets
@@ -226,6 +228,8 @@ class LapTraceBuilder:
             self._status = packet
         elif isinstance(packet, PacketCarSetups):
             self._setups = packet
+        elif isinstance(packet, PacketCarDamage):
+            self._damage = packet
         elif isinstance(packet, PacketSession):
             self._session = packet
         elif isinstance(packet, PacketParticipants):
@@ -368,6 +372,12 @@ class LapTraceBuilder:
             return None  # an empty slot, or a car whose setup the game hides
         return setup
 
+    def _wear(self, index: int) -> Wheels | None:
+        """Tyre wear of a car now, None if unknown (or hidden by the driver's settings)."""
+        if self._damage is None or self._restricted(index):
+            return None
+        return gamedata.wheels(self._damage.cars[index].tyres_wear_pct)
+
     # ----------------------------------------------------------------- context
 
     def _context(self, index: int) -> dict[str, Any]:
@@ -416,6 +426,7 @@ class LapTraceBuilder:
             ),
             "tyre_age_laps": status.tyres_age_laps if status else None,
             "fuel_kg": status.fuel_in_tank_kg if status else None,
+            "tyre_wear_start_pct": self._wear(index),
             "assists": assists,
             "setup": _setup(setup) if setup else None,
         }
@@ -438,6 +449,8 @@ class LapTraceBuilder:
                 context[key] = fresh[key]
         if context["session_type"] is None:
             context["session_type"] = SessionType.UNKNOWN
+        # Called on the first sample of the next lap: the wear now is the lap's end.
+        context["tyre_wear_end_pct"] = self._wear(index)
         samples = lap.samples
         driven = [s for s in samples if s.driven]
         biases = {s.brake_bias_pct for s in driven if s.brake_bias_pct is not None}

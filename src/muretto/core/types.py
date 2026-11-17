@@ -464,6 +464,10 @@ class LapTrace:
     drs_open: tuple[bool | None, ...] | None = None
     ers_store_pct: tuple[float | None, ...] | None = None
     ers_mode: tuple[ErsMode | None, ...] | None = None
+    # Energy spent and recovered since the line, megajoules, as the game counts them
+    # (recovered: MGU-K plus MGU-H). The battery shows only the balance of the two.
+    ers_deployed_mj: tuple[float | None, ...] | None = None
+    ers_harvested_mj: tuple[float | None, ...] | None = None
     tyre_surface_temp_c: tuple[Wheels | None, ...] | None = None
     # Player only (MotionEx). Slip ratio: 0 rolling, below 0 locking, above 0 spinning.
     wheel_slip_ratio: tuple[Wheels | None, ...] | None = None
@@ -503,6 +507,8 @@ _TRACE_CHANNELS = (
     "drs_open",
     "ers_store_pct",
     "ers_mode",
+    "ers_deployed_mj",
+    "ers_harvested_mj",
     "tyre_surface_temp_c",
     "wheel_slip_ratio",
     "wheel_slip_angle_deg",

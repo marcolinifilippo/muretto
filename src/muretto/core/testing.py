@@ -339,6 +339,9 @@ def sample_lap_trace(
         drs_open=tuple(d < brake_at_m - 100.0 for d in distance),
         ers_store_pct=tuple(80.0 - 20.0 * d / length_m for d in distance),
         ers_mode=tuple(ErsMode.MEDIUM for _ in distance),
+        # 1.2 MJ spent and 0.4 MJ recovered over the lap: the 20 points the battery loses.
+        ers_deployed_mj=tuple(1.2 * d / length_m for d in distance),
+        ers_harvested_mj=tuple(0.4 * d / length_m for d in distance),
         tyre_surface_temp_c=tuple(Wheels(95.0, 95.0, 92.0, 92.0) for _ in distance),
         wheel_slip_ratio=tuple(Wheels(0.0, 0.0, 0.0, 0.0) for _ in distance),
         wheel_slip_angle_deg=tuple(

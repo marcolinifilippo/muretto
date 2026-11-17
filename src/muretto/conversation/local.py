@@ -43,6 +43,23 @@ ADVICE = (
     "conviene", "convien", "devo", "dovrei", "meglio", "quando", "perche", "cosa faccio",
     "strategia", "should", "when", "why", "better", "strategy",
 )  # fmt: skip
+# Whole words that mark a reasoning or a hypothesis ("if", "so", "why"): never a data lookup.
+# Matched as whole words, because "se" must not match "settore" or "secondi".
+REASONING = frozenset(
+    {"se", "quindi", "allora", "perche", "ipotesi", "supponi", "mettiamo", "qualora", "neanche"}
+    | {"if", "so", "then", "because", "suppose", "therefore"}
+)
+CONSEQUENCE = frozenset({"quindi", "allora", "perche", "neanche", "because", "therefore", "so"})
+REASONING_PHRASES = ("nel caso", "e se", "cosa succede", "what if", "in case")
+
+
+def asks_for_reasoning(text: str) -> bool:
+    """True for a question with "if", "so", "why" or a hypothesis: it goes to the model."""
+    return bool(REASONING & set(text.split())) or any(
+        f" {p} " in f" {text} " for p in REASONING_PHRASES
+    )
+
+
 # Radio commands, checked in this order (unmute before mute: "riattiva la radio").
 COMMANDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("repeat", ("ripeti", "ripet", "non ho capito", "come hai detto", "repeat", "say again")),
@@ -280,6 +297,13 @@ def answer(question: str, state: RaceState | None) -> LocalAnswer | RadioCommand
     found = match(question)
     if isinstance(found, RadioCommand):
         return found
+    text = normalize(question)
+    if asks_for_reasoning(text):
+        # The one exception: "what if I stop under the safety car" has a number the rules
+        # compute (does it pay, where would I rejoin). A "so" or "why" still goes to the model.
+        if state is not None and not CONSEQUENCE & set(text.split()):
+            return lookup.stop_under_safety_car(text, state)
+        return None
     if state is not None:
         text = normalize(question)
         car = named_car(text, state)

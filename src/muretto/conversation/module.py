@@ -42,6 +42,7 @@ from .brief import build_brief
 from .config import ConversationConfig
 from .llm import ChainClient, LLMError, sentences
 from .local import RadioCommand, answer, named_car, normalize, render_answer
+from .lookup import LocalAnswer
 from .ptt import PushToTalk, Recording
 from .strategy_view import strategy_lines
 from .stt import STTError
@@ -333,6 +334,14 @@ class ConversationModule:
             await self._bus.publish(RADIO_CONTROL, local.name)
             self.last_timing["first_sentence_s"] = self._clock() - started
             return
+        # A lookup without its figure: the model may still know from the brief.
+        if (
+            isinstance(local, LocalAnswer)
+            and local.type == "conversation.no_data"
+            and self.state is not None
+        ):
+            log.info("No data for a local answer (%s): asked the model", local.data)
+            local = None
         if local is not None:
             self.last_timing["answer_source"] = 0.0
             text = await self._say_local(local)

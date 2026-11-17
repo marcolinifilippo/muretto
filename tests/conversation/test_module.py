@@ -342,3 +342,24 @@ async def test_press_with_microphone_not_ready_does_not_block(catalog):
     assert said == [] and not module._mic.recording
     assert module._mic.is_open  # reopened for the next question
     await module.stop()
+
+
+async def test_a_lookup_without_the_figure_goes_to_the_model(catalog):
+    import dataclasses
+
+    llm = FakeLLM(["Per ora non so il distacco."])
+    module, _, said, _ = make(catalog, llm=llm)
+    state = sample_race_state()
+    module.state = dataclasses.replace(
+        state, player=dataclasses.replace(state.player, gap_to_ahead_ms=None)
+    )
+    await module.handle_question("distacco davanti")
+    assert llm.calls and said[0].source is MessageSource.LLM
+
+
+async def test_a_question_with_if_goes_to_the_model(catalog):
+    llm = FakeLLM(["Sì, conviene."])
+    module, _, said, _ = make(catalog, llm=llm)
+    module.state = sample_race_state()
+    await module.handle_question("Quindi non mi fermo neanche se ho l'ala danneggiata?")
+    assert llm.calls and said[0].source is MessageSource.LLM

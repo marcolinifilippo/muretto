@@ -155,3 +155,22 @@ def test_capital_names_are_written_normally():
     )
     state = dataclasses.replace(state, cars=cars)
     assert answer("chi ho davanti", state).data["driver"] == ahead.driver_name
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Quindi non mi fermo neanche se la ala è danneggiata?",
+        "Se mi fermo adesso cosa succede?",
+        "Perché le gomme sono così consumate?",
+        "E se piove tra cinque minuti?",
+        "What if I stay out?",
+    ],
+)
+def test_reasoning_goes_to_the_model(question):
+    assert answer(question, sample_race_state()) is None
+
+
+def test_words_that_contain_se_are_still_data_requests():
+    state = sample_race_state()
+    assert answer("posizione", state).type == "conversation.position"

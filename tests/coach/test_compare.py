@@ -42,20 +42,31 @@ def test_braking_later_and_coming_out_slower_is_overshooting():
     assert c.OVERSHOOTS in corner.causes and c.BRAKES_EARLY not in corner.causes
 
 
-def test_late_throttle():
-    lap = sample_lap_trace()
+def late_throttle(lap, slower_kph):
     late = replace(lap, throttle=tuple(0.3 if 600 <= d < 640 else v for d, v in
                                        zip(lap.distance_m, lap.throttle, strict=True)))  # fmt: skip
-    _, corner = one_corner(late)
+    return with_speed(late, lambda d, v: v - slower_kph if 640 <= d < 700 else v)
+
+
+def test_late_throttle():
+    _, corner = one_corner(late_throttle(sample_lap_trace(), slower_kph=20.0))
     assert corner.lap.throttle_on_m == 640.0
-    assert c.LATE_THROTTLE in corner.causes
+    assert corner.exit_delta_s > 0.03
+    assert corner.cause == c.LATE_THROTTLE
+
+
+def test_a_difference_that_costs_nothing_is_no_cause():
+    # Same speeds, later throttle: the exit took as long, there is nothing to say.
+    _, corner = one_corner(late_throttle(sample_lap_trace(), slower_kph=0.0))
+    assert corner.lap.throttle_on_m == 640.0
+    assert corner.time_delta_s == pytest.approx(0.0) and corner.causes == ()
 
 
 def test_a_different_line():
     lap = sample_lap_trace()
-    wide = replace(lap, x_m=tuple(x + 3.0 for x in lap.x_m))
+    wide = replace(lap, x_m=tuple(x + 5.0 for x in lap.x_m))
     _, corner = one_corner(wide)
-    assert corner.line_offset_m == pytest.approx(3.0)
+    assert corner.line_offset_m == pytest.approx(5.0)
     assert corner.causes == (c.LINE,)
     assert corner.time_delta_s == 0.0
 
@@ -139,5 +150,7 @@ def test_a_short_lift_does_not_count():
 
 def test_braking_softer():
     soft = replace(REFERENCE, brake=tuple(b * 0.6 for b in REFERENCE.brake))
+    # The entry has to cost time for the braking to be told.
+    soft = with_speed(soft, lambda d, v: v - 20.0 if 420 <= d < 495 else v)
     _, corner = one_corner(soft)
     assert c.BRAKES_SOFT in corner.causes

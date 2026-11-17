@@ -33,15 +33,21 @@ EXIT_AFTER_M = 150.0  # exit speed is taken this far after the map's apex
 
 @dataclass(frozen=True, slots=True)
 class Thresholds:
-    """When a difference counts. Starting values, to be tuned on real laps."""
+    """When a difference counts. Tuned on five time-trial laps at Spa: on the good
+    laps the cars are up to 2.5 m apart at the apex, and distances come in steps of
+    the 5 m grid (10 m is two steps)."""
 
     brake_point_m: float = 10.0
     min_speed_kph: float = 3.0
     throttle_m: float = 10.0
     exit_speed_kph: float = 3.0
-    line_m: float = 2.0
+    line_m: float = 4.0
     brake_peak: float = 0.15  # brake pressure, 0 to 1
     lift_m: float = 10.0  # shortest lift that counts
+    # A cause is told only where time went: braking when the entry lost at least
+    # this much, the throttle and the exit speed when the exit did, a slow apex when
+    # the corner did. A slower exit speed means nothing if the exit took as long.
+    half_s: float = 0.03
 
 
 @dataclass(frozen=True, slots=True)
@@ -273,36 +279,58 @@ def _causes(
 ) -> tuple[str, ...]:
     """The rules, in the order they are checked. The half of the corner where most
     time went decides which causes come first."""
-    entry_causes: list[str] = []
-    brake = _minus(mine.brake_point_m, theirs.brake_point_m)  # below 0: brakes earlier
-    slower = _minus(theirs.min_speed_kph, mine.min_speed_kph)  # above 0: slower apex
-    if brake is not None and brake <= -limits.brake_point_m:
-        entry_causes.append(BRAKES_EARLY)
-    softer = _minus(theirs.brake_peak, mine.brake_peak)
-    if softer is not None and softer >= limits.brake_peak:
-        entry_causes.append(BRAKES_SOFT)
-    if (
-        brake is not None
-        and brake >= limits.brake_point_m
-        and slower is not None
-        and slower >= limits.min_speed_kph
-    ):
-        entry_causes.append(OVERSHOOTS)
-    elif slower is not None and slower >= limits.min_speed_kph:
-        entry_causes.append(SLOW_APEX)
-
-    exit_causes: list[str] = []
-    late = _minus(mine.throttle_on_m, theirs.throttle_on_m)
-    if late is not None and late >= limits.throttle_m:
-        exit_causes.append(LATE_THROTTLE)
-    exit_slower = _minus(theirs.exit_speed_kph, mine.exit_speed_kph)
-    if exit_slower is not None and exit_slower >= limits.exit_speed_kph and not exit_causes:
-        exit_causes.append(SLOW_EXIT)
-
+    lost = None if entry is None or exit_ is None else entry + exit_
+    entry_causes = _entry_causes(mine, theirs, limits, entry, lost)
+    exit_causes = _exit_causes(mine, theirs, limits, exit_)
     line = [LINE] if offset is not None and offset >= limits.line_m else []
     if (exit_ or 0.0) > (entry or 0.0):
         return tuple(exit_causes + entry_causes + line)
     return tuple(entry_causes + exit_causes + line)
+
+
+def _counts(lost: float | None, limits: Thresholds) -> bool:
+    return lost is None or lost >= limits.half_s
+
+
+def _entry_causes(
+    mine: CornerMeasures,
+    theirs: CornerMeasures,
+    limits: Thresholds,
+    entry: float | None,
+    lost: float | None,
+) -> list[str]:
+    """Braking is told when the entry lost time; a slow apex (or arriving too fast)
+    when the corner did: its cost often shows only on the way out."""
+    causes: list[str] = []
+    brake = _minus(mine.brake_point_m, theirs.brake_point_m)  # below 0: brakes earlier
+    slower = _minus(theirs.min_speed_kph, mine.min_speed_kph)  # above 0: slower apex
+    if _counts(entry, limits):
+        if brake is not None and brake <= -limits.brake_point_m:
+            causes.append(BRAKES_EARLY)
+        softer = _minus(theirs.brake_peak, mine.brake_peak)
+        if softer is not None and softer >= limits.brake_peak:
+            causes.append(BRAKES_SOFT)
+    if not _counts(lost, limits) or slower is None or slower < limits.min_speed_kph:
+        return causes
+    if brake is not None and brake >= limits.brake_point_m:
+        causes.append(OVERSHOOTS)
+    else:
+        causes.append(SLOW_APEX)
+    return causes
+
+
+def _exit_causes(
+    mine: CornerMeasures, theirs: CornerMeasures, limits: Thresholds, exit_: float | None
+) -> list[str]:
+    if not _counts(exit_, limits):
+        return []
+    late = _minus(mine.throttle_on_m, theirs.throttle_on_m)
+    if late is not None and late >= limits.throttle_m:
+        return [LATE_THROTTLE]
+    exit_slower = _minus(theirs.exit_speed_kph, mine.exit_speed_kph)
+    if exit_slower is not None and exit_slower >= limits.exit_speed_kph:
+        return [SLOW_EXIT]
+    return []
 
 
 def _split(

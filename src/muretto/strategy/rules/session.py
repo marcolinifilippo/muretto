@@ -37,6 +37,7 @@ from muretto.strategy.rules.pace import lap_time_text
 SESSIONS = frozenset({SessionType.PRACTICE, SessionType.QUALIFYING})
 MINUTES_LEFT = 3
 TRAFFIC_WITHIN_S = 4.0
+TRAFFIC_MIN_M = 30  # closer than this on the track is the same spot (a queue, the pit exit)
 PUSHING_KPH = 200  # crossing the line slower than this is not the start of a timed lap
 INVALIDATED = frozenset(
     {"lap_invalidated", "this_and_next_lap_invalidated", "this_and_previous_lap_invalidated"}
@@ -141,7 +142,7 @@ def traffic(ctx: RuleContext) -> Iterator[EngineerEvent]:
         if car.is_player or in_pits(car):
             continue
         ahead = _ahead_m(state, car)
-        if ahead is None:
+        if ahead is None or ahead < TRAFFIC_MIN_M:
             continue
         gap_s = ahead / speed_mps
         if gap_s <= TRAFFIC_WITHIN_S and (nearest is None or gap_s < nearest[0]):

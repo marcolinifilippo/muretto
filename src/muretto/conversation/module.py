@@ -46,6 +46,7 @@ from .lookup import LocalAnswer
 from .ptt import PushToTalk, Recording
 from .strategy_view import strategy_lines
 from .stt import STTError
+from .timing import with_best_lap_gaps
 
 log = logging.getLogger(__name__)
 
@@ -216,7 +217,7 @@ class ConversationModule:
     # --- bus handlers -----------------------------------------------------
 
     def _on_state(self, state: RaceState) -> None:
-        self.state = state
+        self.state = with_best_lap_gaps(state)
 
     def _on_spoken(self, message: RadioMessage) -> None:
         if message.source is not MessageSource.SYSTEM:

@@ -152,6 +152,9 @@ def test_traffic_on_the_far_side_of_the_line():
         ({"distance": -40.0}, {"distance": 20.0, "speed": 150.0},
          {"cars": {7: {"lap_distance_m": 200.0}}}),  # not pushing
         ({"distance": 100.0}, {"distance": 120.0}, {"cars": {7: {"lap_distance_m": 200.0}}}),
+        # The same spot on the track (a queue at the pit exit): 0.0 s is not traffic.
+        ({"distance": -40.0}, {"distance": 20.0}, {"cars": {7: {"lap_distance_m": 20.0}}}),
+        ({"distance": -40.0}, {"distance": 20.0}, {"cars": {7: {"lap_distance_m": 35.0}}}),
     ],
 )  # fmt: skip
 def test_no_traffic(before, after, fields):

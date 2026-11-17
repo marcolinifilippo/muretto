@@ -1,10 +1,11 @@
+import math
 from dataclasses import replace
 
 import pytest
 
 from muretto.coach.analysis import track_map
 from muretto.coach.corners import corner_map
-from muretto.coach.tyres import WHEELS, tyre_measures
+from muretto.coach.tyres import WHEELS, lap_work, tyre_measures
 from muretto.core.testing import sample_lap_trace
 from muretto.core.types import Wheels
 from muretto.telemetry.laps import traces_from_recording
@@ -80,6 +81,21 @@ def test_a_slow_point_does_not_count():
     assert measures(locked, "front_left").lock_m == 0
 
 
+def test_the_sideways_work_of_a_corner():
+    # 100 m of corner, front left at 4000 N and 3 degrees: 4000 x tan(3°) x 100 m.
+    wheel = measures(LAP, "front_left")
+    assert wheel.work_kj == pytest.approx(4000 * math.tan(math.radians(3.0)) * 100 / 1000)
+    assert measures(LAP, "rear_right").work_kj < measures(LAP, "rear_left").work_kj
+    total = lap_work(tyre_measures(LAP, MAP))
+    assert total.front_left == pytest.approx(wheel.work_kj)
+
+
+def test_no_force_no_work():
+    other = replace(LAP, wheel_lat_force_n=None)
+    assert measures(other, "front_left").work_kj is None
+    assert lap_work(tyre_measures(other, MAP)) is None
+
+
 def test_a_lap_without_wheel_slip_has_no_measures():
     other = replace(LAP, wheel_slip_ratio=None, wheel_slip_angle_deg=None)
     assert tyre_measures(other, MAP) is None
@@ -96,11 +112,34 @@ def test_missing_data_stays_missing():
 
 
 @pytest.fixture(scope="module")
-def silverstone():
+def flying_lap():
     traces = list(traces_from_recording(SAMPLE))
     lap = next(t for t in traces if t.context.is_player)
-    corners = {c.corner.label: c for c in tyre_measures(lap, track_map(lap, traces))}
-    return corners
+    return lap, tyre_measures(lap, track_map(lap, traces))
+
+
+@pytest.fixture(scope="module")
+def silverstone(flying_lap):
+    return {c.corner.label: c for c in flying_lap[1]}
+
+
+def test_silverstone_the_tyre_that_works_most_wears_most(flying_lap):
+    lap, corners = flying_lap
+    work = lap_work(corners)
+    start, end = lap.context.tyre_wear_start_pct, lap.context.tyre_wear_end_pct
+    wear = {name: getattr(end, name) - getattr(start, name) for name in WHEELS}
+    assert wear == {"front_left": 6.0, "front_right": 3.0, "rear_left": 3.0, "rear_right": 2.0}
+    by_work = sorted(WHEELS, key=lambda name: getattr(work, name), reverse=True)
+    assert by_work[0] == "front_left" and by_work[-1] == "rear_right"
+    assert work.front_left > 1.5 * max(work.front_right, work.rear_left)
+
+
+def test_silverstone_copse_is_among_the_costliest_for_the_front_left(silverstone):
+    # The work counts over the whole tract of a corner: in this sample the tract of
+    # 13-14 runs through Maggotts, Becketts and Chapel and edges Copse out.
+    ranked = sorted(silverstone.values(), key=lambda c: c.wheel("front_left").work_kj)
+    assert [c.corner.label for c in ranked[-2:]] == ["9", "13-14"]
+    assert ranked[0].corner.label == "6"  # Brooklands-Luffield, slow, little load
 
 
 def test_silverstone_copse_heats_and_scrubs_the_front_left(silverstone):

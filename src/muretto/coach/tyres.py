@@ -5,7 +5,16 @@ car. For every corner of the map and every wheel:
 - locking: metres braking with the wheel turning much slower than the car;
 - wheelspin: metres on the throttle with the wheel turning much faster;
 - sliding: metres with a slip angle past what the tyre takes when gripping;
-- temperature: the hottest surface temperature, and how much it rose in the tract.
+- temperature: the hottest surface temperature, and how much it rose in the tract;
+- work: the energy the tyre spends sliding sideways against the road, the sideways
+  force times the tangent of the slip angle along the distance. It is the index of
+  how much a corner costs the tyre.
+
+Why that work: on the five clean laps at Silverstone (qualifying and race, soft and
+medium) it puts the four tyres in the order of their measured wear on every lap
+(front left far first: most fast corners turn right), and wear = k x work fits the
+twenty wheel-laps to about one point, the resolution the game gives. Adding the
+work along the tyre (braking and traction slip) does not fit better.
 
 Limits come from a race and a qualifying lap at Silverstone (controller, no ABS,
 no traction control): under braking the fronts sit around -0.15 to -0.25 of slip
@@ -17,6 +26,7 @@ never moves is treated as unknown.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
@@ -47,6 +57,7 @@ class WheelMeasures:
     slide_peak_deg: float | None  # the largest slip angle, either side
     temp_peak_c: float | None
     temp_rise_c: float | None  # hottest in the tract minus the temperature at its start
+    work_kj: float | None = None  # sideways sliding work, kilojoules
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,6 +88,18 @@ def tyre_measures(
         )
         for position, corner in enumerate(corner_map.corners)
     )
+
+
+def lap_work(corners: tuple[CornerTyres, ...]) -> Wheels | None:
+    """The sideways work of the whole lap, wheel by wheel, kilojoules: the corners'
+    tracts cover the lap. None when a wheel has no work in some corner."""
+    totals = []
+    for name in WHEELS:
+        works = [corner.wheel(name).work_kj for corner in corners]
+        if not works or any(w is None for w in works):
+            return None
+        totals.append(sum(works))  # type: ignore[arg-type]
+    return Wheels(*totals)
 
 
 def _points(lap: LapTrace, corner_map: CornerMap, position: int) -> Iterator[int]:
@@ -113,6 +136,17 @@ def _wheel(
     angles = [abs(a) for k in points if (a := value(lap.wheel_slip_angle_deg, k)) is not None]
     slide_limit = limits.slide_front_deg if front else limits.slide_rear_deg
 
+    work = None
+    if lap.wheel_lat_force_n is not None and lap.wheel_slip_angle_deg is not None:
+        forces = [
+            (f, a)
+            for k in points
+            if (f := value(lap.wheel_lat_force_n, k)) is not None
+            and (a := value(lap.wheel_slip_angle_deg, k)) is not None
+        ]
+        if forces:
+            work = sum(abs(f * math.tan(math.radians(a))) for f, a in forces) * step / 1000
+
     temp_peak = temp_rise = None
     if temps is not None:
         known = [getattr(temps[k], name) for k in points if temps[k] is not None]
@@ -128,6 +162,7 @@ def _wheel(
         slide_peak_deg=max(angles) if angles else None,
         temp_peak_c=temp_peak,
         temp_rise_c=temp_rise,
+        work_kj=work,
     )
 
 

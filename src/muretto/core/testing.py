@@ -344,6 +344,10 @@ def sample_lap_trace(
         wheel_slip_angle_deg=tuple(
             Wheels(3.0, 3.0, 2.0, 2.0) if c else Wheels(0.0, 0.0, 0.0, 0.0) for c in in_corner
         ),
+        wheel_lat_force_n=tuple(
+            Wheels(4000.0, 3000.0, 3000.0, 2000.0) if c else Wheels(0.0, 0.0, 0.0, 0.0)
+            for c in in_corner
+        ),
     )
 
 

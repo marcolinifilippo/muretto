@@ -165,6 +165,7 @@ class RadioModule:
 
     def on_session_ended(self, _: object = None) -> None:
         self.queue.clear()
+        self.last_spoken = None  # "repeat" must not bring back a message of the last session
 
     def on_game_event(self, event: GameEvent) -> None:
         if event.type is not GameEventType.UDP_ACTION or not event.data.get("pressed"):

@@ -354,14 +354,14 @@ variants = [
 
 [damage.engine]
 variants = [
-    "Engine damage at {damage_pct} percent. Look after it.",
-    "Engine at {damage_pct} percent damage. Avoid over-revving.",
+    "Engine wear at {damage_pct} percent. Look after it.",
+    "Engine worn to {damage_pct} percent. Avoid over-revving.",
 ]
 
 [damage.gearbox]
 variants = [
-    "Gearbox damage at {damage_pct} percent. Smooth on the shifts.",
-    "Gearbox at {damage_pct} percent damage. Careful with the downshifts.",
+    "Gearbox wear at {damage_pct} percent. Smooth on the shifts.",
+    "Gearbox worn to {damage_pct} percent. Careful with the downshifts.",
 ]
 
 # --- Pit stops (strategy/rules/pits.py)
@@ -370,6 +370,30 @@ variants = [
 variants = [
     "We can go to the end without stopping, tyres around {finish_pct} percent.",
     "Plan: no stop. We finish at about {finish_pct} percent wear.",
+]
+
+[pit.plan_estimate]
+variants = [
+    "Provisional plan, only an estimate from the first corners: one stop around lap {lap} for {compound}.",
+    "An estimate for now: first stop around lap {lap}, for {compound}. I will confirm in a few laps.",
+]
+
+[pit.plan_estimate_none]
+variants = [
+    "Provisional plan, only an estimate: for now we would reach the end without stopping, tyres at {finish_pct} percent.",
+    "First estimate: no stop, tyres around {finish_pct} percent at the end. I will confirm in a few laps.",
+]
+
+[pit.plan_rain]
+variants = [
+    "Rain in about {minutes} minutes: no plan on slicks. When the track gets wet, box for intermediates.",
+    "The radar shows rain in {minutes} minutes. Keep the intermediates ready: we stop as soon as it gets wet.",
+]
+
+[pit.plan_inters]
+variants = [
+    "It is raining and you are on slicks: think about intermediates, box if you lose grip.",
+    "Rain on the track with dry tyres. Consider intermediates, I will tell you if the others are faster.",
 ]
 
 [pit.plan_one]

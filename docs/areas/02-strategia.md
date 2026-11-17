@@ -173,6 +173,17 @@ uv run muretto sim --speed 10 # ...e questo nell'altro: righe "Engineer:" nel lo
 - `strategy/options.py`: `missing_reason(state)` dice perché non c'è un piano (`no_lap`, `rain`, `tyres`, `wear`, `few_laps`, `race_over`). Lo usa l'area 4.
 - Test: `test_gaps.py` (due casi), `test_scadvice.py`.
 
+**Correzioni dopo il collaudo del pomeriggio (16/11/2026, ramo `fix/collaudo-2`)**:
+
+- Qualifica: `session.traffic` ignora un'auto a meno di 30 m in pista (`TRAFFIC_MIN_M`): in coda all'uscita dei box dava "Utente a 0.0". Usa già la distanza in pista, non i distacchi (che in qualifica valgono 0).
+- Piano soste (`rules/pits.py`):
+  - un'ala davanti o dietro al 50% o più, con più di 3 giri alla fine (`wing_needs_stop`, stessa soglia di `damage.wing_box`), obbliga la sosta a fine giro: `all_plans` tiene solo i piani con la prima sosta al giro in corso. Niente più "nessuna sosta" dopo "rientra per l'ala";
+  - pioggia prevista entro 15 minuti (o prima della fine): nessun piano sulle slick, evento `pit.plan_rain` (intermedie quando la pista si bagna). Pioggia in pista con le slick: `pit.plan_inters`;
+  - piano provvisorio dal primo giro: `estimated_rate` (usura vista sul set diviso per i giri fatti, dopo almeno mezzo giro) e `is_estimate`. Eventi `pit.plan_estimate` e `pit.plan_estimate_none`, detti come stima; quando la velocità di usura è misurata il piano normale arriva come conferma. Sulla registrazione di Silverstone la stima al giro 1 dà la sosta al giro 8, il piano misurato al giro 4 la dà al 7.
+- `strategy/options.py`: `StrategyOptions.estimate` e `wing_stop`; `missing_reason` ha anche `rain_soon`.
+- `strategy/module.py` applica `core.names.apply_names` allo stato (nome del pilota e del compagno da configurazione).
+- Contratti: nuovi eventi in `CONTRACTS.md` sezione 3 (commit `core:`). Riferimenti di prova rigenerati (`sim_timeline.json` e `test_recording.py`: il piano provvisorio e la pioggia previste cambiano la cronologia).
+
 **Da fare**, in ordine:
 
 1. Decidere con Filippo i dubbi qui sotto, almeno il limite per giro e dove documentare i tipi di evento.

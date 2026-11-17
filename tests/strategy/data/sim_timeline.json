@@ -36,11 +36,11 @@
  {
   "t": 96.5,
   "lap": 2,
-  "type": "fuel.plenty",
-  "priority": "LOW",
-  "key": "fuel.plenty",
+  "type": "pit.plan_rain",
+  "priority": "NORMAL",
+  "key": "pit.plan_rain",
   "data": {
-   "margin_laps": 1.1
+   "minutes": 10
   }
  },
  {
@@ -130,6 +130,14 @@
  {
   "t": 714.5,
   "lap": 7,
+  "type": "pit.plan_inters",
+  "priority": "HIGH",
+  "key": "pit.plan_inters",
+  "data": {}
+ },
+ {
+  "t": 714.5,
+  "lap": 7,
   "type": "gap.ahead_close",
   "priority": "NORMAL",
   "key": "gap.ahead_close:1",
@@ -147,17 +155,6 @@
   "data": {
    "driver": "Sainz",
    "gap_s": 0.1
-  }
- },
- {
-  "t": 764.5,
-  "lap": 7,
-  "type": "overtake.made",
-  "priority": "LOW",
-  "key": "overtake.made:1",
-  "data": {
-   "driver": "Norris",
-   "position": 1
   }
  },
  {

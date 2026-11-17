@@ -87,6 +87,30 @@ variants = ["Carburante giusto giusto, fino alla fine.", "Benzina al limite, ma 
 [conversation.weather_now]
 variants = ["Adesso {weather}, nessuna previsione.", "Tempo {weather}, previsioni non disponibili."]
 
+[conversation.weather_raining]
+variants = ["Adesso {weather}.", "Piove: {weather} in pista."]
+
+[conversation.weather_rain_soon]
+variants = [
+    "Adesso {weather}. La pioggia arriva tra {minutes} minuti.",
+    "Ora {weather}, pioggia prevista fra {minutes} minuti.",
+]
+
+[conversation.weather_dry_ahead]
+variants = [
+    "Adesso {weather}, nessuna pioggia prevista nei prossimi {minutes} minuti.",
+    "Tempo {weather}, e fino a {minutes} minuti da adesso non è prevista pioggia.",
+]
+
+[conversation.weather_tyres_raining]
+variants = ["Hai le gomme da asciutto: valuta le intermedie.", "Sulle slick: pensa alle intermedie."]
+
+[conversation.weather_tyres_coming]
+variants = [
+    "Con le slick, quando la pista si bagna passa alle intermedie.",
+    "Tieni pronto il cambio alle intermedie appena comincia a bagnare.",
+]
+
 [conversation.weather_forecast]
 variants = [
     "Adesso {weather}. Pioggia al {rain_pct:.0f} per cento tra {minutes} minuti.",
@@ -164,7 +188,7 @@ variants = ["Nessun danno: ali, fondo, motore e cambio intatti."]
 
 [conversation.damage_report]
 variants = [
-    "Danni: ala anteriore sinistra {fl:.0f} per cento, destra {fr:.0f}, ala posteriore {rear:.0f}, fondo {floor:.0f}, motore {engine:.0f}, cambio {gearbox:.0f}.",
+    "Carrozzeria: ala anteriore sinistra danneggiata al {fl:.0f} per cento, destra {fr:.0f}, ala posteriore {rear:.0f}, fondo {floor:.0f}. Usura del motore {engine:.0f} per cento, del cambio {gearbox:.0f}.",
 ]
 
 [conversation.damage_wings_ok]

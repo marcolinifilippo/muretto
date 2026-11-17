@@ -359,14 +359,14 @@ variants = [
 
 [damage.engine]
 variants = [
-    "Motore al {damage_pct} per cento di danno. Gestiscilo.",
-    "Danno al motore, {damage_pct} per cento. Evita i fuori giri.",
+    "Motore usurato al {damage_pct} per cento. Gestiscilo.",
+    "Usura del motore al {damage_pct} per cento. Evita i fuori giri.",
 ]
 
 [damage.gearbox]
 variants = [
-    "Cambio al {damage_pct} per cento di danno. Cambiate dolci.",
-    "Danno al cambio, {damage_pct} per cento. Attenzione con le scalate.",
+    "Cambio usurato al {damage_pct} per cento. Cambiate dolci.",
+    "Usura del cambio al {damage_pct} per cento. Attenzione con le scalate.",
 ]
 
 # --- Soste (strategy/rules/pits.py)
@@ -375,6 +375,30 @@ variants = [
 variants = [
     "Possiamo arrivare in fondo senza fermarci, con le gomme intorno al {finish_pct} per cento.",
     "Piano: nessuna sosta. Arriviamo alla fine con circa il {finish_pct} per cento di usura.",
+]
+
+[pit.plan_estimate]
+variants = [
+    "Piano provvisorio, è solo una stima dalle prime curve: una sosta verso il giro {lap} per le {compound}.",
+    "Per ora una stima: prima sosta verso il giro {lap}, per le {compound}. Ti confermo tra qualche giro.",
+]
+
+[pit.plan_estimate_none]
+variants = [
+    "Piano provvisorio, solo una stima: per ora arriveremmo in fondo senza fermarci, con gomme al {finish_pct} per cento.",
+    "Stima iniziale: nessuna sosta, gomme intorno al {finish_pct} per cento alla fine. La confermo tra qualche giro.",
+]
+
+[pit.plan_rain]
+variants = [
+    "Pioggia in arrivo tra circa {minutes} minuti: niente piano sulle slick. Quando la pista si bagna box per le intermedie.",
+    "Il radar dà pioggia tra {minutes} minuti. Tieni pronte le intermedie: ci fermiamo appena comincia a bagnare.",
+]
+
+[pit.plan_inters]
+variants = [
+    "Piove e hai le slick: pensa alle intermedie, box se perdi aderenza.",
+    "Pioggia in pista con le gomme da asciutto. Valuta le intermedie, ti dico io se gli altri vanno più forte.",
 ]
 
 [pit.plan_one]

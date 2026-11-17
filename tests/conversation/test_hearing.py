@@ -67,3 +67,9 @@ def test_voice_seconds():
     assert hearing.voice_seconds(AudioClip(b"", 16000), -46.0) == 0.0
     assert hearing.level_dbfs(clip(8000)) == pytest.approx(-12.3, abs=0.3)
     assert hearing.level_dbfs(AudioClip(b"", 16000)) is None
+
+
+def test_the_team_is_in_the_hint_and_misheard_haas_is_fixed():
+    state = sample_race_state()
+    assert "Squadre:" in hearing.hint(state, "it")
+    assert hearing.fix_text("Posizioni dei piroti della ASS", None).endswith("della Haas")

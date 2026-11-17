@@ -34,6 +34,7 @@ from muretto.core.bus import (
 )
 from muretto.core.catalog import CatalogError
 from muretto.core.interfaces import AudioClip
+from muretto.core.names import apply_names
 from muretto.core.types import MessageSource, Priority, RaceState, RadioMessage
 
 from . import hearing, lookup
@@ -42,9 +43,11 @@ from .brief import build_brief
 from .config import ConversationConfig
 from .llm import ChainClient, LLMError, sentences
 from .local import RadioCommand, answer, named_car, normalize, render_answer
+from .lookup import LocalAnswer
 from .ptt import PushToTalk, Recording
 from .strategy_view import strategy_lines
 from .stt import STTError
+from .timing import with_best_lap_gaps
 
 log = logging.getLogger(__name__)
 
@@ -140,6 +143,7 @@ class ConversationModule:
         self._bus = ctx.bus
         self._catalog = ctx.catalog
         self._lang = ctx.config.driver.language
+        self._driver = ctx.config.driver
         self._config = config
         self._mic = mic
         self._stt = stt
@@ -215,7 +219,7 @@ class ConversationModule:
     # --- bus handlers -----------------------------------------------------
 
     def _on_state(self, state: RaceState) -> None:
-        self.state = state
+        self.state = with_best_lap_gaps(apply_names(state, self._driver))
 
     def _on_spoken(self, message: RadioMessage) -> None:
         if message.source is not MessageSource.SYSTEM:
@@ -333,6 +337,14 @@ class ConversationModule:
             await self._bus.publish(RADIO_CONTROL, local.name)
             self.last_timing["first_sentence_s"] = self._clock() - started
             return
+        # A lookup without its figure: the model may still know from the brief.
+        if (
+            isinstance(local, LocalAnswer)
+            and local.type == "conversation.no_data"
+            and self.state is not None
+        ):
+            log.info("No data for a local answer (%s): asked the model", local.data)
+            local = None
         if local is not None:
             self.last_timing["answer_source"] = 0.0
             text = await self._say_local(local)

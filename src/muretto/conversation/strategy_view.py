@@ -26,6 +26,8 @@ def _plan(option) -> str:
 REASONS = {
     "no_lap": "the current lap is not known yet",
     "rain": "it is raining and plans are only worked out on dry tyres",
+    "rain_soon": "rain is forecast soon, so there is no plan on dry tyres: the stop is for "
+    "intermediates when the track gets wet",
     "tyres": "wet tyres are fitted and plans are only worked out on dry tyres",
     "wear": "the tyre wear is not known",
     "few_laps": "there are not enough laps on this set of tyres to measure the wear",
@@ -61,7 +63,12 @@ def strategy_lines(state: RaceState) -> list[str]:
         return []
     if options is None:
         return [no_plan_line(state)]
-    lines = [f"Pit plan (computed by the rules, quickest): {_plan(options.fastest)}"]
+    label = "Pit plan (computed by the rules, quickest)"
+    if options.estimate:
+        label = "Pit plan (only an ESTIMATE from the first laps on this set: say it is provisional)"
+    lines = [f"{label}: {_plan(options.fastest)}"]
+    if options.wing_stop:
+        lines.append("A damaged wing makes the first stop due at the end of this lap")
     by_compound = [
         f"{compound.value} {'(the plan)' if option.delta_s == 0 else f'+{option.delta_s:.1f}s'}"
         for compound, option in sorted(options.by_next_compound.items(), key=lambda i: i[1].delta_s)

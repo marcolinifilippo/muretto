@@ -80,6 +80,17 @@ Lavoro nel worktree `../muretto-conversazione`, ramo `area/04-conversazione` (pa
   - Domande di Spa aggiunte a `muretto ask eval` (35 casi, tutti i locali passano senza rete; i casi per il modello sono da provare con la chiave).
   - **Non provato**: soglia `-46 dBFS` e `-1.0` di Whisper su voce e microfono veri; i casi per il modello; la riserva con la chiave. Nel `config.toml` di Filippo va aggiunto `fallback_model` (file fuori da git, non toccato).
 
+- **Correzioni dopo il collaudo del pomeriggio (16/11/2026, ramo `fix/collaudo-2`)**:
+  - Risposte locali solo per richieste di un dato: una domanda con "se", "quindi", "allora", "perché", "ipotesi", "nel caso", "e se", "neanche" va al modello (`local.asks_for_reasoning`). Eccezione: "mi fermo con la safety car?" ha un numero calcolato dalle regole e resta locale, tranne con "quindi" o "perché". Se la risposta locale non ha il dato (`conversation.no_data`) la domanda passa al modello invece di dire "non ho il dato" (se lo stato manca del tutto resta la frase locale).
+  - Qualifica e prove: `timing.with_best_lap_gaps` riempie i distacchi dai tempi migliori (primo, chi precede, chi segue) sullo stato che riceve il modulo; il riassunto e le risposte locali li usano.
+  - Meteo: la risposta dice il primo campione con pioggia o probabilità almeno al 50% (`RAIN_PCT`), non l'ultimo, e cosa vuol dire per le gomme (intermedie se si hanno le slick).
+  - Squadre: "i piloti della Haas" (`lookup.team_cars`, nomi alternativi per Red Bull, Racing Bulls, Aston Martin, Sauber/Audi); le squadre vanno anche nel suggerimento a Whisper e "ass" diventa "Haas". Una squadra non presente va al modello.
+  - Nomi: `[driver] name` (se diverso da "Driver") al posto del gamertag e `[driver] teammate_name` al posto di "Utente" per il compagno di squadra (`core.names.apply_names`, commit `core:`). Va applicato da chi parla: l'ho fatto in strategia e conversazione, le altre aree (report, coach, dashboard) no.
+  - Motore e cambio: i due valori del pacchetto CarDamage (`engineDamage`, `gearBoxDamage`) crescono con l'uso e in carriera si portano da una gara all'altra (nella registrazione di Silverstone 0-3% in sette giri, a Spa 61 e 38). Ora si dicono "usura", separati dai danni di carrozzeria (ali, fondo), nelle risposte, nel riassunto e nelle frasi di `damage.engine` e `damage.gearbox`. **Non verificato sulla specifica EA** (la pagina risponde 403): il nome si basa su quello che abbiamo registrato.
+  - "Ripeti": la radio (area 3, commit `radio:` a parte, una riga in `on_session_ended`) dimentica l'ultimo messaggio a fine sessione.
+  - `muretto ask eval`: 10 casi nuovi con gli scenari `qualifying`, `haas`, `rain_forecast` (42 casi, tutti i locali passano senza rete; i 3 per il modello non provati con la chiave).
+  - **Sprint: non fatto.** La specifica EA non si è potuta leggere (403 dal forum EA) e nessuna delle 8 sessioni di oggi è una sprint (`meta.json`: time_trial, qualifying, race, practice). `telemetry/gamedata.session_type` mette 5-14 in `QUALIFYING` e 15-17 in `RACE`. Per distinguere qualifica sprint e gara sprint servono i valori veri di `m_sessionType` (e, se c'è, un campo che separi la gara sprint dalla gara) e una sessione registrata: è lavoro dell'area 1, vedi Richieste.
+
 **Da fare**
 
 1. Prova completa col simulatore e con una gara vera su Xbox: tasto del gioco, microfono, risposta a voce, tutto insieme. Annotare i tempi tra rilascio e primo suono (obiettivo 1 s locale, 3 s modello; nelle prove a pezzi 1,3–2,9 s).
@@ -93,6 +104,9 @@ Lavoro nel worktree `../muretto-conversazione`, ramo `area/04-conversazione` (pa
 - `sample_race_state` riempie `fuel_remaining_laps` come giri di benzina, mentre nei dati veri è il margine (già segnalato dalle aree 2 e 5). Le risposte locali lo trattano come margine.
 
 **Richieste ad altre aree**
+
+- Area 1: sprint. Incollare qui o in `docs/formats` la tabella `m_sessionType` di F1 25 (la pagina EA non si apre da qui), registrare una qualifica sprint e una gara sprint, poi distinguere i due tipi in `SessionType` (commit `core:`). Dopo, strategia e conversazione le trattano come qualifica e gara.
+- Area 1: applicare `core.names.apply_names` una volta sola nello stato che pubblica, così nomi e compagno valgono per tutte le aree.
 
 - Area 3: l'uscita audio (`radio/output.py`) apre e chiude uno stream PortAudio per ogni messaggio. Sul Mac di Filippo la chiusura di uno stream PortAudio si blocca a volte dentro CoreAudio (vedi il blocco del microfono). Non l'ho visto capitare all'uscita, ma conviene provarlo con molti messaggi di fila e, se capita, usare la stessa difesa (stream aperto o chiusura con tempo massimo).
 

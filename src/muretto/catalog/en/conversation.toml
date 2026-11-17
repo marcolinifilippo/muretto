@@ -78,6 +78,30 @@ variants = ["Fuel is right on target to the end."]
 [conversation.weather_now]
 variants = ["Currently {weather}, no forecast."]
 
+[conversation.weather_raining]
+variants = ["Right now {weather}.", "It is raining: {weather} on track."]
+
+[conversation.weather_rain_soon]
+variants = [
+    "Right now {weather}. The rain arrives in {minutes} minutes.",
+    "Now {weather}, rain forecast in {minutes} minutes.",
+]
+
+[conversation.weather_dry_ahead]
+variants = [
+    "Right now {weather}, no rain forecast for the next {minutes} minutes.",
+    "{weather} now, and no rain is forecast up to {minutes} minutes from now.",
+]
+
+[conversation.weather_tyres_raining]
+variants = ["You are on slicks: think about intermediates.", "On slicks: consider intermediates."]
+
+[conversation.weather_tyres_coming]
+variants = [
+    "On slicks, move to intermediates when the track gets wet.",
+    "Keep the switch to intermediates ready as soon as it starts to get wet.",
+]
+
 [conversation.weather_forecast]
 variants = ["Currently {weather}. {rain_pct:.0f} percent chance of rain in {minutes} minutes."]
 
@@ -149,7 +173,7 @@ variants = ["No damage: wings, floor, engine and gearbox are intact."]
 
 [conversation.damage_report]
 variants = [
-    "Damage: front left wing {fl:.0f} per cent, right {fr:.0f}, rear wing {rear:.0f}, floor {floor:.0f}, engine {engine:.0f}, gearbox {gearbox:.0f}.",
+    "Bodywork: front left wing damaged {fl:.0f} per cent, right {fr:.0f}, rear wing {rear:.0f}, floor {floor:.0f}. Engine wear {engine:.0f} per cent, gearbox {gearbox:.0f}.",
 ]
 
 [conversation.damage_wings_ok]

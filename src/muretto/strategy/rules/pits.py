@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
-from muretto.core.types import CarState, EngineerEvent, Priority, RaceState
+from muretto.core.types import CarState, EngineerEvent, GameEventType, Priority, RaceState
 from muretto.strategy import pitmodel
 from muretto.strategy.engine import Rule, RuleContext
 from muretto.strategy.events import ONCE, EventSpec
@@ -24,7 +24,10 @@ from muretto.strategy.rules.common import (
     in_pits,
     is_racing,
     laps_to_go,
+    race_minutes_left,
+    rain_expected_in,
 )
+from muretto.strategy.rules.penalties import BOX_MIN_LAPS_TO_GO, WING_BOX_PCT, wing_damage
 from muretto.strategy.rules.tyres import stint_laps, wear_rate, worst_wheel
 from muretto.strategy.rules.weather import WET_TYRES
 
@@ -74,6 +77,33 @@ PLAN_TWO_VS = EventSpec(
     cooldown_s=300,
     example=_TWO | _VS | {"alt_stops": 1},
 )
+PLAN_ESTIMATE = EventSpec(  # the first guess, from the wear of the first laps
+    type="pit.plan_estimate",
+    priority=Priority.NORMAL,
+    valid_for_s=60,
+    cooldown_s=600,
+    example={"lap": 12, "compound": "medium"},
+)
+PLAN_ESTIMATE_NONE = EventSpec(
+    type="pit.plan_estimate_none",
+    priority=Priority.NORMAL,
+    valid_for_s=60,
+    cooldown_s=600,
+    example={"finish_pct": 68},
+)
+PLAN_RAIN = EventSpec(  # rain is forecast: no dry plan, tyres for the rain instead
+    type="pit.plan_rain",
+    priority=Priority.NORMAL,
+    valid_for_s=60,
+    cooldown_s=600,
+    example={"minutes": 8},
+)
+PLAN_INTERS = EventSpec(  # it rains and the player is on slicks
+    type="pit.plan_inters",
+    priority=Priority.HIGH,
+    valid_for_s=45,
+    cooldown_s=180,
+)
 WINDOW_OPEN = EventSpec(
     type="pit.window_open",
     priority=Priority.NORMAL,
@@ -117,8 +147,24 @@ RIVAL_AHEAD_PITTED = EventSpec(  # the car ahead stops
     example={"driver": "Russell"},
 )
 
-SPECS = (PLAN_NONE, PLAN_ONE, PLAN_TWO, PLAN_NONE_VS, PLAN_ONE_VS, PLAN_TWO_VS, WINDOW_OPEN,
-         BOX_NOW, BOX_NOW_REJOIN, EXIT_TRAFFIC, UNDERCUT_RISK, RIVAL_AHEAD_PITTED)  # fmt: skip
+SPECS = (
+    PLAN_ESTIMATE,
+    PLAN_ESTIMATE_NONE,
+    PLAN_RAIN,
+    PLAN_INTERS,
+    PLAN_NONE,
+    PLAN_ONE,
+    PLAN_TWO,
+    PLAN_NONE_VS,
+    PLAN_ONE_VS,
+    PLAN_TWO_VS,
+    WINDOW_OPEN,
+    BOX_NOW,
+    BOX_NOW_REJOIN,
+    EXIT_TRAFFIC,
+    UNDERCUT_RISK,
+    RIVAL_AHEAD_PITTED,
+)
 
 _WITH_ALTERNATIVE = {PLAN_NONE.type: PLAN_NONE_VS, PLAN_ONE.type: PLAN_ONE_VS,
                      PLAN_TWO.type: PLAN_TWO_VS}  # fmt: skip
@@ -127,20 +173,65 @@ _WITH_ALTERNATIVE = {PLAN_NONE.type: PLAN_NONE_VS, PLAN_ONE.type: PLAN_ONE_VS,
 # --------------------------------------------------------------------------- plan
 
 
+RAIN_PLAN_WITHIN_MIN = 15  # rain forecast this soon: the dry plan is not worth saying
+ESTIMATE_MIN_LAPS = 0.5  # laps on the set before its wear says anything about the rate
+
+
+def wing_needs_stop(state: RaceState) -> bool:
+    """A front or rear wing damaged enough to be changed, with laps enough to make it count."""
+    player = state.player
+    left = laps_to_go(state.session, player)
+    if left is None or left <= BOX_MIN_LAPS_TO_GO:
+        return False
+    return any((wing_damage(player, wing) or 0) >= WING_BOX_PCT for wing in ("front", "rear"))
+
+
+def rain_soon(state: RaceState) -> int | None:
+    """Minutes to the first rain in the forecast, if it comes before the race ends."""
+    session = state.session
+    left = race_minutes_left(session, state.player)
+    within = RAIN_PLAN_WITHIN_MIN if left is None else min(RAIN_PLAN_WITHIN_MIN, left)
+    return rain_expected_in(session, within)
+
+
+def estimated_rate(state: RaceState) -> float | None:
+    """Wear per lap from the set as it is now, for the first laps of a stint.
+
+    The wear so far over the laps run on the set, the lap in progress counted by how far
+    along the track the car is. None until half a lap has been run."""
+    player, session = state.player, state.session
+    if player.wear_pct is None or player.current_lap is None or not player.stints:
+        return None
+    start = player.stints[-1].start_lap
+    length, distance = session.track_length_m, player.lap_distance_m
+    if start is None or not length or distance is None or distance < 0:
+        return None
+    run = (player.current_lap - start) + min(distance / length, 1.0)
+    wear = worst_wheel(player.wear_pct)[1]
+    return wear / run if run >= ESTIMATE_MIN_LAPS and wear > 0 else None
+
+
+def is_estimate(state: RaceState) -> bool:
+    """True when the plan rests on the first laps of the set, not on a measured rate."""
+    return wear_rate(stint_laps(state)) is None
+
+
 def all_plans(state: RaceState) -> list[Plan]:
     """Every plan from here, quickest first; empty when the data is not enough."""
     player, session = state.player, state.session
     compound = player.compound_visual
     if session.weather_now in RAIN or compound not in pitmodel.DRY:
         return []
-    if player.wear_pct is None:
+    if player.wear_pct is None or rain_soon(state) is not None:
         return []
     rate = wear_rate(stint_laps(state))
+    if rate is None:
+        rate = estimated_rate(state)
     left = laps_to_go(session, player)
     if rate is None or left is None or left < 2:
         return []
     used = {stint.compound_visual for stint in player.stints if stint.compound_visual}
-    return pitmodel.plans(
+    found = pitmodel.plans(
         left,
         compound,  # type: ignore[arg-type]
         worst_wheel(player.wear_pct)[1],
@@ -149,6 +240,11 @@ def all_plans(state: RaceState) -> list[Plan]:
         used,  # type: ignore[arg-type]
         compound_rule=not (used & WET_TYRES),
     )
+    if wing_needs_stop(state):
+        # A wing to change is a stop at the end of this lap, whatever the tyres say.
+        now = [p for p in found if p.stops and p.stops[0].after_laps == 1]
+        return now or [p for p in found if p.stops]
+    return found
 
 
 def plan_for(state: RaceState) -> tuple[Plan, dict[int, Plan]] | None:
@@ -211,6 +307,27 @@ def _changed(state: RaceState, now: Plan, before_state: RaceState, before: Plan)
     return abs(moved) >= PLAN_SHIFT_LAPS
 
 
+def describe_estimate(state: RaceState, best: Plan) -> EngineerEvent:
+    """The first plan, said as a guess: the wear of the first laps is all it rests on."""
+    if not best.stops:
+        return PLAN_ESTIMATE_NONE.make(state, {"finish_pct": round(best.finish_wear_pct)})
+    data = {"lap": _stop_lap(state, best), "compound": str(best.stops[0].compound)}
+    return PLAN_ESTIMATE.make(state, data)
+
+
+def _wet_advice(state: RaceState) -> Iterator[EngineerEvent]:
+    """No dry plan because of the rain: what the rain means for the tyres."""
+    compound = state.player.compound_visual
+    if compound not in pitmodel.DRY:
+        return
+    if state.session.weather_now in RAIN:
+        yield PLAN_INTERS.make(state)
+        return
+    minutes = rain_soon(state)
+    if minutes is not None:
+        yield PLAN_RAIN.make(state, {"minutes": minutes})
+
+
 def plan(ctx: RuleContext) -> Iterator[EngineerEvent]:
     """The plan, when it is first known and when it changes."""
     if not _usable(ctx):
@@ -218,13 +335,34 @@ def plan(ctx: RuleContext) -> Iterator[EngineerEvent]:
     state = ctx.state
     found = plan_for(state)
     if found is None:
+        yield from _wet_advice(state)
+        return
+    if is_estimate(state):
+        yield describe_estimate(state, found[0])
         return
     lap = state.player.current_lap
     assert lap is not None
     before_state = ctx.lap_starts.get(lap - 1)
     before = plan_for(before_state) if before_state is not None else None
-    if before is None or _changed(state, found[0], before_state, before[0]):  # type: ignore[arg-type]
+    if (
+        before is None
+        or is_estimate(before_state)  # type: ignore[arg-type]
+        or _changed(state, found[0], before_state, before[0])  # type: ignore[arg-type]
+    ):
         yield describe(state, *found)
+
+
+def estimate(ctx: RuleContext) -> Iterator[EngineerEvent]:
+    """The first lap of the race: a plan from the wear so far, said as an estimate."""
+    state = ctx.state
+    player = state.player
+    if GameEventType.LIGHTS_OUT not in ctx.seen or player.current_lap != 1:
+        return
+    if not green_flag(state.session) or in_pits(player) or not is_racing(player):
+        return
+    found = plan_for(state)
+    if found is not None:
+        yield describe_estimate(state, found[0])
 
 
 def rejoin(state: RaceState, loss_s: float) -> tuple[int, CarState | None, float] | None:
@@ -324,6 +462,7 @@ def rivals(ctx: RuleContext) -> Iterator[EngineerEvent]:
 
 RULES = (
     Rule(name="pits.plan", on_state=plan),
+    Rule(name="pits.estimate", on_state=estimate),
     Rule(name="pits.window", on_state=window),
     Rule(name="pits.rivals", on_state=rivals),
 )

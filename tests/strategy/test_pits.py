@@ -4,6 +4,7 @@ import pytest
 
 from muretto.core.testing import SAMPLE_TIMESTAMP, sample_race_state
 from muretto.core.types import (
+    ForecastSample,
     LapRecord,
     PitStatus,
     Priority,
@@ -107,8 +108,10 @@ def said(events) -> list[tuple[int | None, str, dict]]:
 def test_the_plan_is_said_when_the_wear_can_first_be_measured():
     # Laps 1-3 of the stint give the first rate at the start of lap 4.
     events = [e for e in run(race(3), race(4), race(5)) if e.type.startswith("pit.plan")]
-    assert len(events) == 1
-    (event,) = events
+    # Lap 3 has only an estimate; lap 4 has the measured rate and confirms it.
+    assert events[0].type.startswith("pit.plan_estimate")
+    assert len(events) == 2
+    event = events[1]
     assert event.lap == 4 and event.priority is Priority.NORMAL
     best, _ = pits.plan_for(race(4))
     assert event.type == ("pit.plan_one_vs" if len(best.stops) == 1 else "pit.plan_two_vs")
@@ -139,11 +142,9 @@ def test_no_stop_plan_once_the_second_compound_is_used():
 @pytest.mark.parametrize(
     "state",
     [
-        race(4, weather=Weather.LIGHT_RAIN),
         race(4, compound=VisualCompound.INTERMEDIATE),
         race(4, sc=SafetyCarStatus.VIRTUAL),
         race(4, pit_status=PitStatus.PITTING),
-        race(3),  # only two laps on this set: no rate yet
         race(4, wear_pct=None),
         race(27),  # last lap
     ],
@@ -233,3 +234,42 @@ def test_no_rival_call(kw):
     engine = StrategyEngine(pits.RULES, pits.SPECS)
     engine.on_state(before)
     assert [e for e in engine.on_state(after) if e.type == "pit.undercut_risk"] == []
+
+
+def test_an_estimate_is_said_before_the_wear_can_be_measured():
+    events = [e for e in run(race(3)) if e.type.startswith("pit.")]
+    assert [e.type for e in events] == ["pit.plan_estimate"]
+    assert events[0].data["lap"] >= 3
+
+
+def test_rain_on_slicks_suggests_intermediates_and_no_dry_plan():
+    events = [e for e in run(race(4, weather=Weather.LIGHT_RAIN)) if e.type.startswith("pit.")]
+    assert [e.type for e in events] == ["pit.plan_inters"]
+
+
+def test_forecast_rain_replaces_the_dry_plan():
+    state = race(4)
+    session = replace(
+        state.session,
+        forecast=(ForecastSample(minutes_ahead=6, weather=Weather.LIGHT_RAIN),),
+    )
+    events = [e for e in run(replace(state, session=session)) if e.type.startswith("pit.")]
+    assert [e.type for e in events] == ["pit.plan_rain"]
+    assert events[0].data == {"minutes": 6}
+
+
+def test_a_wing_to_change_makes_a_stop_at_the_end_of_this_lap():
+    state = race(4)
+    hurt = replace(state.player, front_left_wing_damage_pct=70.0)
+    state = replace(state, player=hurt, cars=tuple(hurt if c.is_player else c for c in state.cars))
+    best, _ = pits.plan_for(state)
+    assert best.stops and best.stops[0].after_laps == 1
+    events = [e for e in run(state) if e.type.startswith("pit.plan")]
+    assert events and events[0].data["lap"] == state.player.current_lap
+
+
+def test_a_light_wing_damage_changes_nothing():
+    state = race(4)
+    hurt = replace(state.player, front_left_wing_damage_pct=20.0)
+    state = replace(state, player=hurt, cars=tuple(hurt if c.is_player else c for c in state.cars))
+    assert pits.plan_for(state)[0] == pits.plan_for(race(4))[0]

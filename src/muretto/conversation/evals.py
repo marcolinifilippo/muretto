@@ -15,11 +15,12 @@ from pathlib import Path
 from typing import Any
 
 from muretto.core.testing import sample_race_state
-from muretto.core.types import RaceState, SafetyCarStatus, Weather
+from muretto.core.types import ForecastSample, RaceState, SafetyCarStatus, SessionType, Weather
 
 from .llm import ChainClient, LLMError
 from .local import RadioCommand, answer, render_answer
 from .module import build_messages
+from .timing import with_best_lap_gaps
 
 EVALS_DIR = Path(__file__).parent
 MAX_SENTENCES = 2
@@ -51,10 +52,13 @@ def load_cases(lang: str = "it", path: Path | None = None) -> list[Case]:
     return [Case(**item) for item in raw.get("case", [])]
 
 
+SPECIAL = ("damaged", "intact", "safety_car", "no_plan", "qualifying", "haas", "rain_forecast")
+
+
 def scenario(name: str) -> RaceState | None:
     if name == "no_state":
         return None
-    if name in ("damaged", "intact", "safety_car", "no_plan"):
+    if name in SPECIAL:
         return _special_scenario(name)
     if name == "leader":
         return sample_race_state(player_position=1)
@@ -96,6 +100,33 @@ def _special_scenario(name: str) -> RaceState:
             gearbox_damage_pct=0.0,
         )
     session = state.session
+    cars = state.cars
+    if name == "qualifying":
+        # Qualifying: the game sends no gaps, the order is the order of the best laps.
+        cars = tuple(
+            dataclasses.replace(c, best_lap_ms=90_000 + (c.position or 0) * 100) for c in cars
+        )
+        player = next(c for c in cars if c.is_player)
+        session = dataclasses.replace(session, session_type=SessionType.QUALIFYING)
+        return with_best_lap_gaps(
+            dataclasses.replace(state, session=session, cars=cars, player=player)
+        )
+    if name == "haas":
+        cars = [dataclasses.replace(c, team="Ferrari") for c in cars]
+        picked = [i for i, c in enumerate(cars) if not c.is_player][:2]
+        for n, i in enumerate(picked):
+            cars[i] = dataclasses.replace(
+                cars[i], team="Haas", driver_name=("Hulkenberg", "Bearman")[n]
+            )
+        return dataclasses.replace(state, cars=tuple(cars))
+    if name == "rain_forecast":
+        samples = (
+            ForecastSample(minutes_ahead=0, weather=Weather.LIGHT_CLOUD, rain_probability_pct=10),
+            ForecastSample(minutes_ahead=10, weather=Weather.LIGHT_RAIN, rain_probability_pct=70),
+            ForecastSample(minutes_ahead=30, weather=Weather.STORM, rain_probability_pct=95),
+        )
+        session = dataclasses.replace(session, weather_now=Weather.LIGHT_CLOUD, forecast=samples)
+        return dataclasses.replace(state, session=session)
     if name == "safety_car":
         session = dataclasses.replace(session, safety_car=SafetyCarStatus.FULL)
     elif name == "no_plan":

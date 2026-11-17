@@ -36,6 +36,8 @@ class ConfigError(Exception):
 class DriverConfig:
     name: str = "Driver"
     language: str = "it"
+    # What to call the teammate the game names "Utente" (empty: leave the game's name).
+    teammate_name: str = ""
 
 
 @dataclass(frozen=True, slots=True)

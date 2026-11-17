@@ -8,15 +8,15 @@ tyres or rain: a local answer would state a fact instead of answering it.
 from __future__ import annotations
 
 import re
-import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from muretto.core.types import RaceState
+from muretto.core.types import RaceState, VisualCompound, Weather
 
 from . import lookup
 from .lookup import LocalAnswer
+from .textnorm import normalize
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,14 +24,6 @@ class RadioCommand:
     """A request for the radio itself, published on ``radio.control``."""
 
     name: str  # repeat, mute, unmute, less, more
-
-
-def normalize(text: str) -> str:
-    """Lower case, no accents, no punctuation, single spaces."""
-    text = unicodedata.normalize("NFKD", text.casefold())
-    text = "".join(c for c in text if not unicodedata.combining(c))
-    text = re.sub(r"[^a-z0-9 ]+", " ", text)
-    return " ".join(text.split())
 
 
 def _has(text: str, words: tuple[str, ...]) -> bool:
@@ -43,6 +35,23 @@ ADVICE = (
     "conviene", "convien", "devo", "dovrei", "meglio", "quando", "perche", "cosa faccio",
     "strategia", "should", "when", "why", "better", "strategy",
 )  # fmt: skip
+# Whole words that mark a reasoning or a hypothesis ("if", "so", "why"): never a data lookup.
+# Matched as whole words, because "se" must not match "settore" or "secondi".
+REASONING = frozenset(
+    {"se", "quindi", "allora", "perche", "ipotesi", "supponi", "mettiamo", "qualora", "neanche"}
+    | {"if", "so", "then", "because", "suppose", "therefore"}
+)
+CONSEQUENCE = frozenset({"quindi", "allora", "perche", "neanche", "because", "therefore", "so"})
+REASONING_PHRASES = ("nel caso", "e se", "cosa succede", "what if", "in case")
+
+
+def asks_for_reasoning(text: str) -> bool:
+    """True for a question with "if", "so", "why" or a hypothesis: it goes to the model."""
+    return bool(REASONING & set(text.split())) or any(
+        f" {p} " in f" {text} " for p in REASONING_PHRASES
+    )
+
+
 # Radio commands, checked in this order (unmute before mute: "riattiva la radio").
 COMMANDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("repeat", ("ripeti", "ripet", "non ho capito", "come hai detto", "repeat", "say again")),
@@ -182,21 +191,44 @@ def _fuel(state: RaceState) -> LocalAnswer:
     return LocalAnswer("conversation.fuel_even")
 
 
+RAIN_PCT = 50.0  # a forecast sample at or above this chance of rain counts as rain
+RAINY = frozenset({Weather.LIGHT_RAIN, Weather.HEAVY_RAIN, Weather.STORM})
+SLICKS = frozenset({VisualCompound.SOFT, VisualCompound.MEDIUM, VisualCompound.HARD})
+
+
+def _first_rain(state: RaceState) -> Any | None:
+    """The first forecast sample, after now, with rain or a rain chance over the threshold."""
+    for sample in sorted(state.session.forecast, key=lambda s: s.minutes_ahead):
+        if sample.minutes_ahead <= 0:
+            continue
+        if sample.weather in RAINY or (sample.rain_probability_pct or 0) >= RAIN_PCT:
+            return sample
+    return None
+
+
 def _weather(state: RaceState) -> LocalAnswer:
+    """When the rain comes (the first sample over the threshold) and what it means for the tyres."""
     session = state.session
     if session.weather_now is None:
         return LocalAnswer("conversation.no_data", {"what": "weather"})
-    rain = [s for s in session.forecast if s.rain_probability_pct is not None]
-    if not rain:
+    on_slicks = state.player.compound_visual in SLICKS
+    if session.weather_now in RAINY:
+        tyres = (LocalAnswer("conversation.weather_tyres_raining"),) if on_slicks else ()
+        return LocalAnswer("conversation.weather_raining", {"weather": session.weather_now}, tyres)
+    rain = _first_rain(state)
+    if rain is not None:
+        tyres = (LocalAnswer("conversation.weather_tyres_coming"),) if on_slicks else ()
+        data = {"weather": session.weather_now, "minutes": rain.minutes_ahead}
+        if rain.rain_probability_pct is None:
+            return LocalAnswer("conversation.weather_rain_soon", data, tyres)
+        return LocalAnswer(
+            "conversation.weather_forecast", {**data, "rain_pct": rain.rain_probability_pct}, tyres
+        )
+    known = [s.minutes_ahead for s in session.forecast if s.rain_probability_pct is not None]
+    if not known:
         return LocalAnswer("conversation.weather_now", {"weather": session.weather_now})
-    peak = max(rain, key=lambda s: s.rain_probability_pct or 0)
     return LocalAnswer(
-        "conversation.weather_forecast",
-        {
-            "weather": session.weather_now,
-            "rain_pct": peak.rain_probability_pct,
-            "minutes": peak.minutes_ahead,
-        },
+        "conversation.weather_dry_ahead", {"weather": session.weather_now, "minutes": max(known)}
     )
 
 
@@ -280,9 +312,21 @@ def answer(question: str, state: RaceState | None) -> LocalAnswer | RadioCommand
     found = match(question)
     if isinstance(found, RadioCommand):
         return found
+    text = normalize(question)
+    if asks_for_reasoning(text):
+        # The one exception: "what if I stop under the safety car" has a number the rules
+        # compute (does it pay, where would I rejoin). A "so" or "why" still goes to the model.
+        if state is not None and not CONSEQUENCE & set(text.split()):
+            return lookup.stop_under_safety_car(text, state)
+        return None
     if state is not None:
         text = normalize(question)
         car = named_car(text, state)
+        team = _team_answer(text, state) if car is None else None
+        if team is not None:
+            return team
+        if car is None and re.search(r"\bpiloti\b.*\b(della|dell|del)\b|\bdrivers? of\b", text):
+            return None  # drivers of a team that is not here: not about the player's own car
         looked = _lookups(text, state, car)
         if looked is not None:
             return looked
@@ -302,6 +346,20 @@ def answer(question: str, state: RaceState | None) -> LocalAnswer | RadioCommand
     if state is None:
         return LocalAnswer("conversation.no_data", {"what": "state"})
     return found(state)
+
+
+def _team_answer(text: str, state: RaceState) -> LocalAnswer | None:
+    """ "I piloti della Haas": position (or tyres) of each of the team's other cars."""
+    mates = lookup.team_cars(text, state)
+    if not mates or _has(text, ADVICE):
+        return None
+    parts = []
+    for mate in mates:
+        info = lookup.driver_info(text, state, mate) or lookup.driver_info("posizione", state, mate)
+        if info is None or info.type == "conversation.no_data":
+            return None
+        parts.append(_with_gap(info, state, mate) if _has(text, GAP) else info)
+    return LocalAnswer(parts[0].type, parts[0].data, tuple(parts[1:]))
 
 
 def _with_gap(info: LocalAnswer, state: RaceState, car: Any) -> LocalAnswer:

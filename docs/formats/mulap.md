@@ -28,7 +28,7 @@ Un oggetto JSON in UTF-8, compresso con gzip:
 - `origin`: `recorded` (guidato su questo computer) oppure `imported` (di qualcun altro).
 - `saved_at`: tempo Unix in secondi.
 - `points` punti della griglia, uno ogni `step_m` metri dalla linea: `distance_m[i] = i * step_m`. Le distanze non si scrivono.
-- `context`: i campi di `LapContext`, con gli stessi nomi. Gli enum si scrivono col loro valore (`"qualifying"`, `"soft"`), `assists` e `setup` come oggetti con i campi di `Assists` e `CarSetup`, un `Wheels` come oggetto con `front_left`, `front_right`, `rear_left`, `rear_right`. Chi legge ignora le chiavi che non conosce.
+- `context`: i campi di `LapContext`, con gli stessi nomi. Gli enum si scrivono col loro valore (`"qualifying"`, `"soft"`), `assists` e `setup` come oggetti con i campi di `Assists` e `CarSetup`, un `Wheels` come oggetto con `front_left`, `front_right`, `rear_left`, `rear_right`. Chi legge ignora le chiavi che non conosce. Una chiave che manca vale `null`: i giri salvati prima del 17 novembre 2026 non hanno `tyre_wear_start_pct` e `tyre_wear_end_pct`, e si leggono con l'usura sconosciuta.
 - `channels`: una lista per canale, lunga `points`:
 
 | Canale | Valori | Decimali |

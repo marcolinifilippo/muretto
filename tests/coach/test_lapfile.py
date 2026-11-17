@@ -15,6 +15,8 @@ def test_a_lap_comes_back_as_it_was_written(tmp_path):
         context=replace(
             sample_lap_trace().context,
             setup=CarSetup(front_wing=23, tyre_pressure_psi=Wheels(24.2, 24.2, 21.3, 21.3)),
+            tyre_wear_start_pct=Wheels(3.0, 2.0, 2.0, 2.0),
+            tyre_wear_end_pct=Wheels(9.0, 5.0, 5.0, 4.0),
         ),
     )
     path = tmp_path / "lap.mulap"
@@ -46,6 +48,17 @@ def test_missing_values_and_channels_stay_missing(tmp_path):
     assert back.time_s[0] is None and not back.complete
     assert back.tyre_surface_temp_c[0] is None
     assert back.wheel_slip_ratio is None
+
+
+def test_a_lap_saved_before_the_tyre_wear_was_kept_reads_as_unknown(tmp_path):
+    path = tmp_path / "lap.mulap"
+    write_lap(path, sample_lap_trace(), saved_at=0.0)
+    document = json.loads(gzip.decompress(path.read_bytes()))
+    for key in ("tyre_wear_start_pct", "tyre_wear_end_pct"):
+        del document["context"][key]
+    path.write_bytes(gzip.compress(json.dumps(document).encode()))
+    context = read_lap(path).trace.context
+    assert context.tyre_wear_start_pct is None and context.tyre_wear_end_pct is None
 
 
 def test_the_file_is_documented_json(tmp_path):

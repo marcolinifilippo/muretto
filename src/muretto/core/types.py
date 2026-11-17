@@ -424,6 +424,11 @@ class LapContext:
     compound_actual: ActualCompound | None = None
     tyre_age_laps: int | None = None  # at the start of the lap
     fuel_kg: float | None = None  # at the start of the lap
+    # Tyre wear per wheel, 0 to 100, as the game reports it. It stays 0 where the
+    # game does not wear the tyres (time trial). Across a pit stop the end is the
+    # new set's: compare the two only for laps without ``pit_lane``.
+    tyre_wear_start_pct: Wheels | None = None  # at the start of the lap
+    tyre_wear_end_pct: Wheels | None = None  # when the car crossed the line
 
     assists: Assists | None = None
     setup: CarSetup | None = None  # at the start of the lap

@@ -346,6 +346,7 @@ Un giro di un'auto, ricampionato su una griglia fissa di distanza. Lo costruisce
 - esito, preso sulla linea: `lap_time_ms`, `valid` (falso se il gioco ha annullato il giro), `pit_lane` (vero se l'auto è passata dalla corsia box)
 - meteo: `weather`, `track_temp_c`, `air_temp_c`
 - gomme e carburante a inizio giro: `compound_visual`, `compound_actual`, `tyre_age_laps`, `fuel_kg`
+- usura delle gomme per ruota (`Wheels`, da 0 a 100, dal pacchetto CarDamage): `tyre_wear_start_pct` a inizio giro, `tyre_wear_end_pct` sulla linea. Resta 0 dove il gioco non consuma le gomme (prova a tempo). In un giro con `pit_lane` la fine è del treno nuovo: la differenza ha senso solo per i giri senza box. `None` se il dato manca
 - `assists: Assists`: `traction_control` (off, medium, full), `anti_lock_brakes`, `braking_assist` (off, low, medium, high), `steering_assist`, `automatic_gears`, `racing_line` (off, corners, full)
 - `setup: CarSetup` a inizio giro: ali, differenziale in accelerazione e in rilascio, camber, convergenza, sospensioni, barre, altezze, pressione e ripartizione dei freni, freno motore, pressioni delle gomme (`Wheels`), zavorra, carburante caricato. Dal volante in pista si cambiano solo ripartizione di frenata e differenziale in accelerazione.
 - `setup_changed`: vero se ripartizione o differenziale sono cambiati durante il giro. Quel giro mescola due regolazioni e non serve a misurarne l'effetto.
@@ -389,3 +390,4 @@ Al massimo uno a fine giro, per la curva che costa di più, e solo se vale almen
 - 2026-11-16 (area 9, approvato da Filippo): sezione 13 nuova con `LapTrace`, `LapContext`, `Assists`, `CarSetup` e gli enum `TractionControl`, `BrakingAssist`, `RacingLine`; argomento del bus `lap.completed`; `sample_lap_trace()` tra gli oggetti finti. Nessun campo esistente cambia.
 - 2026-11-16 (area 9, approvato da Filippo): sezione 14 nuova con `CoachSummary`, `CoachFinding` e gli eventi `coach.*`; argomento del bus `coach.summary`; `sample_coach_summary()` tra gli oggetti finti. Nessun campo esistente cambia.
 - 2026-11-16 (area 9): sezione 13, quando arriva `lap.completed` e cosa sostituisce un giro ripubblicato dopo un flashback; avvertenza sui giri con `pit_lane`. Nessun tipo cambia.
+- 2026-11-17 (area 9, approvato da Filippo): sezione 13, `LapContext` ha due campi nuovi, `tyre_wear_start_pct` e `tyre_wear_end_pct`, per la fase C del coach. `None` nei giri salvati prima. Nessun campo esistente cambia significato.

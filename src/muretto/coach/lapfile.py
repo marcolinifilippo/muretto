@@ -41,6 +41,8 @@ _DIGITS: dict[str, int | None] = {
     "drs_open": None,
     "ers_store_pct": 1,
     "ers_mode": None,
+    "ers_deployed_mj": 4,
+    "ers_harvested_mj": 4,
     "tyre_surface_temp_c": 1,
     "wheel_slip_ratio": 4,
     "wheel_slip_angle_deg": 2,

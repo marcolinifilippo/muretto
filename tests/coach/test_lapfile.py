@@ -33,6 +33,8 @@ def test_a_lap_comes_back_as_it_was_written(tmp_path):
         assert getattr(back, name) == pytest.approx(getattr(trace, name), abs=tolerance)
     assert back.wheel_slip_angle_deg[110] == trace.wheel_slip_angle_deg[110]
     assert back.wheel_lat_force_n == trace.wheel_lat_force_n
+    assert back.ers_deployed_mj == pytest.approx(trace.ers_deployed_mj, abs=0.00005)
+    assert back.ers_harvested_mj[-1] == pytest.approx(0.4)
 
 
 def test_missing_values_and_channels_stay_missing(tmp_path):
@@ -57,11 +59,13 @@ def test_a_lap_saved_before_the_tyre_wear_was_kept_reads_as_unknown(tmp_path):
     document = json.loads(gzip.decompress(path.read_bytes()))
     for key in ("tyre_wear_start_pct", "tyre_wear_end_pct"):
         del document["context"][key]
-    del document["channels"]["wheel_lat_force_n"]
+    for channel in ("wheel_lat_force_n", "ers_deployed_mj", "ers_harvested_mj"):
+        del document["channels"][channel]
     path.write_bytes(gzip.compress(json.dumps(document).encode()))
     context = read_lap(path).trace.context
     assert context.tyre_wear_start_pct is None and context.tyre_wear_end_pct is None
-    assert read_lap(path).trace.wheel_lat_force_n is None
+    back = read_lap(path).trace
+    assert back.wheel_lat_force_n is None and back.ers_deployed_mj is None
 
 
 def test_the_file_is_documented_json(tmp_path):

@@ -42,6 +42,7 @@ Un oggetto JSON in UTF-8, compresso con gzip:
 | `drs_open` | vero o falso | |
 | `ers_store_pct` | da 0 a 100 | 1 |
 | `ers_mode` | `none`, `medium`, `hotlap`, `overtake` | |
+| `ers_deployed_mj`, `ers_harvested_mj` | energia spesa e recuperata dalla linea, MJ (dal 17 novembre 2026; nei file di prima manca e vale `null`) | 4 |
 | `tyre_surface_temp_c` | °C, per ruota | 1 |
 | `wheel_slip_ratio` | per ruota: 0 rotola, sotto 0 blocca, sopra 0 pattina | 4 |
 | `wheel_slip_angle_deg` | gradi, per ruota | 2 |

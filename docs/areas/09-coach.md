@@ -200,10 +200,20 @@ Con `muretto run` il log scrive `Lap trace: LECLERC lap 1, 89.905 s, 1179 of 117
 - Per rifare la misura: lo script usato è nel log della sessione; in breve, `review()` di ogni giro contro gli altri con tutte le soglie a zero, stampando le differenze per curva.
 - 1233 test verdi.
 
+**Decisione di Filippo (17/11/2026)**: un'altra chat sta sostituendo lo smistamento delle domande a parole chiave con il tool calling (il modello sceglie lo strumento, il codice legge il dato). Quando sarà in `main`: aggiornare il ramo, togliere `topic()` e le liste `LOSSES` e `DRIVING` da `conversation/coaching.py`, ed esporre il coach come strumenti di quel sistema: "dove perdo tempo" (le curve che costano di più, con la causa) e "dettaglio curva N". Le frasi del catalogo restano per il consiglio a voce di fine giro, che non cambia. Intanto la fase C non tocca `conversation/`.
+
+PR in bozza marcolinifilippo/muretto#14 (fasi B e F minima, con `main` unito il 17/11). Non va chiesto di unirla.
+
+**Dati per la fase C (17/11)**:
+
+- Prova a tempo (Spa): usura sempre 0 e temperatura superficiale fissa a 93 °C su tutte le ruote, il gioco non simula le gomme. Bloccaggi e pattinamenti invece ci sono (slip ratio sotto -0,2 in 4-12 punti per giro).
+- Gara di Silverstone (`recordings/20261114-192801.murec.gz`): usura vera (posteriore sinistra fino al 16% in 7 giri), temperatura superficiale tra 41 e 161 °C. Giri completi e senza box confrontabili: solo il 4 (soft) e il 7 (medium). Per il criterio della fase C serve una sessione nuova.
+
 **Da fare**:
 
-1. Provare la F minima dal vivo con `muretto run` (voce e modello veri). `muretto run` non salva la registrazione grezza e non può girare insieme a `muretto record` (stessa porta): da decidere se aggiungere a `muretto run` il salvataggio della registrazione (tocca `telemetry/`).
-2. Fase C (gomme), poi D (energia), poi E (regolazioni dal volante), ognuna con le sue scoperte nel riassunto e nel consiglio di fine giro.
+1. Quando il tool calling è in `main`: vedi la decisione del 17/11 qui sopra.
+2. Provare la F minima dal vivo con `muretto run` (voce e modello veri). `muretto run` non salva la registrazione grezza e non può girare insieme a `muretto record` (stessa porta): da decidere se aggiungere a `muretto run` il salvataggio della registrazione (tocca `telemetry/`).
+3. Fase C (gomme), poi D (energia), poi E (regolazioni dal volante), ognuna con le sue scoperte nel riassunto e nel consiglio di fine giro.
 
 **Dubbi aperti**:
 

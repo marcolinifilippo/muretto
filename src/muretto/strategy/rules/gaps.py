@@ -30,6 +30,7 @@ from muretto.strategy.rules.common import (
 
 CLOSE_S = 1.0  # within this the car ahead can be attacked, the one behind attacks
 SIDE_BY_SIDE_S = 0.1  # closer than this they are alongside: the overtake will tell
+PIT_QUIET_S = 25.0  # no overtake calls this long after the player was in the pit lane
 TREND_LAPS = 3  # laps over which a gap is followed
 TREND_MIN_CHANGE_S = 0.6  # over the whole window: 0.2 s a lap
 TREND_NOISE_S = 0.1  # a single lap may go the other way by this much
@@ -195,6 +196,10 @@ def overtakes(event: GameEvent, ctx: RuleContext) -> Iterator[EngineerEvent]:
     overtaker = car_by_index(state, event.car_index)
     overtaken = car_by_index(state, event.data.get("overtaken_car_index"))
     if overtaker is None or overtaken is None or in_pits(overtaker) or in_pits(overtaken):
+        return
+    # The pit status lags behind the car, and everyone passes a car that is in the
+    # pits or just left them: those are not overtakes worth a call.
+    if ctx.last_in_pits is not None and state.timestamp - ctx.last_in_pits < PIT_QUIET_S:
         return
     if overtaker.is_player:
         other, spec = overtaken, OVERTAKE_MADE

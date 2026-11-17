@@ -95,7 +95,8 @@ low_priority_reserve = 2
 
 Hold the talk button (UDP Action 1, see Game settings), ask, let go. A short beep tells you the engineer is listening and another that it stopped. If the game loses the release of the button, listening stops by itself after 15 seconds.
 
-- **Common questions are answered from the race data**, without a language model: gap ahead, behind and to the leader, position, tyres, fuel, weather.
+- **Common questions are answered from the race data**, without a language model: gap ahead, behind and to the leader, position, tyres, fuel, weather, laps done and to go, your sectors and last and best lap, the fastest lap, the position, tyres and gap of any driver you name, how long the tyres will last, the full damage report (also "the wing is intact"), and, under a safety car, whether a stop pays and where you would rejoin (an estimate).
+- **What you say is cleaned before it is used**: Whisper is told the language, the drivers of the session and the words of the sport (ERS, DRS, safety car...), names are matched to the drivers present, and a recording with no voice, a plain "thanks" or a cut-off sentence gets no model call (a cut-off sentence gets "say it again").
 - **Radio commands**: "ripeti" (repeat the last call), "silenzio radio" and "riattiva la radio", "parla di meno" and "parla di più".
 - **Everything else goes to a language model**, with a short summary of the race. Strategy questions ("posso mettere le hard?") are answered with the strategy rules' own numbers, given as estimates: the model explains them, it does not compute them.
 
@@ -109,7 +110,7 @@ model = "qwen/qwen3.8-27b"
 api_key = "your key"
 ```
 
-The same key is used to turn your voice into text. Free models and their limits change often: `muretto ask eval --provider groq --model NAME` compares them on the test questions and prints the limits Groq reports. With the free plan in November 2026, Groq allowed 1000 requests a day.
+A second Groq model can take over when the first one is slow or fails: add `fallback_model = "openai/gpt-oss-120b"` and `fallback_reasoning_effort = "low"` to the same table. The same key is used to turn your voice into text. Free models and their limits change often: `muretto ask eval --provider groq --model NAME` compares them on the test questions and prints the limits Groq reports. With the free plan in November 2026, Groq allowed 1000 requests a day.
 
 Check the microphone with `muretto mic devices` and `muretto mic test`, and pick one by name with `input_device` in `[conversation]`.
 

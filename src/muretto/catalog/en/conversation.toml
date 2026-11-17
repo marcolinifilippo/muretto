@@ -18,6 +18,23 @@ position = "the position"
 tyres = "the tyres"
 fuel = "the fuel"
 weather = "the weather"
+laps = "the laps"
+lap_times = "the lap times"
+sectors = "the sectors"
+driver_sectors = "that driver's sectors"
+fastest_lap = "the fastest lap"
+damage = "the damage"
+tyre_life = "the tyre life"
+driver = "that driver's data"
+stop_advice = "the stop calculation"
+
+[terms.reason]
+no_lap = "I don't know the lap yet"
+rain = "plans are only worked out on dry tyres"
+tyres = "wet tyres are fitted and plans are only worked out on dry tyres"
+wear = "I don't know the tyre wear"
+few_laps = "I need a few more laps on these tyres to measure the wear"
+race_over = "the race is almost over"
 
 [conversation.no_data]
 variants = ["I don't have that data: {what}."]
@@ -69,3 +86,116 @@ variants = ["I can't connect, try again later."]
 
 [conversation.not_understood]
 variants = ["Didn't get that, say again."]
+
+[conversation.laps]
+variants = ["You're on lap {lap} of {total}: {done} done, {left} to go."]
+
+[conversation.laps_open]
+variants = ["You're on lap {lap}, {done} completed."]
+
+[conversation.lap_times]
+variants = ["Last lap {last}, your best {best}."]
+
+[conversation.lap_last]
+variants = ["Last lap {last}."]
+
+[conversation.lap_best]
+variants = ["Your best lap is {best}."]
+
+[conversation.fastest_lap]
+variants = ["The fastest lap is {driver}'s, {time}."]
+
+[conversation.fastest_lap_you]
+variants = ["The fastest lap is yours, {time}."]
+
+[conversation.sector_one]
+variants = ["Sector {n}: last lap {last}, your best {best}."]
+
+[conversation.sector_one_last]
+variants = ["Sector {n}: last lap {last}."]
+
+[conversation.sector_all]
+variants = ["Last lap: sector 1 {s1}, sector 2 {s2}, sector 3 {s3}."]
+
+[conversation.sector_best]
+variants = ["Your bests: sector 1 {s1}, sector 2 {s2}, sector 3 {s3}."]
+
+[conversation.sector_rival]
+variants = ["{driver}, this lap, sector {n}: {theirs}. You: {mine}."]
+
+[conversation.driver_position]
+variants = ["{driver} is P{position}."]
+
+[conversation.driver_tyres]
+variants = ["{driver} is on {compound}."]
+
+[conversation.driver_tyres_age]
+variants = ["{driver} is on {compound}, {age_laps} laps old."]
+
+[conversation.driver_tyres_wear]
+variants = ["{driver} is on {compound}, {age_laps} laps old, {wear_pct:.0f} per cent worn."]
+
+[conversation.tyre_life_game]
+variants = ["The {compound} can do about {laps} more laps, the game says."]
+
+[conversation.tyre_life_est]
+variants = ["Estimate: the {compound} reach 75 per cent wear in about {laps} laps."]
+
+[conversation.tyre_life_over]
+variants = ["The {compound} are already past 75 per cent wear."]
+
+[conversation.damage_none]
+variants = ["No damage: wings, floor, engine and gearbox are intact."]
+
+[conversation.damage_report]
+variants = [
+    "Damage: front left wing {fl:.0f} per cent, right {fr:.0f}, rear wing {rear:.0f}, floor {floor:.0f}, engine {engine:.0f}, gearbox {gearbox:.0f}.",
+]
+
+[conversation.damage_wings_ok]
+variants = ["The wings are intact."]
+
+[conversation.damage_wings]
+variants = ["Front left wing {fl:.0f} per cent, right {fr:.0f}, rear wing {rear:.0f}."]
+
+[conversation.sc_stop_due]
+variants = ["Yes, under the {kind} a stop pays: you still have the compulsory stop to make."]
+
+[conversation.sc_stop_worn]
+variants = ["Yes, under the {kind} a stop pays: the tyres are worn and the stop is cheap."]
+
+[conversation.sc_stop_not_needed]
+variants = ["No, a stop does not pay: the tyres hold and you have no compulsory stop left."]
+
+[conversation.sc_stop_too_late]
+variants = ["No, too few laps left: new tyres would not pay back."]
+
+[conversation.sc_stop_just_stopped]
+variants = ["No, you have just stopped."]
+
+[conversation.sc_stop_in_pits]
+variants = ["You're already in the pits."]
+
+[conversation.sc_stop_unknown]
+variants = ["I can't tell if a stop pays: I'm missing the laps to go."]
+
+[conversation.sc_rejoin]
+variants = ["If you stop now you rejoin around P{position}. That's an estimate."]
+
+[conversation.sc_rejoin_unknown]
+variants = ["I can't estimate where you would rejoin: the gaps are missing."]
+
+[conversation.no_plan]
+variants = ["I have no pit plan yet: {reason}."]
+
+[conversation.repeat_please]
+variants = ["I didn't catch that, say it again."]
+
+[conversation.no_answer]
+variants = ["I couldn't get an answer in time, ask again."]
+
+[conversation.driver_position_ahead]
+variants = ["{driver} is P{position}, {gap_s:.1f} ahead of you."]
+
+[conversation.driver_position_behind]
+variants = ["{driver} is P{position}, {gap_s:.1f} behind you."]

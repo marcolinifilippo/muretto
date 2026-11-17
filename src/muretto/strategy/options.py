@@ -57,3 +57,31 @@ def strategy_options(state: RaceState) -> StrategyOptions | None:
         if option.compounds:
             by_next.setdefault(option.compounds[0], option)
     return StrategyOptions(_option(lap, found[0], best_s), by_stops, by_next)
+
+
+def missing_reason(state: RaceState) -> str | None:
+    """Why ``strategy_options`` has nothing, as a code; None when it has something.
+
+    ``no_lap``, ``rain``, ``tyres`` (not dry tyres), ``wear`` (wear unknown),
+    ``few_laps`` (not enough laps on this set to measure the wear), ``race_over``
+    (fewer than two laps to go).
+    """
+    from muretto.strategy import pitmodel
+    from muretto.strategy.rules.common import RAIN, laps_to_go
+    from muretto.strategy.rules.tyres import stint_laps, wear_rate
+
+    player, session = state.player, state.session
+    if player.current_lap is None:
+        return "no_lap"
+    if session.weather_now in RAIN:
+        return "rain"
+    if player.compound_visual not in pitmodel.DRY:
+        return "tyres"
+    if player.wear_pct is None:
+        return "wear"
+    if wear_rate(stint_laps(state)) is None:
+        return "few_laps"
+    left = laps_to_go(session, player)
+    if left is not None and left < 2:
+        return "race_over"
+    return None if strategy_options(state) is not None else "no_lap"

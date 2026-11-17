@@ -68,24 +68,38 @@ def stop_pending(state: RaceState) -> bool:
     return len(compounds) == 1 and next(iter(compounds)) in DRY_TYRES
 
 
+def stop_verdict(state: RaceState, status: SafetyCarStatus) -> str:
+    """Whether a stop now pays under this neutralisation, as a reason code.
+
+    ``due`` (the compulsory stop is still to make) and ``worn`` (tyres worn enough)
+    say yes; ``too_late``, ``just_stopped``, ``in_pits`` and ``not_needed`` say no.
+    ``unknown`` when the lap or the laps to go are not known.
+    """
+    player = state.player
+    lap = player.current_lap
+    left = laps_to_go(state.session, player)
+    if lap is None or left is None:
+        return "unknown"
+    if left < BOX_MIN_LAPS_TO_GO:
+        return "too_late"
+    if in_pits(player) or not is_racing(player):
+        return "in_pits"
+    start = player.stints[-1].start_lap if player.stints else None
+    if start is not None and start >= lap - 1:
+        return "just_stopped"
+    if stop_pending(state):
+        return "due"
+    worn = player.wear_pct is not None and worst_wheel(player.wear_pct)[1] >= (
+        WORN_FOR_SC_PCT if status is SafetyCarStatus.FULL else WORN_FOR_VSC_PCT
+    )
+    return "worn" if worn else "not_needed"
+
+
 def worth_a_stop(
     state: RaceState, status: SafetyCarStatus, timestamp: float
 ) -> list[EngineerEvent]:
     """The box call for this neutralisation, or nothing."""
-    player = state.player
-    lap = player.current_lap
-    left = laps_to_go(state.session, player)
-    if lap is None or left is None or left < BOX_MIN_LAPS_TO_GO:
-        return []
-    if in_pits(player) or not is_racing(player):
-        return []
-    start = player.stints[-1].start_lap if player.stints else None
-    if start is not None and start >= lap - 1:
-        return []  # just stopped
-    worn = player.wear_pct is not None and worst_wheel(player.wear_pct)[1] >= (
-        WORN_FOR_SC_PCT if status is SafetyCarStatus.FULL else WORN_FOR_VSC_PCT
-    )
-    if not (worn or stop_pending(state)):
+    if stop_verdict(state, status) not in ("due", "worn"):
         return []
     return [_DEPLOYED[status][1].make(state, timestamp=timestamp)]
 

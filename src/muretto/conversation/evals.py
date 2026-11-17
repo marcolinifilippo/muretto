@@ -15,10 +15,10 @@ from pathlib import Path
 from typing import Any
 
 from muretto.core.testing import sample_race_state
-from muretto.core.types import RaceState
+from muretto.core.types import RaceState, SafetyCarStatus, Weather
 
 from .llm import ChainClient, LLMError
-from .local import RadioCommand, answer
+from .local import RadioCommand, answer, render_answer
 from .module import build_messages
 
 EVALS_DIR = Path(__file__).parent
@@ -54,6 +54,8 @@ def load_cases(lang: str = "it", path: Path | None = None) -> list[Case]:
 def scenario(name: str) -> RaceState | None:
     if name == "no_state":
         return None
+    if name in ("damaged", "intact", "safety_car", "no_plan"):
+        return _special_scenario(name)
     if name == "leader":
         return sample_race_state(player_position=1)
     if name == "last":
@@ -68,6 +70,37 @@ def scenario(name: str) -> RaceState | None:
     elif name not in ("sample", "fuel_short"):
         raise ValueError(f"unknown scenario {name!r}")
     return dataclasses.replace(state, player=player)
+
+
+def _special_scenario(name: str) -> RaceState:
+    state = sample_race_state()
+    player = state.player
+    if name == "damaged":
+        player = dataclasses.replace(
+            player,
+            front_left_wing_damage_pct=57.0,
+            front_right_wing_damage_pct=48.0,
+            rear_wing_damage_pct=0.0,
+            floor_damage_pct=0.0,
+            engine_damage_pct=2.0,
+            gearbox_damage_pct=0.0,
+        )
+    elif name == "intact":
+        player = dataclasses.replace(
+            player,
+            front_left_wing_damage_pct=0.0,
+            front_right_wing_damage_pct=0.0,
+            rear_wing_damage_pct=0.0,
+            floor_damage_pct=0.0,
+            engine_damage_pct=0.0,
+            gearbox_damage_pct=0.0,
+        )
+    session = state.session
+    if name == "safety_car":
+        session = dataclasses.replace(session, safety_car=SafetyCarStatus.FULL)
+    elif name == "no_plan":
+        session = dataclasses.replace(session, weather_now=Weather.LIGHT_RAIN)
+    return dataclasses.replace(state, session=session, player=player)
 
 
 def count_sentences(text: str) -> int:
@@ -101,12 +134,12 @@ def run_case(case: Case, catalog: Any, client: ChainClient | None, lang: str) ->
     if case.local is not None:
         if local is None:
             return Result(case, False, "", "went to the model, expected a local answer")
-        text = catalog.render(local.type, local.data, lang)
+        text = render_answer(catalog, local, lang)
         if local.type != case.local:
             return Result(case, False, text, f"local {local.type}, expected {case.local}")
         return Result(case, True, text, provider="local", seconds=0.0)
     if local is not None:
-        text = catalog.render(local.type, local.data, lang)
+        text = render_answer(catalog, local, lang)
         return Result(case, False, text, f"answered locally ({local.type}), expected the model")
     if client is None or not client.providers:
         return Result(case, None, "", "no language model configured")

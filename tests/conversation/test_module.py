@@ -22,7 +22,8 @@ from muretto.core.interfaces import AudioClip
 from muretto.core.testing import sample_race_state
 from muretto.core.types import MessageSource, Priority, RadioMessage
 
-SPEECH = AudioClip(b"\x01\x00" * 16000, 16000)
+SPEECH = AudioClip(b"\x40\x1f" * 16000, 16000)  # a loud tone: counts as voice
+SILENCE = AudioClip(b"\x01\x00" * 16000, 16000)
 
 
 class FakeMic:
@@ -184,12 +185,101 @@ async def test_transcription_failure(catalog):
     assert said[0].text in catalog._phrases["it"]["conversation.offline"]
 
 
-async def test_nothing_heard(catalog):
+async def test_nothing_heard_is_ignored_in_silence(catalog):
     module, bus, said, clock = make(catalog, stt=FakeSTT("  "))
     await module.start()
     await ask_by_voice(module, bus, clock)
     await module.stop()
-    assert said[0].text in catalog._phrases["it"]["conversation.not_understood"]
+    assert said == []
+
+
+class SilentMic(FakeMic):
+    def stop(self):
+        self.recording = False
+        return SILENCE
+
+
+async def test_recording_without_voice_does_not_reach_the_transcriber(catalog):
+    stt = FakeSTT("dov'è Hamilton?")
+    calls = []
+    stt.transcribe = lambda audio, lang: calls.append(1) or "benzina"
+    module, bus, said, clock = make(catalog, stt=stt)
+    module._mic = SilentMic()
+    await module.start()
+    await ask_by_voice(module, bus, clock)
+    await module.stop()
+    assert calls == [] and said == []
+
+
+@pytest.mark.parametrize("text", ["Grazie.", "ok, grazie", "Sottotitoli a cura di qualcuno"])
+async def test_thanks_and_noise_get_no_answer(catalog, text):
+    llm = FakeLLM(["Di nulla."])
+    module, bus, said, clock = make(catalog, stt=FakeSTT(text), llm=llm)
+    await module.start()
+    await ask_by_voice(module, bus, clock)
+    await module.stop()
+    assert said == [] and llm.calls == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Ho fatto danni con il contatto con", "Ma modificate la strategia, adesso...", "Quanti?"],
+)
+async def test_a_sentence_that_makes_no_sense_is_asked_again(catalog, text):
+    llm = FakeLLM(["Boh."])
+    module, bus, said, clock = make(catalog, stt=FakeSTT(text), llm=llm)
+    await module.start()
+    await ask_by_voice(module, bus, clock)
+    await module.stop()
+    assert said[0].text in catalog._phrases["it"]["conversation.repeat_please"]
+    assert llm.calls == []
+
+
+async def test_doubtful_transcription_is_asked_again(catalog):
+    from muretto.conversation.stt import Quality
+
+    stt = FakeSTT("la safety card dura altre tragedie")
+    stt.last_quality = Quality(no_speech_prob=0.1, avg_logprob=-1.4)
+    module, bus, said, clock = make(catalog, stt=stt)
+    await module.start()
+    await ask_by_voice(module, bus, clock)
+    await module.stop()
+    assert said[0].text in catalog._phrases["it"]["conversation.repeat_please"]
+
+
+async def test_the_hint_with_the_drivers_goes_to_the_transcriber(catalog):
+    stt = FakeSTT("chi ho davanti?")
+    hints = []
+    stt.set_hint = hints.append
+    module, bus, _, clock = make(catalog, stt=stt)
+    await module.start()
+    await bus.publish(STATE_UPDATED, sample_race_state())
+    await ask_by_voice(module, bus, clock)
+    await module.stop()
+    assert hints and "Russell" in hints[0] and "ERS" in hints[0]
+
+
+async def test_misheard_driver_name_is_corrected(catalog):
+    module, bus, said, clock = make(catalog, stt=FakeSTT("distacco da Rusel"))
+    await module.start()
+    await bus.publish(STATE_UPDATED, sample_race_state())
+    await ask_by_voice(module, bus, clock)
+    await module.stop()
+    assert "Russell" in said[0].text
+
+
+async def test_a_timeout_does_not_say_there_is_no_connection(catalog):
+    llm = FakeLLM(error=LLMError("groq: no answer in time", offline=False))
+    module, _, said, _ = make(catalog, llm=llm)
+    await module.handle_question("come va la gara?")
+    assert said[0].text in catalog._phrases["it"]["conversation.no_answer"]
+
+
+async def test_answers_never_mention_the_summary(catalog):
+    llm = FakeLLM(["Non ho dati sul giro più veloce nel riassunto di gara."])
+    module, _, said, _ = make(catalog, llm=llm)
+    await module.handle_question("com'è andata la gara?")
+    assert said[0].text == "Non ho dati sul giro più veloce."
 
 
 async def test_short_tap_is_ignored(catalog):

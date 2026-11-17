@@ -188,7 +188,7 @@ variants = ["Nessun danno: ali, fondo, motore e cambio intatti."]
 
 [conversation.damage_report]
 variants = [
-    "Danni: ala anteriore sinistra {fl:.0f} per cento, destra {fr:.0f}, ala posteriore {rear:.0f}, fondo {floor:.0f}, motore {engine:.0f}, cambio {gearbox:.0f}.",
+    "Carrozzeria: ala anteriore sinistra danneggiata al {fl:.0f} per cento, destra {fr:.0f}, ala posteriore {rear:.0f}, fondo {floor:.0f}. Usura del motore {engine:.0f} per cento, del cambio {gearbox:.0f}.",
 ]
 
 [conversation.damage_wings_ok]

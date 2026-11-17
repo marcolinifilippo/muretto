@@ -173,7 +173,7 @@ variants = ["No damage: wings, floor, engine and gearbox are intact."]
 
 [conversation.damage_report]
 variants = [
-    "Damage: front left wing {fl:.0f} per cent, right {fr:.0f}, rear wing {rear:.0f}, floor {floor:.0f}, engine {engine:.0f}, gearbox {gearbox:.0f}.",
+    "Bodywork: front left wing damaged {fl:.0f} per cent, right {fr:.0f}, rear wing {rear:.0f}, floor {floor:.0f}. Engine wear {engine:.0f} per cent, gearbox {gearbox:.0f}.",
 ]
 
 [conversation.damage_wings_ok]

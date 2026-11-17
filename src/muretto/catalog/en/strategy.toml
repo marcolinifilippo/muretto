@@ -354,14 +354,14 @@ variants = [
 
 [damage.engine]
 variants = [
-    "Engine damage at {damage_pct} percent. Look after it.",
-    "Engine at {damage_pct} percent damage. Avoid over-revving.",
+    "Engine wear at {damage_pct} percent. Look after it.",
+    "Engine worn to {damage_pct} percent. Avoid over-revving.",
 ]
 
 [damage.gearbox]
 variants = [
-    "Gearbox damage at {damage_pct} percent. Smooth on the shifts.",
-    "Gearbox at {damage_pct} percent damage. Careful with the downshifts.",
+    "Gearbox wear at {damage_pct} percent. Smooth on the shifts.",
+    "Gearbox worn to {damage_pct} percent. Careful with the downshifts.",
 ]
 
 # --- Pit stops (strategy/rules/pits.py)

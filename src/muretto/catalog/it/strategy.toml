@@ -359,14 +359,14 @@ variants = [
 
 [damage.engine]
 variants = [
-    "Motore al {damage_pct} per cento di danno. Gestiscilo.",
-    "Danno al motore, {damage_pct} per cento. Evita i fuori giri.",
+    "Motore usurato al {damage_pct} per cento. Gestiscilo.",
+    "Usura del motore al {damage_pct} per cento. Evita i fuori giri.",
 ]
 
 [damage.gearbox]
 variants = [
-    "Cambio al {damage_pct} per cento di danno. Cambiate dolci.",
-    "Danno al cambio, {damage_pct} per cento. Attenzione con le scalate.",
+    "Cambio usurato al {damage_pct} per cento. Cambiate dolci.",
+    "Usura del cambio al {damage_pct} per cento. Attenzione con le scalate.",
 ]
 
 # --- Soste (strategy/rules/pits.py)

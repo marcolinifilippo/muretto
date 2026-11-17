@@ -32,6 +32,7 @@ def test_a_lap_comes_back_as_it_was_written(tmp_path):
     for name, tolerance in (("time_s", 0.00051), ("speed_kph", 0.051), ("x_m", 0.0051)):
         assert getattr(back, name) == pytest.approx(getattr(trace, name), abs=tolerance)
     assert back.wheel_slip_angle_deg[110] == trace.wheel_slip_angle_deg[110]
+    assert back.wheel_lat_force_n == trace.wheel_lat_force_n
 
 
 def test_missing_values_and_channels_stay_missing(tmp_path):
@@ -56,9 +57,11 @@ def test_a_lap_saved_before_the_tyre_wear_was_kept_reads_as_unknown(tmp_path):
     document = json.loads(gzip.decompress(path.read_bytes()))
     for key in ("tyre_wear_start_pct", "tyre_wear_end_pct"):
         del document["context"][key]
+    del document["channels"]["wheel_lat_force_n"]
     path.write_bytes(gzip.compress(json.dumps(document).encode()))
     context = read_lap(path).trace.context
     assert context.tyre_wear_start_pct is None and context.tyre_wear_end_pct is None
+    assert read_lap(path).trace.wheel_lat_force_n is None
 
 
 def test_the_file_is_documented_json(tmp_path):

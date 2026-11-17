@@ -45,6 +45,7 @@ Un oggetto JSON in UTF-8, compresso con gzip:
 | `tyre_surface_temp_c` | °C, per ruota | 1 |
 | `wheel_slip_ratio` | per ruota: 0 rotola, sotto 0 blocca, sopra 0 pattina | 4 |
 | `wheel_slip_angle_deg` | gradi, per ruota | 2 |
+| `wheel_lat_force_n` | newton, per ruota (dal 17 novembre 2026; nei file di prima manca e vale `null`) | 0 |
 
 Un valore per ruota è una lista di quattro numeri nell'ordine anteriore sinistra, anteriore destra, posteriore sinistra, posteriore destra. Un valore mancante è `null`; un canale che il gioco non ha mandato per quell'auto è `null` per intero. I primi nove canali ci sono sempre come liste.
 

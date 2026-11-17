@@ -44,10 +44,11 @@ _DIGITS: dict[str, int | None] = {
     "tyre_surface_temp_c": 1,
     "wheel_slip_ratio": 4,
     "wheel_slip_angle_deg": 2,
+    "wheel_lat_force_n": 0,
 }
 # Channels every trace has; the others may be missing as a whole.
 _REQUIRED = {"time_s", "speed_kph", "throttle", "brake", "steer", "gear", "x_m", "y_m", "z_m"}
-_WHEELS = ("tyre_surface_temp_c", "wheel_slip_ratio", "wheel_slip_angle_deg")
+_WHEELS = ("tyre_surface_temp_c", "wheel_slip_ratio", "wheel_slip_angle_deg", "wheel_lat_force_n")
 _WHEEL_ORDER = ("front_left", "front_right", "rear_left", "rear_right")
 
 

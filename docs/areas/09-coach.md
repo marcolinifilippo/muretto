@@ -249,11 +249,21 @@ PR in bozza marcolinifilippo/muretto#14 (fasi B e F minima, con `main` unito il 
 
 **Fase C**: codice finito (C1-C5). Il criterio "le curve indicate come più pesanti per le gomme corrispondono ai giri con più usura misurata" è verificato solo per ruota (sui giri puliti di Silverstone l'ordine del lavoro è quello dell'usura) e non ancora tra giri gentili e aggressivi: serve la registrazione di Filippo.
 
+**Piano della fase D (energia), approvato il 17/11**: D1 contatori di energia nella traccia; D2 mappa per curva (batteria inizio, fine e minima, MJ spesi e recuperati, metri per modalità; per il giro dove si tocca il limite di 4 MJ e il saldo); D3 regole dichiarate (metri in pieno a batteria vuota, modalità sorpasso fuori dal pieno, in qualifica energia non spesa, in gara batteria che cala giro dopo giro) e causa "meno energia" per il tempo perso dove il riferimento spende di più; D4 scoperte `energy` nel riassunto, catalogo, CONTRACTS; D5 `muretto coach energy`. Per verificare serve una sessione in cui Filippo annota dove ha premuto il tasto della modalità sorpasso.
+
+**Dati di energia (gara di Silverstone)**: il gioco manda per ogni giro i contatori di energia spesa e recuperata (MGU-K e MGU-H), che ripartono dalla linea. Qualifica 4,00 MJ spesi (il limite del giro), gara 1,9-3,3 MJ. Batteria vuota per 340 m nel giro 4 (Hangar Straight, da 4580 m, in pieno a 308-323 km/h) e 420 m nel giro 5. Modalità: in qualifica hotlap e sorpasso, in gara medium e sorpasso a tratti.
+
+**Fatto** (fase D, passo D1, 17/11):
+
+- `core:` canali `LapTrace.ers_deployed_mj` e `ers_harvested_mj` (MJ dalla linea; recuperata = MGU-K + MGU-H), anche in `sample_lap_trace()`. `telemetry:` li riempie da CarStatus, per tutte le auto con telemetria pubblica. `.mulap` li salva con 4 decimali; nei file di prima valgono `None`.
+- I contatori del gioco a volte scendono di 1 kJ (arrotondamenti): trascurabile, chi li usa non deve contare su una salita perfetta.
+- Verifica: giro di qualifica di Leclerc nel campione, 4,00 MJ spesi e 4,71 recuperati; nella gara intera i valori di fine giro tornano con quelli del gioco. 1322 test verdi.
+
 **Da fare**:
 
 1. Quando il tool calling è in `main`: vedi la decisione del 17/11 qui sopra.
 2. Provare la F minima dal vivo con `muretto run` (voce e modello veri). `muretto run` non salva la registrazione grezza e non può girare insieme a `muretto record` (stessa porta): da decidere se aggiungere a `muretto run` il salvataggio della registrazione (tocca `telemetry/`).
-3. Fase C: verificare sulla registrazione di Filippo (almeno 10 giri con la stessa mescola, in prova libera o in gara, alternando giri gentili e aggressivi) con `muretto coach tyres`; ritarare `TyreLimits` se serve. Poi D (energia), poi E (regolazioni dal volante), ognuna con le sue scoperte nel riassunto e nel consiglio di fine giro.
+3. Fase C: verificare sulla registrazione di Filippo (almeno 10 giri con la stessa mescola, in prova libera o in gara, alternando giri gentili e aggressivi) con `muretto coach tyres`; ritarare `TyreLimits` se serve. Fase D dal passo D2; poi E (regolazioni dal volante), ognuna con le sue scoperte nel riassunto e nel consiglio di fine giro.
 
 **Dubbi aperti**:
 

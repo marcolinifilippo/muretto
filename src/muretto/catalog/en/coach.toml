@@ -13,6 +13,7 @@ line = "different line"
 
 brakes_soft = "you brake too softly"
 lift = "you lift where it can be taken flat out"
+lockup = "you lock up under braking"
 
 [terms.reference]
 chosen = "reference"

@@ -34,7 +34,8 @@ def test_a_lap_driven_again_after_a_flashback_replaces_the_first():
     coach.add(lap(2, brake_at_m=380.0))
     coach.add(lap(2))
     assert [t.context.lap for t in coach.own] == [1, 2]
-    assert coach.own[1].distance_m and coach.last.findings == ()
+    assert coach.own[1].distance_m
+    assert [f for f in coach.last.findings if f.kind == "time"] == []
 
 
 def test_a_new_session_starts_from_nothing():

@@ -320,6 +320,7 @@ CAUSE_TEXT = {
     "line": "different line",
     "brakes_soft": "brakes softer",
     "lift": "lifts where the reference is flat out",
+    "lockup": "locks a wheel under braking",
 }
 REFERENCE_TEXT = {"chosen": "the reference", "ideal": "your ideal lap", "best": "your best lap"}
 

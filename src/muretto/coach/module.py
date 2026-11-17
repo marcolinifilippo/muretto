@@ -158,7 +158,7 @@ class CoachModule:
             return
         if summary is None:
             return
-        worst = summary.findings[0] if summary.findings else None
+        worst = next((f for f in summary.findings if f.kind == "time"), None)
         logger.info(
             "Coach: lap %d against the %s lap%s%s",
             summary.lap,

@@ -13,6 +13,7 @@ line = "prendi un'altra traiettoria"
 
 brakes_soft = "freni troppo piano"
 lift = "alzi il piede dove si può stare in pieno"
+lockup = "blocchi in frenata"
 
 [terms.reference]
 chosen = "riferimento"

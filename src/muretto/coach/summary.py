@@ -6,16 +6,36 @@ from __future__ import annotations
 
 import time
 
-from muretto.coach.compare import CAUSES, LapComparison, Loss
-from muretto.core.types import CoachFinding, CoachSummary, EngineerEvent, Priority, SessionType
+from muretto.coach.compare import CAUSES, LOCKUP, LapComparison, Loss
+from muretto.coach.tyres import WHEELS, CornerTyres, lap_work
+from muretto.core.types import (
+    CoachFinding,
+    CoachSummary,
+    EngineerEvent,
+    Priority,
+    SessionType,
+    Wheels,
+)
 
 TIME = "time"
+TYRES = "tyres"
 LOSS_TYPE = "coach.lap_loss"
 LOSS_TIME_TYPE = "coach.lap_loss_time"
 ADVICE_VALID_S = 30.0
 MIN_FINDING_S = 0.05  # smaller losses are noise, not findings
 MAX_FINDINGS = 8
 MAX_TEXT_CHARS = 1600  # about 400 tokens
+MAX_TYRE_CORNERS = 3  # the corners that cost the hardest-worked tyre most
+MAX_TYRE_EVENTS = 3  # lockups and wheelspin, longest first
+MIN_EVENT_M = 10.0  # two grid points
+# Tyre events: their keys are the causes of ``tyres`` findings.
+WHEELSPIN, SLIDE = "wheelspin", "slide"
+WHEEL_TEXT = {
+    "front_left": "front left",
+    "front_right": "front right",
+    "rear_left": "rear left",
+    "rear_right": "rear right",
+}
 
 CAUSE_TEXT = {
     "brakes_early": "brakes early",
@@ -26,6 +46,7 @@ CAUSE_TEXT = {
     "line": "different line",
     "brakes_soft": "brakes with much less pressure",
     "lift": "lifts or brakes where the reference stays flat out",
+    "lockup": "locks a wheel under braking",
 }
 REFERENCE_TEXT = {
     "chosen": "the reference lap chosen for this track",
@@ -36,23 +57,36 @@ assert set(CAUSE_TEXT) == set(CAUSES)
 
 
 def findings(comparison: LapComparison) -> tuple[CoachFinding, ...]:
-    return tuple(
+    """The time findings, worst first, then the tyre findings."""
+    timed = tuple(
         CoachFinding(
             kind=TIME,
             corner=item.label,
             loss_s=round(item.loss_s, 3),
             cause=item.cause,
-            data=_measures(item),
+            data=_measures(comparison, item),
         )
         for item in comparison.items(MIN_FINDING_S)[:MAX_FINDINGS]
     )
+    return timed + tyre_findings(comparison)
 
 
-def _measures(item: Loss) -> dict[str, float]:
+def _measures(comparison: LapComparison, item: Loss) -> dict[str, object]:
     """Lap minus reference, for each measure both laps have; for a lift, where it is."""
     result = item.result
     if item.is_lift and result.lift is not None:
         return {"lift_at_m": result.lift.start_m, "lift_length_m": result.lift.length_m}
+    found: dict[str, object] = dict(_differences(item))
+    if LOCKUP in item.causes and comparison.tyres is not None:
+        tyres = comparison.tyres[comparison.corners.index(result)]
+        wheel = max(WHEELS, key=lambda name: tyres.wheel(name).lock_m or 0.0)
+        found["lock_wheel"] = wheel
+        found["lock_m"] = tyres.wheel(wheel).lock_m
+    return found
+
+
+def _differences(item: Loss) -> dict[str, float]:
+    result = item.result
     lap, ref = result.lap, result.reference
     pairs = {
         "brake_point_m": (lap.brake_point_m, ref.brake_point_m),
@@ -67,6 +101,89 @@ def _measures(item: Loss) -> dict[str, float]:
     if result.line_offset_m is not None:
         found["line_offset_m"] = round(result.line_offset_m, 1)
     return found
+
+
+def tyre_findings(comparison: LapComparison) -> tuple[CoachFinding, ...]:
+    """What the lap did to the tyres: the work of the lap wheel by wheel, the corners
+    that cost the hardest-worked tyre most, then lockups and wheelspin."""
+    tyres = comparison.tyres
+    if tyres is None:
+        return ()
+    found: list[CoachFinding] = []
+    total = lap_work(tyres)
+    told: set[tuple[str, str]] = set()
+    if total is not None:
+        found.append(CoachFinding(kind=TYRES, data=_lap_tyres(comparison, total)))
+        wheel = max(WHEELS, key=lambda name: getattr(total, name))
+        ranked = sorted(
+            range(len(tyres)), key=lambda k: tyres[k].wheel(wheel).work_kj or 0.0, reverse=True
+        )
+        for k in ranked[:MAX_TYRE_CORNERS]:
+            found.append(_corner_tyres(comparison, k, wheel, getattr(total, wheel)))
+            told.add((tyres[k].corner.label, wheel))
+    events = []
+    for k, corner in enumerate(tyres):
+        for name in WHEELS:
+            measures = corner.wheel(name)
+            for cause, metres in ((LOCKUP, measures.lock_m), (WHEELSPIN, measures.spin_m)):
+                if metres is not None and metres >= MIN_EVENT_M:
+                    events.append((metres, k, name, cause))
+    events.sort(key=lambda e: e[0], reverse=True)
+    for _, k, name, cause in events[:MAX_TYRE_EVENTS]:
+        if (tyres[k].corner.label, name) not in told:
+            found.append(_corner_tyres(comparison, k, name, None, cause=cause))
+    return tuple(found)
+
+
+def _lap_tyres(comparison: LapComparison, total: Wheels) -> dict[str, float]:
+    """Work of the lap per wheel; the wear the game measured, and the reference's work."""
+    context = comparison.lap.context
+    data = {f"work_kj_{name}": round(getattr(total, name)) for name in WHEELS}
+    start, end = context.tyre_wear_start_pct, context.tyre_wear_end_pct
+    # No wear at all (a time trial): the game does not wear the tyres, nothing to say.
+    worn = end is not None and end.max > 0
+    if start is not None and end is not None and worn and not context.pit_lane:
+        for name in WHEELS:
+            data[f"wear_pct_{name}"] = round(getattr(end, name) - getattr(start, name), 1)
+    ref = comparison.reference_tyres
+    if ref is not None and all(corner is not None for corner in ref):
+        for name in WHEELS:
+            works = [corner.wheel(name).work_kj for corner in ref]  # type: ignore[union-attr]
+            if all(w is not None for w in works):
+                data[f"reference_work_kj_{name}"] = round(sum(works))  # type: ignore[arg-type]
+    return data
+
+
+def _corner_tyres(
+    comparison: LapComparison,
+    k: int,
+    wheel: str,
+    lap_work_kj: float | None,
+    *,
+    cause: str | None = None,
+) -> CoachFinding:
+    tyres: CornerTyres = comparison.tyres[k]  # type: ignore[index]
+    measures = tyres.wheel(wheel)
+    data: dict[str, object] = {"wheel": wheel}
+    if measures.work_kj is not None:
+        data["work_kj"] = round(measures.work_kj, 1)
+        if lap_work_kj:
+            data["share_pct"] = round(measures.work_kj / lap_work_kj * 100, 1)
+    ref = comparison.reference_tyres[k] if comparison.reference_tyres else None
+    if ref is not None and ref.wheel(wheel).work_kj is not None:
+        data["reference_work_kj"] = round(ref.wheel(wheel).work_kj or 0.0, 1)
+    for key in ("lock_m", "spin_m", "slide_m", "temp_peak_c"):
+        value = getattr(measures, key)
+        if value:
+            data[key] = round(value, 1)
+    if cause is None:
+        if (measures.lock_m or 0.0) >= MIN_EVENT_M:
+            cause = LOCKUP
+        elif (measures.spin_m or 0.0) >= MIN_EVENT_M:
+            cause = WHEELSPIN
+        elif (measures.slide_m or 0.0) >= MIN_EVENT_M:
+            cause = SLIDE
+    return CoachFinding(kind=TYRES, corner=tyres.corner.label, cause=cause, data=data)
 
 
 def summarize(comparison: LapComparison, *, now: float | None = None) -> CoachSummary:
@@ -99,14 +216,16 @@ def _text(comparison: LapComparison, found: tuple[CoachFinding, ...]) -> str:
         head += f": {comparison.lap_delta_s:+.2f} s over the lap."
     else:
         head += " (lap seen only in part, so no lap time difference)."
-    lines = [head]
+    top = [head]
     if comparison.differences:
-        lines.append("Not alike in: " + ", ".join(comparison.differences) + ".")
-    if found:
-        lines.append("Time lost by corner, worst first (measures: this lap minus reference):")
-        lines += [_finding_line(finding) for finding in found]
+        top.append("Not alike in: " + ", ".join(comparison.differences) + ".")
+    timed = [f for f in found if f.kind == TIME]
+    losses = [_finding_line(finding) for finding in timed]
+    if timed:
+        top.append("Time lost by corner, worst first (measures: this lap minus reference):")
     else:
-        lines.append("No corner loses more than 0.05 s.")
+        top.append("No corner loses more than 0.05 s.")
+    tail = []
     gains = [
         r
         for r in comparison.corners
@@ -114,14 +233,58 @@ def _text(comparison: LapComparison, found: tuple[CoachFinding, ...]) -> str:
     ]
     if gains:
         best = min(gains, key=lambda r: r.time_delta_s or 0.0)
+        tail.append(f"Biggest gain: turn {best.corner.label}, {-(best.time_delta_s or 0.0):.2f} s.")
+    tail += _tyre_lines([f for f in found if f.kind == TYRES])
+
+    def joined() -> str:
+        return "\n".join(top + losses + tail)
+
+    # Too long: the smallest time losses go first, then the tyre lines from the end.
+    while len(joined()) > MAX_TEXT_CHARS and len(losses) > 1:
+        losses.pop()
+    while len(joined()) > MAX_TEXT_CHARS and tail:
+        tail.pop()
+    return joined()
+
+
+def _tyre_lines(found: list[CoachFinding]) -> list[str]:
+    if not found:
+        return []
+    lines = []
+    lap = next((f for f in found if f.corner is None), None)
+    if lap is not None:
+        data = lap.data
+        parts = [f"{WHEEL_TEXT[name]} {data[f'work_kj_{name}']:.0f}" for name in WHEELS]
+        line = "Tyres, sideways sliding work over the lap in kJ (what wears them): "
+        line += ", ".join(parts)
+        if f"reference_work_kj_{WHEELS[0]}" in data:
+            ref = [f"{data[f'reference_work_kj_{name}']:.0f}" for name in WHEELS]
+            line += f"; reference {', '.join(ref)}"
+        if f"wear_pct_{WHEELS[0]}" in data:
+            wear = [f"{data[f'wear_pct_{name}']:+.0f}" for name in WHEELS]
+            line += f"; wear measured this lap, points: {', '.join(wear)}"
+        lines.append(line + ".")
+    for finding in found:
+        if finding.corner is None:
+            continue
+        data = finding.data
+        parts = []
+        if "work_kj" in data:
+            work = f"{data['work_kj']:.0f} kJ"
+            if "share_pct" in data:
+                work += f" ({data['share_pct']:.0f}% of the lap)"
+            if "reference_work_kj" in data:
+                work += f", reference {data['reference_work_kj']:.0f} kJ"
+            parts.append(work)
+        for key, label in (("lock_m", "locked"), ("spin_m", "spinning"), ("slide_m", "sliding")):
+            if key in data:
+                parts.append(f"{label} {data[key]:.0f} m")
+        if "temp_peak_c" in data:
+            parts.append(f"surface up to {data['temp_peak_c']:.0f} °C")
         lines.append(
-            f"Biggest gain: turn {best.corner.label}, {-(best.time_delta_s or 0.0):.2f} s."
+            f"Turn {finding.corner}, {WHEEL_TEXT[finding.data['wheel']]}: {', '.join(parts)}."
         )
-    text = "\n".join(lines)
-    while len(text) > MAX_TEXT_CHARS and len(lines) > 2:
-        lines.pop(-2 if gains else -1)
-        text = "\n".join(lines)
-    return text
+    return lines
 
 
 def _finding_line(finding: CoachFinding) -> str:
@@ -142,6 +305,8 @@ def _finding_line(finding: CoachFinding) -> str:
         parts.append(f"exit speed {data['exit_speed_kph']:+.0f} km/h")
     if "brake_peak" in data:
         parts.append(f"brake pressure {data['brake_peak'] * 100:+.0f}%")
+    if "lock_wheel" in data:
+        parts.append(f"{WHEEL_TEXT[data['lock_wheel']]} locked {data['lock_m']:.0f} m")
     measures = f" ({', '.join(parts)})" if parts else ""
     return f"Turn {finding.corner}: loses {finding.loss_s:.2f} s, {cause}{measures}."
 

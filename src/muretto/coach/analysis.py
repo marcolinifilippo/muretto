@@ -10,10 +10,18 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import replace
 
-from muretto.coach.compare import LapComparison, Reference, Thresholds, compare
+from muretto.coach.compare import (
+    LOCKUP,
+    CornerResult,
+    LapComparison,
+    Reference,
+    Thresholds,
+    compare,
+)
 from muretto.coach.corners import CornerMap, corner_map
 from muretto.coach.numbering import label_at, number_corners
-from muretto.coach.reference import FUEL, ORDER, choose, clean, differences
+from muretto.coach.reference import FUEL, ORDER, choose, clean, differences, same_lap
+from muretto.coach.tyres import WHEELS, CornerTyres, tyre_measures
 from muretto.core.types import LapTrace
 
 
@@ -63,7 +71,48 @@ def review(
         }
     )
     result = compare(lap, reference, corners, thresholds=thresholds, differences=tuple(unlike))
-    return _name_lifts(result, corners)
+    return _with_tyres(_name_lifts(result, corners), corners, thresholds or Thresholds())
+
+
+MIN_LOCK_M = 10.0  # two grid points: a lockup shorter than this is a flicker
+
+
+def _with_tyres(result: LapComparison, corners: CornerMap, limits: Thresholds) -> LapComparison:
+    """The tyre measures of the lap and of its reference, and a lockup as the cause of
+    time lost on the way in when a wheel locks for longer than in the reference."""
+    mine = tyre_measures(result.lap, corners)
+    if mine is None:
+        return result
+    measured: dict[int, tuple[CornerTyres, ...] | None] = {}
+    theirs: list[CornerTyres | None] = []
+    for position, ref in enumerate(result.reference.laps):
+        if same_lap(ref.context, result.lap.context):
+            theirs.append(None)  # the ideal takes this corner from the lap itself
+            continue
+        if id(ref) not in measured:
+            measured[id(ref)] = tyre_measures(ref, corners)
+        ref_tyres = measured[id(ref)]
+        theirs.append(ref_tyres[position] if ref_tyres is not None else None)
+    named = tuple(
+        _lockup(item, mine[k], theirs[k], limits) for k, item in enumerate(result.corners)
+    )
+    return replace(result, corners=named, tyres=mine, reference_tyres=tuple(theirs))
+
+
+def _lockup(
+    item: CornerResult, mine: CornerTyres, theirs: CornerTyres | None, limits: Thresholds
+) -> CornerResult:
+    if item.entry_delta_s is None or item.entry_delta_s < limits.half_s:
+        return item
+    for name in WHEELS:
+        locked = mine.wheel(name).lock_m or 0.0
+        before = (theirs.wheel(name).lock_m or 0.0) if theirs is not None else 0.0
+        if locked >= MIN_LOCK_M and locked - before >= MIN_LOCK_M:
+            exit_first = (item.exit_delta_s or 0.0) > item.entry_delta_s
+            causes = list(item.causes)
+            causes.insert(1 if exit_first and causes else 0, LOCKUP)
+            return replace(item, causes=tuple(causes))
+    return item
 
 
 def _name_lifts(result: LapComparison, corners: CornerMap) -> LapComparison:

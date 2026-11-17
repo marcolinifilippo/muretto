@@ -13,6 +13,7 @@ import math
 from dataclasses import dataclass, field
 
 from muretto.coach.corners import BRAKE_ON, FULL_THROTTLE, Corner, CornerMap
+from muretto.coach.tyres import CornerTyres
 from muretto.core.types import LapTrace
 
 # Probable causes, as stable keys (the phrases translate them).
@@ -24,7 +25,18 @@ SLOW_EXIT = "slow_exit"
 LINE = "line"
 BRAKES_SOFT = "brakes_soft"  # brakes with much less pressure than the reference
 LIFT = "lift"  # off full throttle where the reference stays flat out (its own finding)
-CAUSES = (BRAKES_EARLY, BRAKES_SOFT, OVERSHOOTS, SLOW_APEX, LATE_THROTTLE, SLOW_EXIT, LINE, LIFT)
+LOCKUP = "lockup"  # a wheel locks under braking, longer than in the reference (analysis.py)
+CAUSES = (
+    BRAKES_EARLY,
+    BRAKES_SOFT,
+    OVERSHOOTS,
+    SLOW_APEX,
+    LATE_THROTTLE,
+    SLOW_EXIT,
+    LINE,
+    LIFT,
+    LOCKUP,
+)
 
 APEX_WINDOW_M = 80.0  # the slowest point is looked for this far around the map's apex
 BRAKE_LOOKBACK_M = 300.0  # how far before the apex a braking point can be
@@ -141,6 +153,10 @@ class LapComparison:
     corners: tuple[CornerResult, ...]
     lap_delta_s: float | None  # whole lap, lap minus reference; None for a partial lap
     differences: tuple[str, ...] = field(default=())  # what makes the two laps unalike
+    # What each corner did to the tyres (phase C), aligned with ``corners``: None for
+    # a lap without wheel slip, and for a reference corner whose lap has none.
+    tyres: tuple[CornerTyres, ...] | None = None
+    reference_tyres: tuple[CornerTyres | None, ...] | None = None
 
     def losses(self, minimum_s: float = 0.0) -> list[CornerResult]:
         """Corners where time was lost, the costliest first."""

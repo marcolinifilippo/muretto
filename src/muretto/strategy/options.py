@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 from muretto.core.types import RaceState, VisualCompound
 from muretto.strategy.pitmodel import Plan
-from muretto.strategy.rules.pits import all_plans
+from muretto.strategy.rules.pits import all_plans, is_estimate, rain_soon, wing_needs_stop
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,6 +31,8 @@ class StrategyOptions:
     fastest: PlanOption
     by_stops: dict[int, PlanOption]  # 0, 1, 2 stops; a count with no legal plan is missing
     by_next_compound: dict[VisualCompound, PlanOption]  # compound at the next stop; same rule
+    estimate: bool = False  # true while the wear rate is only from the first laps of the set
+    wing_stop: bool = False  # true when a damaged wing makes the first stop due this lap
 
 
 def _option(lap: int, plan: Plan, best_s: float) -> PlanOption:
@@ -56,13 +58,20 @@ def strategy_options(state: RaceState) -> StrategyOptions | None:
         by_stops.setdefault(option.stops, option)
         if option.compounds:
             by_next.setdefault(option.compounds[0], option)
-    return StrategyOptions(_option(lap, found[0], best_s), by_stops, by_next)
+    return StrategyOptions(
+        _option(lap, found[0], best_s),
+        by_stops,
+        by_next,
+        estimate=is_estimate(state),
+        wing_stop=wing_needs_stop(state),
+    )
 
 
 def missing_reason(state: RaceState) -> str | None:
     """Why ``strategy_options`` has nothing, as a code; None when it has something.
 
-    ``no_lap``, ``rain``, ``tyres`` (not dry tyres), ``wear`` (wear unknown),
+    ``no_lap``, ``rain``, ``rain_soon`` (rain forecast before the end), ``tyres`` (not dry
+    tyres), ``wear`` (wear unknown),
     ``few_laps`` (not enough laps on this set to measure the wear), ``race_over``
     (fewer than two laps to go).
     """
@@ -75,6 +84,8 @@ def missing_reason(state: RaceState) -> str | None:
         return "no_lap"
     if session.weather_now in RAIN:
         return "rain"
+    if rain_soon(state) is not None:
+        return "rain_soon"
     if player.compound_visual not in pitmodel.DRY:
         return "tyres"
     if player.wear_pct is None:

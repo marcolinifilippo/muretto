@@ -105,6 +105,8 @@ _CHANNELS: tuple[tuple[str, str], ...] = (
     ("drs_open", "step"),
     ("ers_store_pct", "linear"),
     ("ers_mode", "step"),
+    ("ers_deployed_mj", "linear"),
+    ("ers_harvested_mj", "linear"),
     ("tyre_surface_temp_c", "linear"),
     ("wheel_slip_ratio", "linear"),
     ("wheel_slip_angle_deg", "linear"),
@@ -116,6 +118,8 @@ _OPTIONAL = {
     "drs_open",
     "ers_store_pct",
     "ers_mode",
+    "ers_deployed_mj",
+    "ers_harvested_mj",
     "tyre_surface_temp_c",
     "wheel_slip_ratio",
     "wheel_slip_angle_deg",
@@ -350,6 +354,12 @@ class LapTraceBuilder:
                 else None
             ),
             gamedata.ERS_MODE.get(status.ers_deploy_mode) if status else None,
+            status.ers_deployed_this_lap_j / 1e6 if status else None,
+            (
+                (status.ers_harvested_this_lap_mguk_j + status.ers_harvested_this_lap_mguh_j) / 1e6
+                if status
+                else None
+            ),
             gamedata.wheels(telemetry.tyres_surface_temp_c) if telemetry else None,
             gamedata.wheels(extra.wheel_slip_ratio) if extra else None,
             gamedata.wheels(tuple(math.degrees(a) for a in extra.wheel_slip_angle))

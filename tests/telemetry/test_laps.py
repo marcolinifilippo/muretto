@@ -47,6 +47,11 @@ def test_the_player_lap_has_its_context(real_traces):
     assert context.valid is True and context.pit_lane is False
     assert context.setup is not None and context.setup.front_brake_bias_pct == 58.0
     assert context.setup_changed is False
+    # The game's energy counters: the qualifying lap spends the whole 4 MJ allowed.
+    assert trace.ers_deployed_mj[0] < 0.01 and trace.ers_deployed_mj[-1] == pytest.approx(
+        4.0, abs=0.01
+    )
+    assert 4.0 < trace.ers_harvested_mj[-1] < 5.5
     # The flying lap wears the front left most: 3% to 9%.
     assert context.tyre_wear_start_pct.front_left == 3.0
     assert context.tyre_wear_end_pct.front_left == 9.0
@@ -286,6 +291,7 @@ def test_hidden_telemetry_keeps_position_and_speed_only():
     assert other.speed_kph[50] == pytest.approx(180.0)  # from the world velocity
     assert all(v is None for v in other.throttle)
     assert other.ers_store_pct is None and other.context.setup is None
+    assert other.ers_deployed_mj is None and other.ers_harvested_mj is None
     assert other.context.assists is None
 
 

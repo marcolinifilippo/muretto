@@ -192,6 +192,10 @@ Elenco dei `type` che le regole di `strategy` producono oggi, con la priorità e
 
 | `type` | Priorità | Chiavi di `data` |
 |---|---|---|
+| `pit.plan_estimate` | NORMAL | `compound`, `lap` |
+| `pit.plan_estimate_none` | NORMAL | `finish_pct` |
+| `pit.plan_rain` | NORMAL | `minutes` |
+| `pit.plan_inters` | HIGH | (nessuna) |
 | `pit.plan_none` | NORMAL | `finish_pct` |
 | `pit.plan_one` | NORMAL | `compound`, `lap` |
 | `pit.plan_two` | NORMAL | `compound`, `lap`, `second_compound`, `second_lap` |

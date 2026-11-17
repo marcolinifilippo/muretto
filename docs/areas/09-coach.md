@@ -232,13 +232,24 @@ PR in bozza marcolinifilippo/muretto#14 (fasi B e F minima, con `main` unito il 
 - Il lavoro si conta su tutto il tratto della curva, rettilineo dopo compreso: una curva con un tratto lungo che passa per curve in pieno somma anche quelle (nel campione ridotto la "13-14" va da Maggotts a Hangar e supera Copse).
 - 1308 test verdi. Da verificare sulla registrazione di Filippo con giri gentili e aggressivi (criterio della fase C).
 
+**Fatto** (fase C, passo C4, 17/11):
+
+- Causa nuova `lockup`: in una curva che perde almeno 0,03 s in ingresso, una ruota bloccata per almeno 10 m più che nel riferimento. Con i dati `lock_wheel` e `lock_m`; frase "blocchi in frenata". Il consiglio a fine giro resta uno solo, sul tempo: dice il bloccaggio quando spiega la curva peggiore.
+- `LapComparison.tyres` e `reference_tyres` (le misure di C2-C3 per curva), calcolate in `analysis.review`. Il riferimento non si confronta con se stesso: quando l'ideale prende una curva dal giro stesso, il riferimento di quella curva è `None`.
+- Scoperte `tyres` nel `CoachSummary`, dopo quelle `time`: il giro (lavoro per ruota, usura misurata se il gioco consuma le gomme, lavoro del riferimento), le tre curve che costano di più alla ruota più usata, i tre bloccaggi o pattinamenti più lunghi. Sezione "Tyres" nel testo per il modello; se il testo è troppo lungo si tolgono prima le perdite di tempo più piccole. CONTRACTS sezione 14.
+- Gara di Silverstone, giro 7 (unico con un riferimento: l'ideale tra 4 e 7, che però è tutto del giro 7, più veloce di 1,4 s con la medium nuova): anteriore sinistra 1846 kJ e +10 punti; più care 16-17, Stowe, Copse; pattinamenti dietro alla 16-17 (50 e 35 m), bloccaggio anteriore destra alla 3 (25 m).
+- Spa giro 5: radio invariata ("Alla 2 lasci 0.5, alzi il piede..."), in più il lavoro gomme senza usura (prova a tempo).
+- 1320 test verdi. `tests/coach/test_tyre_findings.py`.
+
 **Da fare**:
 
 1. Quando il tool calling è in `main`: vedi la decisione del 17/11 qui sopra.
 2. Provare la F minima dal vivo con `muretto run` (voce e modello veri). `muretto run` non salva la registrazione grezza e non può girare insieme a `muretto record` (stessa porta): da decidere se aggiungere a `muretto run` il salvataggio della registrazione (tocca `telemetry/`).
-3. Fase C: verificare C3 sulla registrazione nuova, poi C4 (scoperte gomme nel riassunto e nel consiglio, bloccaggio come causa di tempo perso) e C5 (comando `muretto coach tyres`); serve la registrazione di almeno 10 giri con la stessa mescola, gentili e aggressivi. Poi D (energia), poi E (regolazioni dal volante), ognuna con le sue scoperte nel riassunto e nel consiglio di fine giro.
+3. Fase C: verificare C3 e C4 sulla registrazione nuova, poi C5 (comando `muretto coach tyres`); serve la registrazione di almeno 10 giri con la stessa mescola, gentili e aggressivi. Poi D (energia), poi E (regolazioni dal volante), ognuna con le sue scoperte nel riassunto e nel consiglio di fine giro.
 
 **Dubbi aperti**:
+
+- Col tool calling: oltre a "dove perdo tempo" e "dettaglio curva N", proporre a Filippo uno strumento "dove consumo le gomme" che legge le scoperte `tyres` (è una delle tre domande del criterio della fase F).
 
 - Formato UDP 2026 (Season Pack): ha dimensioni diverse quasi ovunque e muretto legge solo il 2025. Secondo EA chi non ha mai giocato a F1 25 prima riceve il 2026 in automatico: se è il caso dell'amico, muretto da lui non legge nulla. Riguarda le aree 1 e 7.
 - Prove a tempo: nella registrazione di Spa da controllare se il gioco manda i dati dell'auto fantasma. `PacketTimeTrial` è letto ma non ancora usato.

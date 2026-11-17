@@ -468,6 +468,9 @@ class LapTrace:
     # Player only (MotionEx). Slip ratio: 0 rolling, below 0 locking, above 0 spinning.
     wheel_slip_ratio: tuple[Wheels | None, ...] | None = None
     wheel_slip_angle_deg: tuple[Wheels | None, ...] | None = None
+    # Player only (MotionEx). Sideways force on each tyre, newtons: with the slip angle it
+    # gives the work the tyre does against the road, what wears it.
+    wheel_lat_force_n: tuple[Wheels | None, ...] | None = None
 
     def __post_init__(self) -> None:
         if self.step_m <= 0:
@@ -503,6 +506,7 @@ _TRACE_CHANNELS = (
     "tyre_surface_temp_c",
     "wheel_slip_ratio",
     "wheel_slip_angle_deg",
+    "wheel_lat_force_n",
 )
 
 

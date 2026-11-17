@@ -207,13 +207,20 @@ PR in bozza marcolinifilippo/muretto#14 (fasi B e F minima, con `main` unito il 
 **Dati per la fase C (17/11)**:
 
 - Prova a tempo (Spa): usura sempre 0 e temperatura superficiale fissa a 93 °C su tutte le ruote, il gioco non simula le gomme. Bloccaggi e pattinamenti invece ci sono (slip ratio sotto -0,2 in 4-12 punti per giro).
-- Gara di Silverstone (`recordings/20261114-192801.murec.gz`): usura vera (posteriore sinistra fino al 16% in 7 giri), temperatura superficiale tra 41 e 161 °C. Giri completi e senza box confrontabili: solo il 4 (soft) e il 7 (medium). Per il criterio della fase C serve una sessione nuova.
+- Gara di Silverstone (`recordings/20261114-192801.murec.gz`): usura vera, temperatura superficiale tra 41 e 161 °C. Si consuma soprattutto l'anteriore sinistra: con la soft 9-13 punti a giro (contro 5-6 dell'anteriore destra e 3-5 delle posteriori), con la medium 10 al giro 7. Il gioco dà l'usura a punti interi: la risoluzione è di un punto per giro e per ruota. Giri completi e senza box confrontabili: solo il 4 (soft) e il 7 (medium). Per il criterio della fase C serve una sessione nuova.
+
+**Fatto** (fase C, passo C1, 17/11):
+
+- `core:` `LapContext.tyre_wear_start_pct` e `tyre_wear_end_pct` (`Wheels`, dal pacchetto CarDamage, `None` per le auto con telemetria privata). CONTRACTS sezione 13 e registro delle modifiche.
+- `telemetry:` `LapTraceBuilder` legge CarDamage: inizio quando il giro comincia (o quando il pilota prende l'auto), fine al primo campione del giro dopo, cioè sulla linea.
+- I file `.mulap` senza questi campi (salvati prima) si leggono con l'usura `None`; nessun cambio di versione. Nota in `docs/formats/mulap.md`.
+- Verifica: nel campione di Silverstone il giro lanciato di Leclerc va da 3/2/2/2 a 9/5/5/4 (FL/FR/RL/RR); nella gara intera i giri hanno l'usura per giro elencata sopra. 1292 test verdi.
 
 **Da fare**:
 
 1. Quando il tool calling è in `main`: vedi la decisione del 17/11 qui sopra.
 2. Provare la F minima dal vivo con `muretto run` (voce e modello veri). `muretto run` non salva la registrazione grezza e non può girare insieme a `muretto record` (stessa porta): da decidere se aggiungere a `muretto run` il salvataggio della registrazione (tocca `telemetry/`).
-3. Fase C (gomme), poi D (energia), poi E (regolazioni dal volante), ognuna con le sue scoperte nel riassunto e nel consiglio di fine giro.
+3. Fase C dal passo C2 (misure per curva e per ruota: bloccaggi, pattinamenti, scivolamento laterale, picchi di temperatura), poi C3-C5; poi D (energia), poi E (regolazioni dal volante), ognuna con le sue scoperte nel riassunto e nel consiglio di fine giro.
 
 **Dubbi aperti**:
 

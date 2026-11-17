@@ -13,7 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from muretto.core.types import RaceState
+from muretto.core.types import RaceState, VisualCompound, Weather
 
 from . import lookup
 from .lookup import LocalAnswer
@@ -199,21 +199,44 @@ def _fuel(state: RaceState) -> LocalAnswer:
     return LocalAnswer("conversation.fuel_even")
 
 
+RAIN_PCT = 50.0  # a forecast sample at or above this chance of rain counts as rain
+RAINY = frozenset({Weather.LIGHT_RAIN, Weather.HEAVY_RAIN, Weather.STORM})
+SLICKS = frozenset({VisualCompound.SOFT, VisualCompound.MEDIUM, VisualCompound.HARD})
+
+
+def _first_rain(state: RaceState) -> Any | None:
+    """The first forecast sample, after now, with rain or a rain chance over the threshold."""
+    for sample in sorted(state.session.forecast, key=lambda s: s.minutes_ahead):
+        if sample.minutes_ahead <= 0:
+            continue
+        if sample.weather in RAINY or (sample.rain_probability_pct or 0) >= RAIN_PCT:
+            return sample
+    return None
+
+
 def _weather(state: RaceState) -> LocalAnswer:
+    """When the rain comes (the first sample over the threshold) and what it means for the tyres."""
     session = state.session
     if session.weather_now is None:
         return LocalAnswer("conversation.no_data", {"what": "weather"})
-    rain = [s for s in session.forecast if s.rain_probability_pct is not None]
-    if not rain:
+    on_slicks = state.player.compound_visual in SLICKS
+    if session.weather_now in RAINY:
+        tyres = (LocalAnswer("conversation.weather_tyres_raining"),) if on_slicks else ()
+        return LocalAnswer("conversation.weather_raining", {"weather": session.weather_now}, tyres)
+    rain = _first_rain(state)
+    if rain is not None:
+        tyres = (LocalAnswer("conversation.weather_tyres_coming"),) if on_slicks else ()
+        data = {"weather": session.weather_now, "minutes": rain.minutes_ahead}
+        if rain.rain_probability_pct is None:
+            return LocalAnswer("conversation.weather_rain_soon", data, tyres)
+        return LocalAnswer(
+            "conversation.weather_forecast", {**data, "rain_pct": rain.rain_probability_pct}, tyres
+        )
+    known = [s.minutes_ahead for s in session.forecast if s.rain_probability_pct is not None]
+    if not known:
         return LocalAnswer("conversation.weather_now", {"weather": session.weather_now})
-    peak = max(rain, key=lambda s: s.rain_probability_pct or 0)
     return LocalAnswer(
-        "conversation.weather_forecast",
-        {
-            "weather": session.weather_now,
-            "rain_pct": peak.rain_probability_pct,
-            "minutes": peak.minutes_ahead,
-        },
+        "conversation.weather_dry_ahead", {"weather": session.weather_now, "minutes": max(known)}
     )
 
 

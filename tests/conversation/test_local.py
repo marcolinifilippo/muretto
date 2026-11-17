@@ -174,3 +174,50 @@ def test_reasoning_goes_to_the_model(question):
 def test_words_that_contain_se_are_still_data_requests():
     state = sample_race_state()
     assert answer("posizione", state).type == "conversation.position"
+
+
+def _weather_state(forecast, now=Weather.LIGHT_CLOUD, compound=None):
+    state = sample_race_state()
+    session = dataclasses.replace(state.session, weather_now=now, forecast=tuple(forecast))
+    player = state.player
+    if compound is not None:
+        player = dataclasses.replace(player, compound_visual=compound)
+    cars = tuple(player if c.is_player else c for c in state.cars)
+    return dataclasses.replace(state, session=session, player=player, cars=cars)
+
+
+def test_the_weather_says_when_the_rain_first_arrives_not_the_last_sample(catalog):
+    from muretto.conversation.local import render_answer
+    from muretto.core.types import VisualCompound
+
+    forecast = [
+        ForecastSample(minutes_ahead=0, weather=Weather.LIGHT_CLOUD, rain_probability_pct=10),
+        ForecastSample(minutes_ahead=5, weather=Weather.OVERCAST, rain_probability_pct=40),
+        ForecastSample(minutes_ahead=10, weather=Weather.LIGHT_RAIN, rain_probability_pct=70),
+        ForecastSample(minutes_ahead=30, weather=Weather.STORM, rain_probability_pct=95),
+    ]
+    state = _weather_state(forecast, compound=VisualCompound.MEDIUM)
+    result = answer("previsioni meteo", state)
+    assert result.data["minutes"] == 10 and result.data["rain_pct"] == 70
+    text = render_answer(catalog, result, "it")
+    assert "10" in text and "30" not in text and "intermedie" in text
+
+
+def test_dry_forecast_and_wet_tyres_say_nothing_about_tyres(catalog):
+    from muretto.conversation.local import render_answer
+    from muretto.core.types import VisualCompound
+
+    forecast = [ForecastSample(minutes_ahead=m, rain_probability_pct=5) for m in (5, 15, 30)]
+    state = _weather_state(forecast, compound=VisualCompound.INTERMEDIATE)
+    result = answer("che tempo farà", state)
+    assert result.type == "conversation.weather_dry_ahead" and not result.then
+    assert "intermedie" not in render_answer(catalog, result, "it")
+
+
+def test_raining_now_on_slicks_suggests_intermediates(catalog):
+    from muretto.conversation.local import render_answer
+    from muretto.core.types import VisualCompound
+
+    state = _weather_state([], now=Weather.LIGHT_RAIN, compound=VisualCompound.SOFT)
+    text = render_answer(catalog, answer("com'è il meteo", state), "it")
+    assert "intermedie" in text

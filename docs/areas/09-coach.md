@@ -223,11 +223,20 @@ PR in bozza marcolinifilippo/muretto#14 (fasi B e F minima, con `main` unito il 
 - Sul giro lanciato di Leclerc: Copse (curva 9) scivola 70 m con l'anteriore sinistra e la porta a 154 °C (+101), la curva più calda; nessun bloccaggio; un solo pattinamento, posteriore destra alla 16-17.
 - `tests/coach/test_tyres.py`: 12 test, sintetici e sul campione di Silverstone. 1304 test verdi.
 
+**Fatto** (fase C, passo C3 sui dati di Silverstone, 17/11):
+
+- Indice di fatica = **lavoro d'attrito laterale** della gomma: forza laterale per tangente dell'angolo di deriva, lungo la distanza, in kJ (`WheelMeasures.work_kj` per curva, `lap_work()` per il giro). Serve la forza laterale: `core:` canale nuovo `LapTrace.wheel_lat_force_n` (solo pilota, dal pacchetto MotionEx, che lo mandava già), `telemetry:` lo riempie, `.mulap` lo salva (assente nei file di prima = `None`), `sample_lap_trace()` ne ha uno.
+- Perché quello: provati tre indici sul solo slittamento (metri slittati, al quadrato, pesati con la velocità) e non distinguono anteriore sinistra e destra, che slittano uguale ma si consumano 2 a 1: manca il carico. Con la forza: sui giri puliti di Silverstone (qualifica 1, gara 3, 4, 5, 7) il lavoro laterale mette le quattro ruote nell'ordine dell'usura misurata in ogni giro, e `usura = k × lavoro` sta entro circa 1 punto (la risoluzione del gioco); il lavoro longitudinale (frenata e trazione) non migliora.
+- Gara, giro 4: anteriore sinistra 1921 kJ contro 1206, 999, 709; per curva Copse 404 kJ, 16-17 375 (il tratto comprende anche Abbey e Farm, in pieno), Stowe 336, Maggotts-Becketts 246.
+- La costante k cambia con la sessione: in qualifica circa 3 punti per MJ, in gara circa 6. L'indice serve a confrontare curve e giri della stessa sessione, non a prevedere l'usura assoluta.
+- Il lavoro si conta su tutto il tratto della curva, rettilineo dopo compreso: una curva con un tratto lungo che passa per curve in pieno somma anche quelle (nel campione ridotto la "13-14" va da Maggotts a Hangar e supera Copse).
+- 1308 test verdi. Da verificare sulla registrazione di Filippo con giri gentili e aggressivi (criterio della fase C).
+
 **Da fare**:
 
 1. Quando il tool calling è in `main`: vedi la decisione del 17/11 qui sopra.
 2. Provare la F minima dal vivo con `muretto run` (voce e modello veri). `muretto run` non salva la registrazione grezza e non può girare insieme a `muretto record` (stessa porta): da decidere se aggiungere a `muretto run` il salvataggio della registrazione (tocca `telemetry/`).
-3. Fase C dal passo C3 (indice di fatica per curva, tarato sull'usura misurata per giro), poi C4 (scoperte gomme nel riassunto e nel consiglio, bloccaggio come causa di tempo perso) e C5 (comando `muretto coach tyres`); serve la registrazione di almeno 10 giri con la stessa mescola, gentili e aggressivi. Poi D (energia), poi E (regolazioni dal volante), ognuna con le sue scoperte nel riassunto e nel consiglio di fine giro.
+3. Fase C: verificare C3 sulla registrazione nuova, poi C4 (scoperte gomme nel riassunto e nel consiglio, bloccaggio come causa di tempo perso) e C5 (comando `muretto coach tyres`); serve la registrazione di almeno 10 giri con la stessa mescola, gentili e aggressivi. Poi D (energia), poi E (regolazioni dal volante), ognuna con le sue scoperte nel riassunto e nel consiglio di fine giro.
 
 **Dubbi aperti**:
 

@@ -16,6 +16,7 @@ from muretto.core.bus import (
     RADIO_CONTROL,
     RADIO_MESSAGE,
     RADIO_SPOKEN,
+    SESSION_ENDED,
     STATE_UPDATED,
     EventBus,
 )
@@ -251,6 +252,16 @@ async def test_repeat_button_says_the_last_message_again(radio) -> None:
     await h.wait_for(4)
     assert h.spoken == ["Niente da ripetere.", "Box questo giro.", "Box questo giro.",
                         "Box questo giro."]  # fmt: skip
+
+
+async def test_repeat_does_not_bring_back_a_message_of_the_last_session(radio) -> None:
+    h = await radio()
+    await h.bus.publish(RADIO_MESSAGE, message("Box questo giro."))
+    await h.wait_for(1)
+    await h.bus.publish(SESSION_ENDED, None)
+    await h.bus.publish(GAME_EVENT, button(2))
+    await h.wait_for(2)
+    assert h.spoken == ["Box questo giro.", "Niente da ripetere."]
 
 
 async def test_repeat_does_not_wait_for_a_straight(radio) -> None:

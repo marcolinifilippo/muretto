@@ -241,6 +241,14 @@ PR in bozza marcolinifilippo/muretto#14 (fasi B e F minima, con `main` unito il 
 - Spa giro 5: radio invariata ("Alla 2 lasci 0.5, alzi il piede..."), in più il lavoro gomme senza usura (prova a tempo).
 - 1320 test verdi. `tests/coach/test_tyre_findings.py`.
 
+**Fatto** (fase C, passo C5, 17/11):
+
+- `muretto coach tyres REGISTRAZIONE [--top N]`: per ogni giro del pilota mescola ed età, usura misurata (non per i giri ai box né in prova a tempo), lavoro per ruota, le N curve più care per la ruota più usata (con scivolamento e temperatura massima), e tutti i bloccaggi e pattinamenti di almeno 10 m. Non serve un riferimento. Uscita solo ASCII. README aggiornato anche con `review` e `compare`.
+- Per verificare: `uv run muretto coach tyres tests/coach/data/silverstone_laps.murec.gz` (qualifica di Leclerc: usura +6 +3 +3 +2, lavoro 1887 1159 1133 791). Sulla gara intera i bloccaggi più frequenti sono dell'anteriore destra alla 3 (giri 1, 3, 4, 5, 6, 7, fino a 50 m a -1,00).
+- 1322 test verdi.
+
+**Fase C**: codice finito (C1-C5). Il criterio "le curve indicate come più pesanti per le gomme corrispondono ai giri con più usura misurata" è verificato solo per ruota (sui giri puliti di Silverstone l'ordine del lavoro è quello dell'usura) e non ancora tra giri gentili e aggressivi: serve la registrazione di Filippo.
+
 **Da fare**:
 
 1. Quando il tool calling è in `main`: vedi la decisione del 17/11 qui sopra.

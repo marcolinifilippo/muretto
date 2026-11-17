@@ -216,11 +216,18 @@ PR in bozza marcolinifilippo/muretto#14 (fasi B e F minima, con `main` unito il 
 - I file `.mulap` senza questi campi (salvati prima) si leggono con l'usura `None`; nessun cambio di versione. Nota in `docs/formats/mulap.md`.
 - Verifica: nel campione di Silverstone il giro lanciato di Leclerc va da 3/2/2/2 a 9/5/5/4 (FL/FR/RL/RR); nella gara intera i giri hanno l'usura per giro elencata sopra. 1292 test verdi.
 
+**Fatto** (fase C, passo C2, 17/11):
+
+- `coach/tyres.py`: `tyre_measures(giro, mappa)` dà per ogni curva e ogni ruota i metri di bloccaggio (slip ratio sotto -0,3 frenando), di pattinamento (sopra 0,2 col gas), di scivolamento (angolo oltre 11° davanti, 6° dietro), con i picchi, più temperatura superficiale massima e quanto sale nel tratto. Solo per i giri del pilota (lo slittamento lo manda solo per lui); sotto 50 km/h i punti non contano; temperatura ferma per tutto il giro (prova a tempo) = sconosciuta.
+- Soglie dalla gara di Silverstone: frenando al limite le anteriori stanno tra -0,15 e -0,25 in quasi ogni curva, i bloccaggi veri vanno a -0,6/-1,0 per 30-50 m (curva 3 anteriore destra nei giri 4, 5, 6 e 7; curva 6 anteriore sinistra nel giro 4). Le posteriori pattinano a 0,10-0,15 in uscita dalle lente ogni giro. Il gioco non dà mai più di circa 12° di angolo davanti: 11° prende solo il sottosterzo pieno.
+- Sul giro lanciato di Leclerc: Copse (curva 9) scivola 70 m con l'anteriore sinistra e la porta a 154 °C (+101), la curva più calda; nessun bloccaggio; un solo pattinamento, posteriore destra alla 16-17.
+- `tests/coach/test_tyres.py`: 12 test, sintetici e sul campione di Silverstone. 1304 test verdi.
+
 **Da fare**:
 
 1. Quando il tool calling è in `main`: vedi la decisione del 17/11 qui sopra.
 2. Provare la F minima dal vivo con `muretto run` (voce e modello veri). `muretto run` non salva la registrazione grezza e non può girare insieme a `muretto record` (stessa porta): da decidere se aggiungere a `muretto run` il salvataggio della registrazione (tocca `telemetry/`).
-3. Fase C dal passo C2 (misure per curva e per ruota: bloccaggi, pattinamenti, scivolamento laterale, picchi di temperatura), poi C3-C5; poi D (energia), poi E (regolazioni dal volante), ognuna con le sue scoperte nel riassunto e nel consiglio di fine giro.
+3. Fase C dal passo C3 (indice di fatica per curva, tarato sull'usura misurata per giro), poi C4 (scoperte gomme nel riassunto e nel consiglio, bloccaggio come causa di tempo perso) e C5 (comando `muretto coach tyres`); serve la registrazione di almeno 10 giri con la stessa mescola, gentili e aggressivi. Poi D (energia), poi E (regolazioni dal volante), ognuna con le sue scoperte nel riassunto e nel consiglio di fine giro.
 
 **Dubbi aperti**:
 

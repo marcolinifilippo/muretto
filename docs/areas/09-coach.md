@@ -253,7 +253,7 @@ PR in bozza marcolinifilippo/muretto#14 (fasi B e F minima, con `main` unito il 
 
 1. Quando il tool calling è in `main`: vedi la decisione del 17/11 qui sopra.
 2. Provare la F minima dal vivo con `muretto run` (voce e modello veri). `muretto run` non salva la registrazione grezza e non può girare insieme a `muretto record` (stessa porta): da decidere se aggiungere a `muretto run` il salvataggio della registrazione (tocca `telemetry/`).
-3. Fase C: verificare C3 e C4 sulla registrazione nuova, poi C5 (comando `muretto coach tyres`); serve la registrazione di almeno 10 giri con la stessa mescola, gentili e aggressivi. Poi D (energia), poi E (regolazioni dal volante), ognuna con le sue scoperte nel riassunto e nel consiglio di fine giro.
+3. Fase C: verificare sulla registrazione di Filippo (almeno 10 giri con la stessa mescola, in prova libera o in gara, alternando giri gentili e aggressivi) con `muretto coach tyres`; ritarare `TyreLimits` se serve. Poi D (energia), poi E (regolazioni dal volante), ognuna con le sue scoperte nel riassunto e nel consiglio di fine giro.
 
 **Dubbi aperti**:
 

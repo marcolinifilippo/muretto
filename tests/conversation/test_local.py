@@ -221,3 +221,34 @@ def test_raining_now_on_slicks_suggests_intermediates(catalog):
     state = _weather_state([], now=Weather.LIGHT_RAIN, compound=VisualCompound.SOFT)
     text = render_answer(catalog, answer("com'è il meteo", state), "it")
     assert "intermedie" in text
+
+
+def _with_team(team_name="Haas"):
+    state = sample_race_state()
+    cars = [dataclasses.replace(c, team="Ferrari") for c in state.cars]
+    picked = [i for i, c in enumerate(cars) if not c.is_player][:2]
+    for n, i in enumerate(picked):
+        cars[i] = dataclasses.replace(
+            cars[i], team=team_name, driver_name=("HULKENBERG", "BEARMAN")[n]
+        )
+    return dataclasses.replace(state, cars=tuple(cars))
+
+
+def test_a_question_for_a_team_lists_its_drivers(catalog):
+    from muretto.conversation.local import render_answer
+
+    state = _with_team()
+    text = render_answer(catalog, answer("posizioni dei piloti della Haas", state), "it")
+    assert "Hulkenberg" in text and "Bearman" in text
+
+
+def test_a_team_question_about_tyres(catalog):
+
+    state = _with_team()
+    result = answer("che gomme hanno quelli della Haas", state)
+    assert result.type.startswith("conversation.driver_tyres")
+    assert len(result.then) == 1
+
+
+def test_a_team_not_in_the_session_goes_to_the_model():
+    assert answer("posizioni dei piloti della Toyota", _with_team()) is None

@@ -34,6 +34,7 @@ from muretto.core.bus import (
 )
 from muretto.core.catalog import CatalogError
 from muretto.core.interfaces import AudioClip
+from muretto.core.names import apply_names
 from muretto.core.types import MessageSource, Priority, RaceState, RadioMessage
 
 from . import hearing, lookup
@@ -142,6 +143,7 @@ class ConversationModule:
         self._bus = ctx.bus
         self._catalog = ctx.catalog
         self._lang = ctx.config.driver.language
+        self._driver = ctx.config.driver
         self._config = config
         self._mic = mic
         self._stt = stt
@@ -217,7 +219,7 @@ class ConversationModule:
     # --- bus handlers -----------------------------------------------------
 
     def _on_state(self, state: RaceState) -> None:
-        self.state = with_best_lap_gaps(state)
+        self.state = with_best_lap_gaps(apply_names(state, self._driver))
 
     def _on_spoken(self, message: RadioMessage) -> None:
         if message.source is not MessageSource.SYSTEM:

@@ -16,6 +16,8 @@ from typing import Any
 
 from muretto.core.types import CarState, RaceState, SafetyCarStatus
 
+from .textnorm import normalize
+
 SECTOR_WORDS = {
     1: ("primo", "1", "uno", "one", "first"),
     2: ("secondo", "2", "due", "two", "second"),
@@ -217,6 +219,37 @@ def driver_info(text: str, state: RaceState, car: CarState) -> LocalAnswer | Non
             "conversation.driver_position", {"driver": name, "position": car.position}
         )
     return None
+
+
+# --- a team ----------------------------------------------------------------------------
+
+# What the driver may say for a team, besides its name in the game: the normalized name
+# is always taken too.
+TEAM_ALIASES = {
+    "red bull racing": ("red bull", "redbull"),
+    "racing bulls": ("racing bulls", "racing bull", "rb", "vcarb"),
+    "aston martin": ("aston martin", "aston"),
+    "sauber": ("sauber", "kick sauber", "audi"),
+    "kick sauber": ("sauber", "kick sauber", "audi"),
+}
+
+
+def team_cars(text: str, state: RaceState) -> list[CarState]:
+    """The other cars of the team named in the question ("i piloti della Haas"), by position."""
+    found: set[str] = set()
+    for car in state.cars:
+        team = car.team
+        if not team:
+            continue
+        plain = normalize(team)
+        names = (plain, *TEAM_ALIASES.get(plain, ()))
+        if any(re.search(rf"\b{re.escape(n)}\b", text) for n in names):
+            found.add(team)
+    if len(found) != 1:
+        return []
+    (team,) = found
+    cars = [c for c in state.cars if c.team == team and not c.is_player]
+    return sorted(cars, key=lambda c: c.position or 99)
 
 
 # --- damage ---------------------------------------------------------------------------

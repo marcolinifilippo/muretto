@@ -8,7 +8,6 @@ tyres or rain: a local answer would state a fact instead of answering it.
 from __future__ import annotations
 
 import re
-import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -17,6 +16,7 @@ from muretto.core.types import RaceState, VisualCompound, Weather
 
 from . import lookup
 from .lookup import LocalAnswer
+from .textnorm import normalize
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,14 +24,6 @@ class RadioCommand:
     """A request for the radio itself, published on ``radio.control``."""
 
     name: str  # repeat, mute, unmute, less, more
-
-
-def normalize(text: str) -> str:
-    """Lower case, no accents, no punctuation, single spaces."""
-    text = unicodedata.normalize("NFKD", text.casefold())
-    text = "".join(c for c in text if not unicodedata.combining(c))
-    text = re.sub(r"[^a-z0-9 ]+", " ", text)
-    return " ".join(text.split())
 
 
 def _has(text: str, words: tuple[str, ...]) -> bool:
@@ -330,6 +322,11 @@ def answer(question: str, state: RaceState | None) -> LocalAnswer | RadioCommand
     if state is not None:
         text = normalize(question)
         car = named_car(text, state)
+        team = _team_answer(text, state) if car is None else None
+        if team is not None:
+            return team
+        if car is None and re.search(r"\bpiloti\b.*\b(della|dell|del)\b|\bdrivers? of\b", text):
+            return None  # drivers of a team that is not here: not about the player's own car
         looked = _lookups(text, state, car)
         if looked is not None:
             return looked
@@ -349,6 +346,20 @@ def answer(question: str, state: RaceState | None) -> LocalAnswer | RadioCommand
     if state is None:
         return LocalAnswer("conversation.no_data", {"what": "state"})
     return found(state)
+
+
+def _team_answer(text: str, state: RaceState) -> LocalAnswer | None:
+    """ "I piloti della Haas": position (or tyres) of each of the team's other cars."""
+    mates = lookup.team_cars(text, state)
+    if not mates or _has(text, ADVICE):
+        return None
+    parts = []
+    for mate in mates:
+        info = lookup.driver_info(text, state, mate) or lookup.driver_info("posizione", state, mate)
+        if info is None or info.type == "conversation.no_data":
+            return None
+        parts.append(_with_gap(info, state, mate) if _has(text, GAP) else info)
+    return LocalAnswer(parts[0].type, parts[0].data, tuple(parts[1:]))
 
 
 def _with_gap(info: LocalAnswer, state: RaceState, car: Any) -> LocalAnswer:

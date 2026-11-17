@@ -23,6 +23,7 @@ from dataclasses import dataclass, field, replace
 
 from muretto.core.types import (
     ActualCompound,
+    CarLap,
     CarState,
     ForecastSample,
     LapRecord,
@@ -150,6 +151,8 @@ class StateBuilder:
         self._damage: PacketCarDamage | None = None
         self._tyre_sets: dict[int, PacketTyreSets] = {}  # by car index
         self._history: dict[int, PacketSessionHistory] = {}
+        # The CarLap tuple of each car, rebuilt only when its history packet is replaced.
+        self._car_laps: dict[int, tuple[PacketSessionHistory, tuple[CarLap, ...]]] = {}
         self._stints: dict[int, _StintTracker] = {}
         self._laps: dict[int, LapRecord] = {}  # the player's completed laps
         self._player_lap: LapData | None = None  # the player's lap data before the latest
@@ -178,6 +181,7 @@ class StateBuilder:
             self._rewound = True
             # The game's history still describes the undone laps for a moment.
             self._history.clear()
+            self._car_laps.clear()
         self._session_time = header.session_time_s
         self._timestamp = timestamp
         self._player_index = header.player_car_index
@@ -416,6 +420,8 @@ class StateBuilder:
             best_lap_ms=best_lap,
             current_lap_ms=lap.current_lap_time_ms,
             sector_times_ms=sectors,
+            laps=self._car_lap_list(index, restricted),
+            best_sectors_ms=self._best_sectors(index, restricted),
             # Gaps only mean something in a race. A zero for a car that is not
             # leading is the game's "not available" (seen while cars are in the pits).
             gap_to_leader_ms=(
@@ -464,6 +470,48 @@ class StateBuilder:
             steer=telemetry.steer if telemetry and is_player else None,
             gear=telemetry.gear if telemetry and is_player else None,
         )
+
+    def _car_lap_list(self, index: int, restricted: bool) -> tuple[CarLap, ...]:
+        """The completed laps of a car from its history (the lap in progress is left out)."""
+        history = self._history.get(index)
+        if history is None or restricted:
+            return ()
+        cached = self._car_laps.get(index)
+        if cached is not None and cached[0] is history:
+            return cached[1]
+        laps = []
+        for number, timed in enumerate(history.laps, start=1):
+            if not timed.lap_time_ms:
+                continue  # the lap in progress, or one the game did not time
+            sectors = (timed.sector1_ms or None, timed.sector2_ms or None, timed.sector3_ms or None)
+            flags = timed.valid_flags
+            laps.append(
+                CarLap(
+                    lap=number,
+                    lap_time_ms=timed.lap_time_ms,
+                    sector_times_ms=sectors,
+                    valid=bool(flags & 1),
+                    sectors_valid=(bool(flags & 2), bool(flags & 4), bool(flags & 8)),
+                )
+            )
+        result = tuple(laps)
+        self._car_laps[index] = (history, result)
+        return result
+
+    def _best_sectors(self, index: int, restricted: bool) -> tuple[int | None, ...]:
+        """The best time of each sector over the session, from the laps the game names."""
+        history = self._history.get(index)
+        if history is None or restricted:
+            return (None, None, None)
+        best: list[int | None] = []
+        for number, attr in (
+            (history.best_sector1_lap_num, "sector1_ms"),
+            (history.best_sector2_lap_num, "sector2_ms"),
+            (history.best_sector3_lap_num, "sector3_ms"),
+        ):
+            timed = history.laps[number - 1] if 1 <= number <= len(history.laps) else None
+            best.append((getattr(timed, attr) or None) if timed is not None else None)
+        return (best[0], best[1], best[2])
 
     def _stints_of(self, index: int) -> tuple[Stint, ...]:
         """The stints seen by the tracker, completed with the earlier ones from the

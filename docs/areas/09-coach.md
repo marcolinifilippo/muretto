@@ -114,7 +114,7 @@ Versioni ridotte entrano nei dati di prova, come per l'area 1.
 
 ## Registro
 
-Aggiornato il 16 novembre 2026, ramo `area/09-coach`, worktree `../muretto-coach`. **Fase A finita e unita in `main` (PR #11)**. Fase B scritta, da verificare sulla registrazione con errori voluti (Filippo la fa a Spa). F minima scritta. Poi C, D, E.
+Aggiornato il 17 novembre 2026, ramo `area/09-coach`, worktree `../muretto-coach`. **Fase A finita e unita in `main` (PR #11)**. Fase B verificata a Spa e soglie tarate. F minima scritta, non provata dal vivo. Nulla spinto dopo la PR #11. Poi C, D, E.
 
 **Decisioni prese con Filippo (16/11/2026)**:
 
@@ -190,11 +190,20 @@ Con `muretto run` il log scrive `Lap trace: LECLERC lap 1, 89.905 s, 1179 of 117
 - Giro 5 visto dal coach: curva 2 0,535 s (rilascio), curva 1 0,487 s (frena 15 m prima), curva 11 0,448 s (40 km/h più piano), curva 18-19 0,339 s, curva 13b 0,257 s (gas pieno 140 m dopo). Alla radio: "Curva 2, perdi 0.5: alzi il piede dove si può stare in pieno."
 - 1229 test verdi.
 
+**Fatto** (criterio della fase B e taratura, 17/11):
+
+- Filippo conferma gli errori voluti nel giro 5: frenata anticipata alla curva 1 e piede alzato a Eau Rouge; il resto del giro è sbagliato ma non apposta. Il coach li mette primo e secondo: **criterio della fase B verificato**.
+- Taratura sui giri buoni (1, 2, 4) contro l'ideale degli altri: le traiettorie distano fino a 2,5 m al punto più lento (3,3 m nel giro annullato), quindi `line_m` passa da 2 a 4 m. Le distanze vanno a passi di 5 m (la griglia): 10 m per frenata e gas sono due passi e restano.
+- Regola nuova `half_s = 0.03`: una causa si dice solo dove si è perso tempo. Frenata anticipata o leggera se l'ingresso ha perso almeno 0,03 s; gas tardi o uscita lenta se l'uscita ha perso almeno 0,03 s; centro curva lento o arrivo troppo forte se l'intera curva ha perso almeno 0,03 s (chi frena tardi guadagna in ingresso e perde in uscita). Prima "uscita lenta" usciva anche a tempo d'uscita uguale (giro 1 curva 8, giro 5 curva 12-13).
+- Dopo la taratura "traiettoria" non esce più su nessun giro di Spa; il giro 5 non cambia nelle prime due voci.
+- `tests/coach/data/spa/`: i giri 1, 2, 4, 5 come file `.mulap` (160 kB in tutto, nome del pilota sostituito con "Player"), descritti in `tests/coach/data/README.md`. `tests/coach/test_spa.py` controlla numerazione, errori voluti al primo e secondo posto, e niente traiettoria o rilascio nei giri buoni.
+- Per rifare la misura: lo script usato è nel log della sessione; in breve, `review()` di ogni giro contro gli altri con tutte le soglie a zero, stampando le differenze per curva.
+- 1233 test verdi.
+
 **Da fare**:
 
-1. Filippo conferma cosa ha sbagliato apposta nel giro 5 di Spa (criterio della fase B); poi tarare `Thresholds` (per esempio "traiettoria diversa" esce spesso) e ricavare dalla registrazione una versione ridotta per i test.
-2. Provare la F minima dal vivo con `muretto run` (voce e modello veri). `muretto run` non salva la registrazione grezza e non può girare insieme a `muretto record` (stessa porta): da decidere se aggiungere a `muretto run` il salvataggio della registrazione (tocca `telemetry/`).
-3. Fase C (gomme), poi D (energia), poi E (regolazioni dal volante), ognuna con le sue scoperte nel riassunto e nel consiglio di fine giro.
+1. Provare la F minima dal vivo con `muretto run` (voce e modello veri). `muretto run` non salva la registrazione grezza e non può girare insieme a `muretto record` (stessa porta): da decidere se aggiungere a `muretto run` il salvataggio della registrazione (tocca `telemetry/`).
+2. Fase C (gomme), poi D (energia), poi E (regolazioni dal volante), ognuna con le sue scoperte nel riassunto e nel consiglio di fine giro.
 
 **Dubbi aperti**:
 

@@ -236,3 +236,115 @@ def test_reasoning_effort_is_sent_only_when_set():
     ChainClient([provider("gemini")], opener=opener).complete(MESSAGES, 9)
     assert opener.calls[0][1]["reasoning_effort"] == "low"
     assert "reasoning_effort" not in opener.calls[1][1]
+
+
+# --- tool calling ----------------------------------------------------------------------
+
+
+def sse_call(name, arguments, call_id="call_1", split=2):
+    """A stream that holds one tool call, the arguments in several pieces."""
+    head = {"index": 0, "id": call_id, "function": {"name": name, "arguments": ""}}
+    cut = max(1, len(arguments) // split)
+    parts = [arguments[:cut], arguments[cut:]]
+    events = [{"choices": [{"delta": {"tool_calls": [head]}}]}]
+    for part in parts:
+        piece = {"index": 0, "function": {"arguments": part}}
+        events.append({"choices": [{"delta": {"tool_calls": [piece]}}]})
+    events.append({"choices": [{"delta": {}, "finish_reason": "tool_calls"}]})
+    events.append({"choices": [], "usage": {"total_tokens": 100}})
+    return [f"data: {json.dumps(e)}\n".encode() for e in events] + [b"data: [DONE]\n"]
+
+
+class SequenceOpener:
+    """One response after the other, whatever the host."""
+
+    def __init__(self, *responses):
+        self.responses = list(responses)
+        self.bodies = []
+
+    def __call__(self, request, timeout):
+        self.bodies.append(json.loads(request.data))
+        result = self.responses.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+
+TOOLS = [
+    {"type": "function", "function": {"name": "sectors", "description": "d", "parameters": {}}}
+]
+
+
+def test_a_tool_call_is_run_and_its_result_goes_back_to_the_model():
+    opener = SequenceOpener(
+        FakeResponse(sse_call("sectors", '{"who": "Russell", "sector": 2}')),
+        FakeResponse(sse("Russell fa 39.5 nel secondo settore.")),
+    )
+    client = ChainClient([provider("groq")], opener=opener)
+    seen = []
+
+    def run(name, args):
+        seen.append((name, args))
+        return {"last": 39.5}
+
+    text = "".join(c.text for c in client.stream(MESSAGES, 80, TOOLS, run))
+    assert text == "Russell fa 39.5 nel secondo settore."
+    assert seen == [("sectors", {"who": "Russell", "sector": 2})]
+    assert client.last_tools == ["sectors"]
+    first, second = opener.bodies
+    assert first["tools"] == TOOLS and first["tool_choice"] == "auto"
+    roles = [m["role"] for m in second["messages"]]
+    assert roles == ["user", "assistant", "tool"]
+    assert second["messages"][1]["tool_calls"][0]["function"]["name"] == "sectors"
+    tool_message = second["messages"][2]
+    assert tool_message["tool_call_id"] == "call_1"
+    assert json.loads(tool_message["content"]) == {"last": 39.5}
+
+
+def test_a_plain_answer_needs_no_second_request():
+    opener = SequenceOpener(FakeResponse(sse("Sei P6.")))
+    client = ChainClient([provider("groq")], opener=opener)
+    text = "".join(c.text for c in client.stream(MESSAGES, 80, TOOLS, lambda n, a: {}))
+    assert text == "Sei P6." and len(opener.bodies) == 1 and client.last_tools == []
+
+
+def test_no_tools_means_no_tools_in_the_request():
+    opener = SequenceOpener(FakeResponse(sse("Ok.")))
+    ChainClient([provider("groq")], opener=opener).complete(MESSAGES, 50)
+    assert "tools" not in opener.bodies[0]
+
+
+def test_a_tool_that_fails_gives_the_model_an_error_result():
+    opener = SequenceOpener(
+        FakeResponse(sse_call("sectors", "{}")), FakeResponse(sse("Non ho il dato."))
+    )
+    client = ChainClient([provider("groq")], opener=opener)
+
+    def run(name, args):
+        raise RuntimeError("boom")
+
+    assert "".join(c.text for c in client.stream(MESSAGES, 80, TOOLS, run)) == "Non ho il dato."
+    assert "error" in json.loads(opener.bodies[1]["messages"][-1]["content"])
+
+
+def test_bad_arguments_do_not_break_the_loop():
+    opener = SequenceOpener(
+        FakeResponse(sse_call("sectors", "{not json")), FakeResponse(sse("Ripeti."))
+    )
+    client = ChainClient([provider("groq")], opener=opener)
+    out = "".join(c.text for c in client.stream(MESSAGES, 80, TOOLS, lambda n, a: {}))
+    assert out == "Ripeti."
+
+
+def test_a_model_that_never_stops_calling_tools_is_skipped():
+    calls = [FakeResponse(sse_call("sectors", "{}")) for _ in range(6)]
+    client = ChainClient([provider("groq")], opener=SequenceOpener(*calls))
+    with pytest.raises(LLMError):
+        list(client.stream(MESSAGES, 80, TOOLS, lambda n, a: {}))
+
+
+def test_a_provider_that_refuses_tools_passes_to_the_next():
+    opener = SequenceOpener(http_error(400), FakeResponse(sse("Dal secondo.")))
+    client = ChainClient([provider("groq"), provider("gemini")], opener=opener)
+    out = "".join(c.text for c in client.stream(MESSAGES, 80, TOOLS, lambda n, a: {}))
+    assert out == "Dal secondo." and client.last_provider == "gemini"

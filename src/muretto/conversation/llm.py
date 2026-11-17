@@ -39,6 +39,25 @@ class _Skip(Exception):
         self.offline = offline
 
 
+ToolRunner = Callable[[str, dict[str, Any]], Any]
+MAX_TOOL_ROUNDS = 3  # rounds of tool calls before the model must answer in words
+
+
+@dataclass(slots=True)
+class _Call:
+    """A tool call the model asked for, assembled from the pieces of the stream."""
+
+    id: str = ""
+    name: str = ""
+    arguments: str = ""
+
+
+@dataclass(slots=True)
+class _Started:
+    calls: list[_Call]
+    pieces: Iterator[str]
+
+
 @dataclass(frozen=True, slots=True)
 class Chunk:
     """A piece of the answer and the provider that sent it."""
@@ -62,22 +81,32 @@ class ChainClient:
         self._usage = usage
         self._open = opener or urllib.request.urlopen
         self.last_provider: str | None = None
+        self.last_tools: list[str] = []  # the tools the model called for the latest answer
 
     @property
     def providers(self) -> list[str]:
         return [p.name for p in self._providers]
 
-    def complete(self, messages: list[dict[str, str]], max_tokens: int) -> str:
+    def complete(self, messages: list[dict[str, Any]], max_tokens: int) -> str:
         return "".join(chunk.text for chunk in self.stream(messages, max_tokens)).strip()
 
-    def stream(self, messages: list[dict[str, str]], max_tokens: int) -> Iterator[Chunk]:
+    def stream(
+        self,
+        messages: list[dict[str, Any]],
+        max_tokens: int,
+        tools: list[dict[str, Any]] | None = None,
+        run_tool: ToolRunner | None = None,
+    ) -> Iterator[Chunk]:
+        """The answer in pieces. With ``tools`` the model may ask for some first: each is run
+        through ``run_tool(name, args)`` and its result goes back to the model."""
         if not self._providers:
             raise LLMError("no language model configured", offline=False)
         reasons: list[str] = []
         all_offline = True
+        self.last_tools = []
         for provider in self._providers:
             try:
-                pieces = self._start(provider, messages, max_tokens)
+                pieces = self._answer(provider, messages, max_tokens, tools, run_tool)
             except _Skip as skip:
                 log.warning("llm %s skipped: %s", provider.label, skip)
                 reasons.append(f"{provider.label}: {skip}")
@@ -89,11 +118,70 @@ class ChainClient:
             return
         raise LLMError("; ".join(reasons), offline=all_offline)
 
-    def _start(
-        self, provider: Provider, messages: list[dict[str, str]], max_tokens: int
+    def _answer(
+        self,
+        provider: Provider,
+        messages: list[dict[str, Any]],
+        max_tokens: int,
+        tools: list[dict[str, Any]] | None,
+        run_tool: ToolRunner | None,
     ) -> Iterator[str]:
-        """Open the stream and wait for the first piece; then hand over the rest lazily."""
-        body = {
+        """Rounds of tool calls, then the text of the answer (ready for its first piece)."""
+        history = list(messages)
+        self.last_tools = []
+        for round_number in range(MAX_TOOL_ROUNDS + 1):
+            offered = tools if tools and run_tool and round_number < MAX_TOOL_ROUNDS else None
+            started = self._start(provider, history, max_tokens, offered)
+            if not started.calls:
+                return started.pieces
+            history.append(
+                {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [
+                        {
+                            "id": call.id,
+                            "type": "function",
+                            "function": {"name": call.name, "arguments": call.arguments},
+                        }
+                        for call in started.calls
+                    ],
+                }
+            )
+            for call in started.calls:
+                result = self._run(run_tool, call)
+                self.last_tools.append(call.name)
+                history.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": call.id,
+                        "content": json.dumps(result, ensure_ascii=False, default=str),
+                    }
+                )
+        raise _Skip("too many tool rounds")
+
+    @staticmethod
+    def _run(run_tool: ToolRunner | None, call: _Call) -> Any:
+        try:
+            args = json.loads(call.arguments) if call.arguments.strip() else {}
+        except ValueError:
+            return {"error": "the arguments were not valid JSON"}
+        try:
+            assert run_tool is not None
+            return run_tool(call.name, args if isinstance(args, dict) else {})
+        except Exception:
+            log.exception("Tool %s failed", call.name)
+            return {"error": f"the tool {call.name} failed"}
+
+    def _start(
+        self,
+        provider: Provider,
+        messages: list[dict[str, Any]],
+        max_tokens: int,
+        tools: list[dict[str, Any]] | None = None,
+    ) -> _Started:
+        """Open the stream and wait for the first piece or the tool calls; the rest is lazy."""
+        body: dict[str, Any] = {
             "model": provider.model,
             "messages": messages,
             "max_tokens": max_tokens,
@@ -101,6 +189,9 @@ class ChainClient:
             "stream": True,
             "stream_options": {"include_usage": True},
         }
+        if tools:
+            body["tools"] = tools
+            body["tool_choice"] = "auto"
         if provider.reasoning_effort:
             body["reasoning_effort"] = provider.reasoning_effort
         headers = {"Content-Type": "application/json", "User-Agent": "muretto"}
@@ -123,8 +214,9 @@ class ChainClient:
             raise _Skip(f"unreachable ({exc})", offline=True) from exc
         events = _events(response)
         tokens: list[int] = []
+        calls: dict[int, _Call] = {}
         try:
-            first = _first_text(events, tokens)
+            first = _first_text(events, tokens, calls)
         except TimeoutError as exc:
             response.close()
             raise _Skip("no answer in time") from exc
@@ -134,8 +226,10 @@ class ChainClient:
         if first is None:
             response.close()
             self._record(provider, response.headers, sum(tokens))
+            if calls:
+                return _Started([c for _, c in sorted(calls.items())], iter(()))
             raise _Skip("empty answer")
-        return self._rest(provider, response, events, first, tokens)
+        return _Started([], self._rest(provider, response, events, first, tokens))
 
     def _rest(
         self, provider: Provider, response: Any, events: Iterator[dict], first: str, tokens: list
@@ -206,8 +300,27 @@ def _event_text(event: dict, tokens: list[int]) -> str:
     return content if isinstance(content, str) else ""
 
 
-def _first_text(events: Iterator[dict], tokens: list[int]) -> str | None:
+def _collect_calls(event: dict, calls: dict[int, _Call]) -> None:
+    """Add the tool-call pieces of an event: the name arrives once, the arguments in parts."""
+    choices = event.get("choices") or []
+    delta = (choices[0].get("delta") or {}) if choices else {}
+    for piece in delta.get("tool_calls") or []:
+        if not isinstance(piece, dict):
+            continue
+        call = calls.setdefault(int(piece.get("index") or 0), _Call())
+        call.id = piece.get("id") or call.id
+        function = piece.get("function") or {}
+        call.name = function.get("name") or call.name
+        call.arguments += function.get("arguments") or ""
+
+
+def _first_text(
+    events: Iterator[dict], tokens: list[int], calls: dict[int, _Call] | None = None
+) -> str | None:
+    """The first piece of text, or None when the stream ends first (it may hold tool calls)."""
     for event in events:
+        if calls is not None:
+            _collect_calls(event, calls)
         text = _event_text(event, tokens)
         if text:
             return text

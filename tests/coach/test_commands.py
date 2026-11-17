@@ -132,3 +132,19 @@ def test_compare_with_ideal_needs_two_laps(run):
     leclerc = next(p.name for p in Path("laps/silverstone").iterdir() if "car19" in p.name)
     code, _, err = run("coach", "compare", leclerc, "--with", "ideal")
     assert code == 1 and "nothing to compare" in err
+
+
+def test_tyres_of_a_recording(run):
+    code, out, _ = run("coach", "tyres", str(SAMPLE))
+    assert code == 0
+    assert "qualifying lap  1 1:29.905 soft (0 laps old)" in out
+    assert "    wear  +6 +3 +3 +2 points" in out
+    assert "    work  1887 1159 1133 791" in out
+    assert "turn 9      FL 373 kJ (20%), sliding 70 m, up to 154 C" in out
+    assert "turn 16-17  RR spins 10 m (slip +0.24)" in out
+    out.encode("ascii")  # the terminal on Windows may not take anything else
+
+
+def test_tyres_without_the_file(run):
+    code, _, err = run("coach", "tyres", "nothing.murec.gz")
+    assert code == 1 and "no such file" in err

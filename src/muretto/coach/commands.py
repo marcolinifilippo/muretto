@@ -9,6 +9,7 @@ muretto coach export LAP [-o FILE]  copy a lap out, to give it to someone
 muretto coach import FILE           take in someone else's lap
 muretto coach review RECORDING      where each of your laps lost time
 muretto coach compare LAP [--with LAP|ideal|best]   one lap, corner by corner
+muretto coach tyres RECORDING       what each of your laps did to the tyres
 """
 
 from __future__ import annotations
@@ -80,6 +81,13 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     compare.add_argument("lap", help="a lap file, or the start of its name")
     compare.add_argument("--with", dest="against", default=None, help=WITH_HELP)
     compare.set_defaults(func=cmd_compare)
+
+    tyres = commands.add_parser(
+        "tyres", help="What each of your laps in a recording did to the tyres"
+    )
+    tyres.add_argument("recording", type=Path, help="a .murec or .murec.gz file")
+    tyres.add_argument("--top", type=int, default=3, help="corners shown per lap (default: 3)")
+    tyres.set_defaults(func=cmd_tyres)
 
 
 WITH_HELP = (
@@ -308,6 +316,87 @@ def cmd_compare(args: argparse.Namespace) -> int:
             label = corner.lift.label or f"{corner.corner.label}b"
             lift = Loss(label, corner.lift.loss_s, (LIFT,), corner, is_lift=True)
             print(f"  {_item_line(lift)}")
+    return EXIT_OK
+
+
+WHEEL_SHORT = {"front_left": "FL", "front_right": "FR", "rear_left": "RL", "rear_right": "RR"}
+
+
+def cmd_tyres(args: argparse.Namespace) -> int:
+    """Per lap: wear and sideways work of each tyre, the corners that cost the
+    hardest-worked tyre most, and the lockups and wheelspin. No reference needed."""
+    from muretto.coach.analysis import track_map
+    from muretto.coach.library import track_folder
+    from muretto.coach.summary import MIN_EVENT_M
+    from muretto.coach.tyres import WHEELS, lap_work, tyre_measures
+    from muretto.telemetry.laps import traces_from_recording
+
+    try:
+        _, library = _open(args)
+        if not args.recording.is_file():
+            return _fail(f"{args.recording}: no such file")
+        traces = list(traces_from_recording(args.recording))
+    except (ConfigError, RecordingError) as exc:
+        return _fail(str(exc))
+    mine = [t for t in traces if t.context.is_player]
+    if not mine:
+        return _fail("no lap of yours in this recording")
+    track = track_folder(mine[0].context)
+    saved = [trace for _, trace in library.laps(track)]
+    corners = track_map(mine[0], [*traces, *saved])
+    name = mine[0].context.track_name or track
+    print(f"{name}: turns {', '.join(c.label for c in corners.corners)}")
+    print("Work: sideways sliding work of each tyre in kJ, what wears it. FL FR RL RR.")
+    for lap in mine:
+        context = lap.context
+        head = f"{_session(context)} lap {context.lap:>2} {_lap_time(context.lap_time_ms)}"
+        if context.compound_visual is not None:
+            head += f" {context.compound_visual.value}"
+            if context.tyre_age_laps is not None:
+                age = context.tyre_age_laps
+                head += f" ({age} lap{'' if age == 1 else 's'} old)"
+        notes = [
+            n for n, on in (("pit lane", context.pit_lane), ("partial", not lap.complete)) if on
+        ]
+        if notes:
+            head += f" ({', '.join(notes)})"
+        measures = tyre_measures(lap, corners)
+        if measures is None:
+            print(f"{head}  (no wheel data)")
+            continue
+        print(head)
+        start, end = context.tyre_wear_start_pct, context.tyre_wear_end_pct
+        # Across a pit stop the end is the new set's; in a time trial nothing wears.
+        if start is not None and end is not None and end.max > 0 and not context.pit_lane:
+            wear = " ".join(f"{getattr(end, n) - getattr(start, n):+.0f}" for n in WHEELS)
+            print(f"    wear  {wear} points")
+        total = lap_work(measures)
+        if total is not None:
+            print(f"    work  {' '.join(f'{getattr(total, n):.0f}' for n in WHEELS)}")
+            wheel = max(WHEELS, key=lambda n: getattr(total, n))
+            ranked = sorted(measures, key=lambda c: c.wheel(wheel).work_kj or 0.0, reverse=True)
+            for corner in ranked[: args.top]:
+                one = corner.wheel(wheel)
+                share = (one.work_kj or 0.0) / getattr(total, wheel) * 100
+                line = (
+                    f"    turn {corner.corner.label:<6} {WHEEL_SHORT[wheel]} {one.work_kj:.0f} kJ"
+                )
+                line += f" ({share:.0f}%)"
+                if one.slide_m:
+                    line += f", sliding {one.slide_m:.0f} m"
+                if one.temp_peak_c is not None:
+                    line += f", up to {one.temp_peak_c:.0f} C"
+                print(line)
+        for corner in measures:
+            for name in WHEELS:
+                one = corner.wheel(name)
+                for what, metres, peak in (
+                    ("locks", one.lock_m, one.lock_peak),
+                    ("spins", one.spin_m, one.spin_peak),
+                ):
+                    if metres is not None and metres >= MIN_EVENT_M:
+                        print(f"    turn {corner.corner.label:<6} {WHEEL_SHORT[name]} {what} "
+                              f"{metres:.0f} m (slip {peak:+.2f})")  # fmt: skip
     return EXIT_OK
 
 

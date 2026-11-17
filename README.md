@@ -34,6 +34,9 @@ To change the defaults, copy `config.example.toml` to `config.toml` and edit it.
 | `muretto coach extract FILE` | Saves the laps of a recorded session in the lap library |
 | `muretto coach reference set LAP` | Makes a lap the one the coach compares you with on that track |
 | `muretto coach export LAP` / `import FILE` | Shares a lap with someone else as a single `.mulap` file |
+| `muretto coach review FILE` | For each of your laps in a recording, the corners that lost the most time and why |
+| `muretto coach compare LAP` | One saved lap against its reference, corner by corner |
+| `muretto coach tyres FILE` | For each of your laps in a recording, the wear and work of each tyre, the corners that cost the most tyre, lockups and wheelspin |
 
 ## Game settings
 

@@ -26,6 +26,7 @@ from muretto.core.types import (
     CoachFinding,
     CoachSummary,
     EngineerEvent,
+    LapContext,
     Priority,
     SessionType,
     Wheels,
@@ -34,6 +35,7 @@ from muretto.core.types import (
 TIME = "time"
 TYRES = "tyres"
 MISTAKE = "mistake"
+RIVAL = "rival"
 MISTAKE_TYPE = "coach.mistake"  # the event is coach.mistake.<cause>, or .unknown
 MAX_THROUGH = 4  # "four corners or more"
 # What the end-of-lap phrase of each cause needs besides the impact and the cost.
@@ -158,7 +160,38 @@ def findings(comparison: LapComparison) -> tuple[CoachFinding, ...]:
         for item in comparison.items(MIN_FINDING_S)[:MAX_FINDINGS]
     )
     mistake = lap_mistake(comparison)
-    return ((mistake,) if mistake else ()) + timed + tyre_findings(comparison)
+    rival = rival_finding(comparison.lap.context)
+    return (
+        ((mistake,) if mistake else ())
+        + timed
+        + ((rival,) if rival else ())
+        + tyre_findings(comparison)
+    )
+
+
+def rival_finding(context: LapContext) -> CoachFinding | None:
+    """The time trial ghost, a reference of times only: the lap and its sectors
+    against the rival's. How the rival drove (aids, equal cars, custom setup) is in
+    the data: a ghost with traction control is not a fair target for a lap without."""
+    rival, sectors = context.time_trial_rival, context.sector_times_ms
+    if rival is None or context.lap_time_ms is None:
+        return None
+    data: dict[str, object] = {
+        "rival_lap_s": rival.lap_time_ms / 1000,
+        "delta_s": round((context.lap_time_ms - rival.lap_time_ms) / 1000, 3),
+        "team": rival.team,
+        "traction_control": rival.traction_control,
+        "anti_lock_brakes": rival.anti_lock_brakes,
+        "gearbox_assist": rival.gearbox_assist,
+        "equal_car_performance": rival.equal_car_performance,
+        "custom_setup": rival.custom_setup,
+    }
+    if sectors is not None:
+        data["sector_delta_s"] = [
+            round((mine - theirs) / 1000, 3)
+            for mine, theirs in zip(sectors, rival.sector_times_ms, strict=True)
+        ]
+    return CoachFinding(kind=RIVAL, loss_s=data["delta_s"], data=data)  # type: ignore[arg-type]
 
 
 def _measures(comparison: LapComparison, item: Loss) -> dict[str, object]:
@@ -347,6 +380,9 @@ def _text(comparison: LapComparison, found: tuple[CoachFinding, ...]) -> str:
     if gains:
         best = min(gains, key=lambda r: r.time_delta_s or 0.0)
         tail.append(f"Biggest gain: turn {best.corner.label}, {-(best.time_delta_s or 0.0):.2f} s.")
+    rival = next((f for f in found if f.kind == RIVAL), None)
+    if rival is not None:
+        tail.append(_rival_line(rival))
     tail += _tyre_lines([f for f in found if f.kind == TYRES])
 
     def joined() -> str:
@@ -379,6 +415,27 @@ def _mistake_line(finding: CoachFinding) -> str:
     through = data.get("through") or []
     if through:
         line += f", carried on through turns {', '.join(through)}"  # type: ignore[arg-type]
+    return line + "."
+
+
+def _rival_line(finding: CoachFinding) -> str:
+    data = finding.data
+    minutes, seconds = divmod(float(data["rival_lap_s"]), 60)  # type: ignore[arg-type]
+    names = {
+        "traction_control": "traction control",
+        "anti_lock_brakes": "ABS",
+        "gearbox_assist": "automatic gears",
+    }
+    aids = [name for key, name in names.items() if data.get(key)]
+    line = f"Time trial ghost (times only, {data.get('team') or 'another car'}"
+    line += f", {int(minutes)}:{seconds:06.3f}"
+    if aids:
+        line += ", with " + ", ".join(aids)
+    if data.get("equal_car_performance"):
+        line += ", equal cars"
+    line += f"): {float(data['delta_s']):+.2f} s"  # type: ignore[arg-type]
+    if "sector_delta_s" in data:
+        line += "; sectors " + ", ".join(f"{d:+.2f}" for d in data["sector_delta_s"])  # type: ignore[attr-defined]
     return line + "."
 
 

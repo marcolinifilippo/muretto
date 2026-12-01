@@ -134,3 +134,23 @@ def test_the_summary_says_whose_lap_the_reference_is():
     text = Catalog.load().render(event.type, dict(event.data), "it")
     assert "Norris" in text and "0:" not in text
     assert reference_key(summary) != reference_key(replace(summary, reference_driver="Piastri"))
+
+
+def test_the_time_trial_ghost_is_a_reference_of_times_only():
+    from muretto.core.types import TimeTrialLap
+
+    mine = sample_lap_trace(brake_at_m=380.0)
+    rival = TimeTrialLap(15_000, (5_000, 6_000, 4_000), team="Williams", traction_control=True)
+    context = replace(
+        mine.context,
+        lap_time_ms=16_500,
+        sector_times_ms=(5_200, 6_500, 4_800),
+        time_trial_rival=rival,
+    )
+    summary = summary_of(replace(mine, context=context))
+    [ghost] = [f for f in summary.findings if f.kind == "rival"]
+    assert ghost.loss_s == 1.5 and ghost.data["sector_delta_s"] == [0.2, 0.5, 0.8]
+    assert ghost.data["traction_control"] is True
+    assert (
+        "Time trial ghost (times only, Williams, 0:15.000, with traction control)" in summary.text
+    )

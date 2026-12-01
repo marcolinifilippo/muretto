@@ -25,6 +25,7 @@ from muretto.coach.summary import (
     MIN_EVENT_M,
     REFERENCE_TEXT,
     WHEEL_TEXT,
+    rival_finding,
 )
 from muretto.coach.tyres import WHEELS
 from muretto.conversation.tools import Tool, register
@@ -155,7 +156,15 @@ def _head(comparison: LapComparison) -> dict[str, Any]:
         "reference_lap": reference_lap,
         "lap_delta_s": _round(comparison.lap_delta_s, 2),
         "not_alike_in": list(comparison.differences),
+        **_rival(context),
     }
+
+
+def _rival(context: Any) -> dict[str, Any]:
+    finding = rival_finding(context)
+    if finding is None:
+        return {}
+    return {"time_trial_ghost": {"times_only": True, **finding.data}}
 
 
 def _measures(result: CornerResult, *, lift: bool) -> dict[str, Any]:

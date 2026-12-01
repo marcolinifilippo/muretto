@@ -273,3 +273,8 @@ contains = [["fren", "stacc", "blocc"]]
 question = "Con chi mi stai confrontando?"
 scenario = "coach"
 contains = [["leclerc", "migliore", "riferimento"]]
+
+[[case]]
+question = "Dove sbaglio con l'energia?"
+scenario = "coach"
+contains = [["energia", "batteria", "megajoule", "mj"]]

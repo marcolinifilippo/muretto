@@ -196,6 +196,8 @@ def _decode_value(hint: Any, value: Any) -> Any:
         return hint(value)
     if isinstance(hint, type) and dataclasses.is_dataclass(hint):
         return _decode(hint, value)
+    if typing.get_origin(hint) is tuple:
+        return tuple(value)
     if hint is float:
         return float(value)
     if hint is int:

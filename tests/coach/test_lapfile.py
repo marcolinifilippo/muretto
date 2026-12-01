@@ -6,7 +6,7 @@ import pytest
 
 from muretto.coach.lapfile import LapFileError, read_lap, write_lap
 from muretto.core.testing import sample_lap_trace
-from muretto.core.types import CarSetup, Wheels
+from muretto.core.types import CarSetup, TimeTrialLap, Wheels
 
 
 def test_a_lap_comes_back_as_it_was_written(tmp_path):
@@ -17,6 +17,8 @@ def test_a_lap_comes_back_as_it_was_written(tmp_path):
             setup=CarSetup(front_wing=23, tyre_pressure_psi=Wheels(24.2, 24.2, 21.3, 21.3)),
             tyre_wear_start_pct=Wheels(3.0, 2.0, 2.0, 2.0),
             tyre_wear_end_pct=Wheels(9.0, 5.0, 5.0, 4.0),
+            sector_times_ms=(31_431, 45_621, 28_777),
+            time_trial_rival=TimeTrialLap(105_337, (31_190, 45_279, 28_866), team="Williams"),
         ),
     )
     path = tmp_path / "lap.mulap"

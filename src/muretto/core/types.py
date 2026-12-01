@@ -560,7 +560,7 @@ _TRACE_CHANNELS = (
 class CoachFinding:
     """One thing the coach found in a lap, measured, not worded."""
 
-    kind: str  # "mistake", "time", "rival" or "tyres"; energy and settings will follow
+    kind: str  # "mistake", "time", "rival", "tyres" or "energy"; settings will follow
     corner: str | None = None  # the corner's label, such as "7" or "16-17"
     loss_s: float | None = None  # time it cost against the reference
     cause: str | None = None  # stable key, such as "brakes_early"; None when unknown

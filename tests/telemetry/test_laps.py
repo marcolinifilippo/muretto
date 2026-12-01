@@ -52,6 +52,9 @@ def test_the_player_lap_has_its_context(real_traces):
         4.0, abs=0.01
     )
     assert 4.0 < trace.ers_harvested_mj[-1] < 5.5
+    # The game's sectors, the third from the lap time.
+    assert context.sector_times_ms == (28_271, 37_147, 24_487)
+    assert context.time_trial_rival is None  # qualifying, not a time trial
     # The flying lap wears the front left most: 3% to 9%.
     assert context.tyre_wear_start_pct.front_left == 3.0
     assert context.tyre_wear_end_pct.front_left == 9.0
@@ -385,3 +388,20 @@ def test_packets_of_an_older_frame_are_ignored():
     old = stream[100]
     assert builder.feed(old) == []
     assert builder.stats.stale_frames == 1
+
+
+def test_the_time_trial_rival_is_taken_from_the_time_trial_packet():
+    zero = _zero(p._TIME_TRIAL_SET)
+    rival = dataclasses.replace(
+        zero, car_index=11, team_id=3, lap_time_ms=105_337, sector1_ms=31_190,
+        sector2_ms=45_279, sector3_ms=28_866, traction_control=1, valid=1,
+    )  # fmt: skip
+    header = p.Header(2025, 25, 1, 26, 1, 0, 42, 1.0, 1, 1, 0, 255)
+    builder = LapTraceBuilder()
+    builder.feed(p.PacketTimeTrial(dataclasses.replace(header, packet_id=14), zero, zero, rival))
+    builder._player_index = 0
+    found = builder._rival(0, SessionType.TIME_TRIAL)
+    assert found.lap_time_ms == 105_337 and found.sector_times_ms == (31_190, 45_279, 28_866)
+    assert found.traction_control is True and found.anti_lock_brakes is False
+    assert builder._rival(0, SessionType.RACE) is None
+    assert builder._rival(5, SessionType.TIME_TRIAL) is None  # only the player's laps

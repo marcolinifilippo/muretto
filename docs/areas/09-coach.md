@@ -114,7 +114,7 @@ Versioni ridotte entrano nei dati di prova, come per l'area 1.
 
 ## Registro
 
-Aggiornato il 1 dicembre 2026, ramo `area/09-coach`, worktree `../muretto-coach`. **Fase A finita e unita in `main` (PR #11)**. Fase B verificata a Spa e soglie tarate. F minima scritta, non provata dal vivo. Nulla spinto dopo la PR #11. Poi C, D, E.
+Aggiornato il 1 dicembre 2026, ramo `area/09-coach`, worktree `../muretto-coach`. **Fase A unita in `main` (PR #11)**. Fasi B, C, D e F minima finite nel codice, nella PR #14 con le decisioni del 1/12 (strumenti, causa principale, un errore per giro, riferimenti, registrazione in `muretto run`). Da verificare su hardware: C (gomme) e D (energia) con una registrazione nuova, tutto il coach dal vivo. **Prossima sessione: fase E su un ramo nuovo `area/09-coach-2`, insieme alla confrontabilità dei riferimenti.**
 
 **Decisioni di Filippo del 1/12/2026** (in quest'ordine; D2 ed E solo dopo):
 
@@ -319,12 +319,22 @@ PR in bozza marcolinifilippo/muretto#14 (fasi B e F minima, con `main` unito il 
 - **Prova a tempo di Spa: batteria sempre al 100% e contatori a 0, modalità sempre hotlap**: il gioco non simula l'energia. `LapEnergy.simulated` è falso in quel caso e il coach non dovrà dire nulla.
 - 1429 test verdi.
 
-**Da fare**:
+**Fatto** (fase D, passi D3-D5, 1/12):
 
-1. Fase D3: regole sugli usi poco redditizi e causa "meno energia" (vedi il piano della fase D). Poi D4 (scoperte `energy`, catalogo, CONTRACTS) e D5 (`muretto coach energy`).
+- Regole dichiarate in `coach/energy.py` (`issues`), indicazioni e non certezze, solo dove il gioco simula l'energia: `empty_battery` (almeno 50 m in pieno con la batteria sotto il 2%), `overtake_off_throttle` (almeno 50 m in modalità sorpasso fuori dal pieno), `unspent` (giro di qualifica o prova a tempo che finisce con almeno 0,2 MJ del limite e il 10% di batteria ancora da spendere), `draining` (gara: tre giri puliti di fila con la batteria che cala di almeno 3 punti; dice in quanti giri si svuota). La serie si azzera al cambio di sessione e a ogni giro non pulito.
+- Causa `less_energy`: una curva più lenta in uscita (almeno 0,03 s) nel cui tratto il riferimento ha speso almeno 0,1 MJ in più; si aggiunge in fondo alle altre cause; frase di fine giro `coach.mistake.less_energy`.
+- `LapComparison.energy` e `reference_energy`; scoperte `energy` nel `CoachSummary` (il giro, poi le regole) e righe "Energy" nel testo per il modello. CONTRACTS sezione 14 (`core:`).
+- Strumento `coach_energy` (energia del giro, problemi trovati, le tre curve che spendono di più); domanda "Dove sbaglio con l'energia?" nelle eval (scenario `coach`, `conversation:`).
+- `muretto coach energy REGISTRAZIONE [--top N]`. Gara di Silverstone: giro 1 modalità sorpasso fuori dal pieno alla 12-13 (125 m) e alla 14 (165 m); giro 4 batteria vuota 320 m alla 14; giro 5 vuota alla 4, 9 e 14. Spa: "the game does not simulate the energy here".
+- 1441 test verdi.
+
+**Fase D**: codice finito (D1-D5). Criterio "la mappa dell'energia corrisponde a quando Filippo ha usato il tasto" da verificare con una sessione in cui si annota dove si preme il tasto della modalità sorpasso.
+
+**Da fare** (in ordine):
+
+1. **Prossima sessione, ramo nuovo `area/09-coach-2`** (da `main` dopo l'unione della PR #14, o dal ramo `area/09-coach` se non è ancora unita): fase E (regolazioni dal volante: ripartizione di frenata e differenziale in accelerazione; verificare cosa permette F1 25; regole dichiarate; misura dell'effetto prima e dopo un cambio) insieme alla **confrontabilità dei riferimenti** (quando un riferimento di un'altra auto, con altri aiuti o assetto, o importato, è davvero confrontabile e cosa dire quando non lo è; oggi le differenze si elencano soltanto).
 2. Provare il coach dal vivo con `muretto run`, `save_recording = true`, voce e modello veri.
-3. Fase E (regolazioni dal volante).
-4. Fase C: verificare sulla registrazione di Filippo (almeno 10 giri con la stessa mescola, gentili e aggressivi) con `muretto coach tyres`; ritarare `TyreLimits` se serve.
+3. Verificare la fase C (almeno 10 giri con la stessa mescola, gentili e aggressivi) con `muretto coach tyres`, e la fase D (annotando dove si preme il tasto della modalità sorpasso) con `muretto coach energy`; ritarare `TyreLimits` e le soglie di `energy.py` se serve.
 
 **Dubbi aperti**:
 

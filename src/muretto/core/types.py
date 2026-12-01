@@ -555,7 +555,12 @@ class CoachSummary:
     session_uid: int | None
     lap: int
     track_name: str | None = None
-    reference: str | None = None  # "chosen", "ideal" or "best"; None: nothing to compare
+    reference: str | None = None  # "chosen", "fastest", "ideal", "best"; None: nothing
+    # Whose lap the reference is, when it is one lap (not for the ideal).
+    reference_driver: str | None = None
+    reference_is_player: bool | None = None
+    reference_lap: int | None = None
+    reference_lap_time_s: float | None = None
     lap_delta_s: float | None = None  # against the reference, whole lap
     differences: tuple[str, ...] = ()  # what makes the lap and the reference unalike
     findings: tuple[CoachFinding, ...] = ()  # the most valuable first

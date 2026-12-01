@@ -116,6 +116,17 @@ Versioni ridotte entrano nei dati di prova, come per l'area 1.
 
 Aggiornato il 17 novembre 2026, ramo `area/09-coach`, worktree `../muretto-coach`. **Fase A finita e unita in `main` (PR #11)**. Fase B verificata a Spa e soglie tarate. F minima scritta, non provata dal vivo. Nulla spinto dopo la PR #11. Poi C, D, E.
 
+**Decisioni di Filippo del 1/12/2026** (in quest'ordine; D2 ed E solo dopo):
+
+1. **Allineamento**: `fix/strumenti` è in `main` (tool calling, storia dei giri di ogni auto, `conversation/tools.py`). Aggiornare il ramo su `origin/main` tenendo le loro modifiche nei conflitti. Togliere `topic()`, `LOSSES` e `DRIVING` da `conversation/coaching.py` ed esporre il coach come strumenti del registro: "dove perdo tempo" e "dettaglio curva N". Il consiglio a voce di fine giro resta com'è. Domande sulla guida in `muretto ask eval`.
+2. **Causa principale**: collegare frenata, velocità minima e uscita, anche tra curve consecutive, per risalire al primo errore. Costo stimato sostituendo il tratto del giro con quello del riferimento.
+3. **Un solo errore per giro**, in tre passi: problema, impatto, conseguenza, con i secondi in gioco. Vale per il consiglio di fine giro e per lo strumento "dove perdo tempo".
+4. **Riferimenti**: senza riferimento impostato, il giro più veloce con dati completi tra IA, compagno e propri; dire sempre con chi ci si confronta. In più il riferimento progressivo (a metà tra il proprio migliore e quello di riferimento) e il fantasma della prova a tempo (`m_timeTrialRivalCarIdx`) come riferimento di solo tempo. Un'altra chat importa giri da F1Laps in `.mulap` senza traiettoria: accettare riferimenti con `x`, `y`, `z` vuoti e saltare per quelli i consigli sulla traiettoria.
+5. **Registrazione in `muretto run`**: salvataggio della registrazione grezza, attivabile da configurazione.
+6. Poi D2 e la fase E.
+
+Pull request solo a CI verde.
+
 **Decisioni prese con Filippo (16/11/2026)**:
 
 - L'area 9 tocca `src/muretto/telemetry/`, che è dell'area 1 (chiusa), solo per leggere i pacchetti nuovi, costruire le tracce (`telemetry/laps.py`) e pubblicare `lap.completed`, con commit `telemetry:`. Tutto il resto sta in `src/muretto/coach/`.
@@ -266,6 +277,8 @@ PR in bozza marcolinifilippo/muretto#14 (fasi B e F minima, con `main` unito il 
 3. Fase C: verificare sulla registrazione di Filippo (almeno 10 giri con la stessa mescola, in prova libera o in gara, alternando giri gentili e aggressivi) con `muretto coach tyres`; ritarare `TyreLimits` se serve. Fase D dal passo D2; poi E (regolazioni dal volante), ognuna con le sue scoperte nel riassunto e nel consiglio di fine giro.
 
 **Dubbi aperti**:
+
+- Fantasma della prova a tempo (dati della registrazione di Spa, 1/12): il pacchetto TimeTrial dà il rivale (auto 11, 1:45.337, settori 31.190, 45.279, 28.866, con i suoi aiuti) e il proprio record; LapData arriva solo per l'auto del pilota, quindi il fantasma non ha distanza sul giro. CarTelemetry manda velocità per le auto 3 e 11 a tratti. Con i soli settori il confronto è per settore, non per curva.
 
 - Col tool calling: oltre a "dove perdo tempo" e "dettaglio curva N", proporre a Filippo uno strumento "dove consumo le gomme" che legge le scoperte `tyres` (è una delle tre domande del criterio della fase F).
 

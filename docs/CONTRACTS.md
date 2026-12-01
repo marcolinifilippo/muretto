@@ -324,6 +324,8 @@ Un'area si collega al programma definendo, nel proprio `src/muretto/<area>/__ini
 - `create_module(ctx) -> Module`: restituisce la parte dell'area che gira durante `muretto run`. `ctx` è un `AppContext` con `config`, `bus` e `catalog`. Il modulo ha due metodi: `async start()` (si sottoscrive al bus e avvia i propri task, deve tornare subito) e `async stop()` (li ferma e rilascia dispositivi e porte). I moduli partono nell'ordine telemetry, strategy, radio, conversation, dashboard, report, coach e si fermano al contrario. Un'area senza `create_module`, o che non si riesce a importare, viene saltata con un avviso.
 - `register_cli(subparsers)`: aggiunge sottocomandi a `muretto` con `argparse`. Ogni sottocomando imposta `func` a una funzione che riceve gli argomenti e restituisce il codice d'uscita. `sim` e `replay` hanno un segnaposto che sparisce quando l'area 1 li registra.
 
+L'area `setup` (area 7) ha solo `register_cli` (`muretto setup`, la configurazione guidata) ed è in `CLI_AREAS` ma non in `RUNTIME_AREAS`. Con `muretto run`, `cli.py` abbassa la priorità del processo su Windows (`[system] low_priority`, sezione letta da `setup.config.SystemConfig`) e `muretto doctor` aggiunge i controlli di `setup.doctor`.
+
 L'`__init__.py` di un'area deve restare leggero: le librerie pesanti si importano dentro `create_module` o dentro il comando, non in cima al file, perché ogni avvio di `muretto` importa tutte le aree.
 
 ## 12. Oggetti finti per i test

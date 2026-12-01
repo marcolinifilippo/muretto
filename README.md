@@ -135,6 +135,8 @@ uv run muretto record
 
 Drive, then press Ctrl+C. The command prints how many packets of each kind arrived and where the file was saved.
 
+`muretto record` and `muretto run` cannot run together: they listen on the same port. To keep a recording of a session you drive with the engineer, set `save_recording = true` under `[telemetry]` in `config.toml`: `muretto run` then also saves the raw packets in `recordings/`, and says where in its log.
+
 ## Replaying a session
 
 With `muretto run` waiting in one terminal, send a recording from another:

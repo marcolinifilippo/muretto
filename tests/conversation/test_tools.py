@@ -139,3 +139,10 @@ def test_other_areas_can_register_their_tools(state):
             registry.register(registry._tools["coach_corner"])
     finally:
         tools._EXTRA[:] = before
+
+
+def test_pace_falls_back_to_last_and_best_lap_without_history():
+    state = sample_race_state()
+    result = default_registry().call("pace", {"who": "Russell"}, state)
+    (car,) = result["cars"]
+    assert car["laps"] == [] and car["last_lap"] is not None

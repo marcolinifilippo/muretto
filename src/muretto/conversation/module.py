@@ -48,6 +48,7 @@ from .ptt import PushToTalk, Recording
 from .strategy_view import strategy_lines
 from .stt import STTError
 from .timing import with_best_lap_gaps
+from .tools import ToolRegistry, default_registry
 
 log = logging.getLogger(__name__)
 
@@ -68,7 +69,9 @@ SYSTEM_PROMPTS = {
         "con i suoi numeri; se la scelta chiesta non è nel piano, dillo e consiglia il piano. "
         "Se il piano non c'è ancora, dillo in parole semplici e di' perché. "
         "I secondi del piano sono stime del modello di gara, non misure: dilli come "
-        "stime, arrotondati (per esempio 'circa due secondi')."
+        "stime, arrotondati (per esempio 'circa due secondi'). "
+        "Per i dati che qui sotto non ci sono (altri piloti, giri passati, settori, passo, "
+        "danni, meteo) chiama gli strumenti: usa solo i loro risultati."
     ),
     "en": (
         "You are the race engineer of the driver in an F1 25 game race. Answer in English, "
@@ -80,7 +83,9 @@ SYSTEM_PROMPTS = {
         "computed by the rules and explain why with its numbers; if the choice asked is not "
         "the plan, say so and recommend the plan. If there is no plan yet, say so in simple "
         "words and say why. Plan seconds are estimates of the race model, not "
-        "measurements: give them as rounded estimates (for example 'about two seconds')."
+        "measurements: give them as rounded estimates (for example 'about two seconds'). "
+        "For data that is not below (other drivers, past laps, sectors, pace, damage, "
+        "weather) call the tools: use only their results."
     ),
 }
 
@@ -139,6 +144,7 @@ class ConversationModule:
         output: Any = None,
         max_tokens: int = 120,
         clock: Callable[[], float] = time.monotonic,
+        tools: ToolRegistry | None = None,
     ) -> None:
         self._bus = ctx.bus
         self._catalog = ctx.catalog
@@ -148,6 +154,7 @@ class ConversationModule:
         self._mic = mic
         self._stt = stt
         self._llm = llm
+        self._tools = tools if tools is not None else default_registry()
         self._output = output
         self._max_tokens = max_tokens
         self._clock = clock
@@ -361,7 +368,13 @@ class ConversationModule:
 
         def produce() -> None:
             try:
-                chunks = (c.text for c in self._llm.stream(messages, self._max_tokens))
+                stream = self._llm.stream(
+                    messages,
+                    self._max_tokens,
+                    self._tools.specs(),
+                    lambda name, args: self._tools.call(name, args, self.state),
+                )
+                chunks = (c.text for c in stream)
                 for sentence in sentences(chunks):
                     loop.call_soon_threadsafe(queue.put_nowait, sentence)
             except BaseException as exc:  # handed to the event loop below
@@ -395,7 +408,12 @@ class ConversationModule:
             await worker
         if spoken:
             self._history.append((question, " ".join(spoken)))
-            log.info("Answered by %s: %s", self._llm.last_provider, " ".join(spoken))
+            log.info(
+                "Answered by %s (tools: %s): %s",
+                self._llm.last_provider,
+                ", ".join(self._llm.last_tools) or "none",
+                " ".join(spoken),
+            )
 
     def _messages(self, question: str) -> list[dict[str, str]]:
         history = (

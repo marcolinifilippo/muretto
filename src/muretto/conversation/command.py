@@ -41,6 +41,13 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         "--reasoning-effort", default=None, choices=("low", "medium", "high"),
         help="for reasoning models (gpt-oss): how much they think before answering",
     )  # fmt: skip
+    ask.add_argument(
+        "--pause", type=float, default=0.0,
+        help="eval: seconds to wait after each model question (Groq allows 8000 tokens a minute)",
+    )  # fmt: skip
+    ask.add_argument(
+        "--no-tools", action="store_true", help="eval: do not offer the tools to the model"
+    )
     ask.add_argument("--local-only", action="store_true", help="eval: only the local cases")
     ask.set_defaults(func=cmd_ask)
 
@@ -152,7 +159,14 @@ def cmd_ask(args: argparse.Namespace) -> int:
     cases = evals.load_cases(lang)
     if args.local_only:
         cases = [c for c in cases if c.local is not None]
-    results = [evals.run_case(c, catalog, None if args.local_only else client, lang) for c in cases]
+    results = []
+    for case in cases:
+        result = evals.run_case(
+            case, catalog, None if args.local_only else client, lang, tools=not args.no_tools
+        )
+        results.append(result)
+        if args.pause and result.provider not in (None, "local"):
+            time.sleep(args.pause)
     for result in results:
         mark = {True: "PASS", False: "FAIL", None: "SKIP"}[result.ok]
         print(f"{mark}  {result.case.question}")
@@ -180,4 +194,5 @@ def cmd_ask(args: argparse.Namespace) -> int:
 def _describe(result) -> str:
     where = result.provider or "-"
     timing = f", {result.seconds:.2f} s" if result.seconds else ""
-    return f"[{where}{timing}] {result.answer or '(no answer)'}"
+    tools = f", tools: {' '.join(result.tools)}" if result.tools else ""
+    return f"[{where}{timing}{tools}] {result.answer or '(no answer)'}"

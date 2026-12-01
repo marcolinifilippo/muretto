@@ -63,9 +63,17 @@ class FakeLLM:
         self.pieces, self.error = pieces, error
         self.calls = []
         self.last_provider = "groq"
+        self.last_tools = []
+        self.tool_calls = []  # (name, args) the fake model asks for before answering
+        self.tool_results = []
+        self.offered = None
 
-    def stream(self, messages, max_tokens):
+    def stream(self, messages, max_tokens, tools=None, run_tool=None):
         self.calls.append(messages)
+        self.offered = tools
+        for name, args in self.tool_calls:
+            self.tool_results.append(run_tool(name, args))
+            self.last_tools.append(name)
         yield from (Chunk(p, "groq") for p in self.pieces)
         if self.error:
             raise self.error
@@ -363,3 +371,29 @@ async def test_a_question_with_if_goes_to_the_model(catalog):
     module.state = sample_race_state()
     await module.handle_question("Quindi non mi fermo neanche se ho l'ala danneggiata?")
     assert llm.calls and said[0].source is MessageSource.LLM
+
+
+async def test_model_gets_the_tools_and_they_read_the_race_state(catalog):
+    llm = FakeLLM(["Ti dico subito."])
+    llm.tool_calls = [("race", {})]
+    module, bus, said, clock = make(
+        catalog, stt=FakeSTT("com'è andato il giro di Hamilton?"), llm=llm
+    )
+    await module.start()
+    await bus.publish(STATE_UPDATED, sample_race_state())
+    await ask_by_voice(module, bus, clock)
+    await module.stop()
+    names = [spec["function"]["name"] for spec in llm.offered]
+    assert "race" in names
+    assert llm.tool_results and "error" not in llm.tool_results[0]
+    assert said and said[0].text == "Ti dico subito."
+
+
+async def test_radio_command_and_local_answer_never_reach_the_model(catalog):
+    llm = FakeLLM(["no"])
+    module, bus, _said, clock = make(catalog, stt=FakeSTT("chi ho davanti?"), llm=llm)
+    await module.start()
+    await bus.publish(STATE_UPDATED, sample_race_state())
+    await ask_by_voice(module, bus, clock)
+    await module.stop()
+    assert llm.calls == [] and llm.offered is None

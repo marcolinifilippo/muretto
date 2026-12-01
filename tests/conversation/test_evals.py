@@ -16,7 +16,9 @@ class FakeClient:
         self.providers = ["groq"]
         self.last_provider = "groq"
 
-    def stream(self, messages, max_tokens):
+    last_tools = ()
+
+    def stream(self, messages, max_tokens, tools=None, run_tool=None):
         if self.error:
             raise self.error
         yield Chunk(self.text, "groq")

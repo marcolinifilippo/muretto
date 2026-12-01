@@ -21,6 +21,7 @@ from .llm import ChainClient, LLMError
 from .local import RadioCommand, answer, render_answer
 from .module import build_messages
 from .timing import with_best_lap_gaps
+from .tools import default_registry
 
 EVALS_DIR = Path(__file__).parent
 MAX_SENTENCES = 2
@@ -43,6 +44,7 @@ class Result:
     detail: str = ""
     provider: str | None = None
     seconds: float | None = None
+    tools: tuple[str, ...] = ()
 
 
 def load_cases(lang: str = "it", path: Path | None = None) -> list[Case]:
@@ -154,7 +156,9 @@ def check_model_answer(case: Case, text: str) -> str:
     return "; ".join(problems)
 
 
-def run_case(case: Case, catalog: Any, client: ChainClient | None, lang: str) -> Result:
+def run_case(
+    case: Case, catalog: Any, client: ChainClient | None, lang: str, tools: bool = True
+) -> Result:
     state = scenario(case.scenario)
     local = answer(case.question, state)
     if isinstance(local, RadioCommand):
@@ -179,7 +183,13 @@ def run_case(case: Case, catalog: Any, client: ChainClient | None, lang: str) ->
     first: float | None = None
     pieces: list[str] = []
     try:
-        for chunk in client.stream(messages, 120):
+        registry = default_registry() if tools else None
+        for chunk in client.stream(
+            messages,
+            120,
+            registry.specs() if registry else None,
+            (lambda name, args: registry.call(name, args, state)) if registry else None,
+        ):
             if first is None:
                 first = time.perf_counter() - started
             pieces.append(chunk.text)
@@ -187,4 +197,6 @@ def run_case(case: Case, catalog: Any, client: ChainClient | None, lang: str) ->
         return Result(case, False, "", f"no answer: {exc}")
     text = "".join(pieces).strip()
     problem = check_model_answer(case, text)
-    return Result(case, not problem, text, problem, client.last_provider, first)
+    return Result(
+        case, not problem, text, problem, client.last_provider, first, tuple(client.last_tools)
+    )

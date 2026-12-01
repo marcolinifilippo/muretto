@@ -345,6 +345,9 @@ def _pace(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
                     for lap in laps
                 ],
                 "average_valid": lap_str(round(sum(valid) / len(valid))) if valid else None,
+                # Without the lap history of the car these two are all there is.
+                "last_lap": lap_str(car.last_lap_ms),
+                "best_lap": lap_str(car.best_lap_ms),
             }
         )
     return {"requested_laps": count, "cars": out}

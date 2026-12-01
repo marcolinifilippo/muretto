@@ -4,7 +4,8 @@
 # scenario: sample (P6 at Monza, lap 12 of 27, see core/testing.py), leader, last,
 #           fuel_short, no_tyre_data, no_state, damaged, intact, safety_car, no_plan,
 #           qualifying (gaps from the best laps), haas (two Haas cars), rain_forecast
-#           (rain at 10 minutes, storm at 30).
+#           (rain at 10 minutes, storm at 30), coach (the coach's tools answer from a
+#           made-up lap: turn 1 braked 20 m early with the front right locked).
 # local:    the phrase type a local answer must have, or "radio.<command>" for a
 #           radio command (repeat, mute, unmute, less, more). Without it, the question
 #           must go to the model and its answer is checked with:
@@ -254,3 +255,21 @@ contains = [["intermedie"]]
 [[case]]
 question = "Come sono andate le qualifiche?"
 absent = ["riassunto", "riga"]
+
+# Questions about the driving: the model calls the coach's tools (area 9).
+
+[[case]]
+question = "Dove sto perdendo tempo?"
+scenario = "coach"
+contains = [["1"], ["fren", "stacc", "blocc"]]
+absent = ["curva 7", "curva 15"]
+
+[[case]]
+question = "Cosa sbaglio alla curva 1?"
+scenario = "coach"
+contains = [["fren", "stacc", "blocc"]]
+
+[[case]]
+question = "Con chi mi stai confrontando?"
+scenario = "coach"
+contains = [["leclerc", "migliore", "riferimento"]]

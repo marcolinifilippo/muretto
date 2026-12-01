@@ -62,6 +62,9 @@ def scenario(name: str) -> RaceState | None:
         return None
     if name in SPECIAL:
         return _special_scenario(name)
+    if name == "coach":
+        _coach_sample()
+        return sample_race_state()
     if name == "leader":
         return sample_race_state(player_position=1)
     if name == "last":
@@ -76,6 +79,16 @@ def scenario(name: str) -> RaceState | None:
     elif name not in ("sample", "fuel_short"):
         raise ValueError(f"unknown scenario {name!r}")
     return dataclasses.replace(state, player=player)
+
+
+def _coach_sample() -> None:
+    """The coach's tools answer from a made-up lap: turn 1 braked 20 m early, with
+    the front right locked (see ``muretto.coach.tools.use_sample``)."""
+    try:
+        from muretto.coach.tools import use_sample
+    except ImportError:
+        return
+    use_sample()
 
 
 def _special_scenario(name: str) -> RaceState:

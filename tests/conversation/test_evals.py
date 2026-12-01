@@ -68,3 +68,16 @@ def test_routing_error_is_reported(catalog):
 def test_unknown_scenario():
     with pytest.raises(ValueError):
         evals.scenario("mars")
+
+
+def test_the_coach_scenario_gives_the_coach_tools_a_lap():
+    from muretto.coach import tools as coach_tools
+
+    try:
+        assert evals.scenario("coach") is not None
+        result = evals.default_registry().call("coach_lap_losses", {}, evals.scenario("coach"))
+        assert result["costliest"][0]["corner"] == "1"
+        cases = [c for c in evals.load_cases("it") if c.scenario == "coach"]
+        assert len(cases) == 3 and all(c.local is None for c in cases)
+    finally:
+        coach_tools.latest.comparison = None

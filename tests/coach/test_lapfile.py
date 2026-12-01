@@ -130,3 +130,28 @@ def test_unknown_context_keys_are_ignored(tmp_path):
     document["context"]["from_a_newer_muretto"] = 1
     path.write_bytes(gzip.compress(json.dumps(document).encode()))
     assert read_lap(path).trace.context == sample_lap_trace().context
+
+
+def test_a_lap_without_a_trajectory(tmp_path):
+    # Laps from other tools may have no x, y, z: the coach compares the rest.
+    path = tmp_path / "lap.mulap"
+    write_lap(path, sample_lap_trace(), origin="imported", saved_at=0.0)
+    document = json.loads(gzip.decompress(path.read_bytes()))
+    for name in ("x_m", "y_m", "z_m"):
+        document["channels"][name] = None
+    path.write_bytes(gzip.compress(json.dumps(document).encode()))
+    back = read_lap(path).trace
+    assert set(back.x_m) == {None} and len(back.z_m) == len(back)
+    assert back.complete
+
+
+def test_a_reference_without_a_trajectory_says_nothing_about_the_line(tmp_path):
+    from muretto.coach.compare import LINE, compare
+    from muretto.coach.corners import corner_map
+
+    reference = sample_lap_trace()
+    blank = tuple(None for _ in reference.distance_m)
+    reference = replace(reference, x_m=blank, y_m=blank, z_m=blank)
+    lap = replace(sample_lap_trace(lap=4), x_m=tuple(x + 9 for x in sample_lap_trace().x_m))
+    [corner] = compare(lap, reference, corner_map([reference])).corners
+    assert corner.line_offset_m is None and LINE not in corner.causes

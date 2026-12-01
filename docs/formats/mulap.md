@@ -48,7 +48,7 @@ Un oggetto JSON in UTF-8, compresso con gzip:
 | `wheel_slip_angle_deg` | gradi, per ruota | 2 |
 | `wheel_lat_force_n` | newton, per ruota (dal 17 novembre 2026; nei file di prima manca e vale `null`) | 0 |
 
-Un valore per ruota è una lista di quattro numeri nell'ordine anteriore sinistra, anteriore destra, posteriore sinistra, posteriore destra. Un valore mancante è `null`; un canale che il gioco non ha mandato per quell'auto è `null` per intero. I primi nove canali ci sono sempre come liste.
+Un valore per ruota è una lista di quattro numeri nell'ordine anteriore sinistra, anteriore destra, posteriore sinistra, posteriore destra. Un valore mancante è `null`; un canale che il gioco non ha mandato per quell'auto è `null` per intero. I primi sei canali (da `time_s` a `gear`) ci sono sempre come liste. `x_m`, `y_m`, `z_m` possono essere `null` per intero in un giro preso da un altro programma (per esempio F1Laps) che non ha la traiettoria: muretto lo legge con tutti i punti mancanti e per quel giro non dice nulla sulla traiettoria.
 
 Un giro del pilota pesa circa 45 kB, uno di un'altra auto (senza slittamento) circa 20 kB.
 

@@ -306,9 +306,15 @@ PR in bozza marcolinifilippo/muretto#14 (fasi B e F minima, con `main` unito il 
 - Giri senza traiettoria: `.mulap` con `x_m`, `y_m`, `z_m` `null` si legge con tutti i punti mancanti; il confronto non dice nulla sulla traiettoria e il resto funziona.
 - 1421 test verdi.
 
+**Fatto** (decisione 5 del 1/12, registrazione in `muretto run`):
+
+- `core:` `[telemetry] save_recording` (predefinita falsa), in `config.example.toml` e CONTRACTS. `telemetry:` con la chiave accesa `TelemetryModule` scrive ogni pacchetto grezzo, prima di leggerlo, in `recordings_directory/<data>-<ora>.murec.gz`, lo stesso formato di `muretto record`; il log dice dove e quanti pacchetti a fine corsa. Un file che non si apre o un disco pieno si scrivono nel log una volta e la gara va avanti senza registrazione. README aggiornato.
+- Provato con i test (pacchetti veri mandati in UDP al modulo: il file riletto è uguale; niente file a chiave spenta; cartella non scrivibile). Non ancora provato con la console.
+- 1424 test verdi.
+
 **Da fare**:
 
-1. Decisione 5: salvataggio della registrazione grezza in `muretto run`, attivabile da configurazione. Poi provare il coach dal vivo con voce e modello veri.
+1. Provare il coach dal vivo con `muretto run`, `save_recording = true`, voce e modello veri.
 2. Fase D dal passo D2, poi E (regolazioni dal volante).
 3. Fase C: verificare sulla registrazione di Filippo (almeno 10 giri con la stessa mescola, gentili e aggressivi) con `muretto coach tyres`; ritarare `TyreLimits` se serve.
 

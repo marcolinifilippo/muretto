@@ -102,6 +102,12 @@ def cmd_run(args: argparse.Namespace) -> int:
     if config.path is None:
         logger.warning("No %s found: using default settings", resolve_path(args.config))
 
+    from muretto.setup.config import SystemConfig
+    from muretto.setup.priority import lower_priority
+
+    if config.section("system", SystemConfig).low_priority and lower_priority():
+        logger.info("Process priority lowered so the game comes first")
+
     ctx = AppContext(config=config, bus=EventBus(), catalog=catalog)
     modules, missing = discover_modules(ctx)
     for area in missing:
@@ -169,6 +175,10 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         _check_log_directory(report, Path(config.logging.directory))
     _check_catalog(report)
     _check_areas(report)
+    if config is not None:
+        from muretto.setup.doctor import check_setup
+
+        check_setup(report, config)
 
     print()
     if report.failed:

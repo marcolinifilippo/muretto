@@ -33,7 +33,7 @@ RUNTIME_AREAS = (
     "coach",
 )
 # Areas that may add subcommands.
-CLI_AREAS = (*RUNTIME_AREAS, "sim")
+CLI_AREAS = (*RUNTIME_AREAS, "sim", "setup")
 
 
 @dataclass(frozen=True, slots=True)

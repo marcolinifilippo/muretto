@@ -235,6 +235,18 @@ class Stint:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class CarLap:
+    """A completed lap of any car, from the game's session history."""
+
+    lap: int  # 1-based
+    lap_time_ms: int | None = None
+    # The three sector times; a sector the game did not time is None.
+    sector_times_ms: tuple[int | None, int | None, int | None] = (None, None, None)
+    valid: bool | None = None  # the lap counts (no track limits, no cut)
+    sectors_valid: tuple[bool, bool, bool] = (True, True, True)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class CarState:
     # identity
     index: int
@@ -257,6 +269,11 @@ class CarState:
     current_lap_ms: int | None = None
     # Sectors already completed in the current lap (zero, one or two values).
     sector_times_ms: tuple[int, ...] = ()
+    # Completed laps from the game's session history, oldest first, and the best time of
+    # each sector over the session. Empty / None when the game gives no history for the
+    # car (online, a driver may hide their data).
+    laps: tuple[CarLap, ...] = ()
+    best_sectors_ms: tuple[int | None, int | None, int | None] = (None, None, None)
 
     # gaps
     gap_to_leader_ms: int | None = None

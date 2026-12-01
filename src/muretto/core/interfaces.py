@@ -38,7 +38,12 @@ class AudioOutput(Protocol):
         ...
 
     def stop(self) -> None:
-        """Cut off the clip being played, if any. Safe to call from another thread."""
+        """Cut off the clip being played, or the one about to start.
+
+        Safe to call from another thread. A request that arrives before ``play``
+        has begun is kept: the next ``play`` consumes it and returns without
+        sound. A clip that ends on its own drops any request left over.
+        """
         ...
 
 

@@ -110,6 +110,28 @@ def test_stop_cuts_playback_short() -> None:
     assert len(sd.written) == 5
 
 
+def test_stop_before_play_cancels_that_clip() -> None:
+    sd = FakeSoundDevice()
+    out = LocalOutput(sd=sd)
+    out.stop()  # arrives before the clip's thread has started
+    out.play(clip(1.0))
+    assert sd.written == []
+    assert sd.streams == []
+    out.play(clip(0.1))  # the request was used up: the next clip plays in full
+    assert len(sd.written) == 2
+
+
+def test_stop_during_the_last_block_does_not_cut_the_next_clip() -> None:
+    sd = FakeSoundDevice()
+    out = LocalOutput(sd=sd)
+    sd.on_write = lambda: len(sd.written) == 2 and out.stop()  # last block of the clip
+    out.play(clip(0.1))
+    assert len(sd.written) == 2
+    sd.on_write = None
+    out.play(clip(0.1))
+    assert len(sd.written) == 4
+
+
 def test_stop_from_another_thread() -> None:
     sd = FakeSoundDevice()
     out = LocalOutput(sd=sd)

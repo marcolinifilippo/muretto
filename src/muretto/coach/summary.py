@@ -11,6 +11,7 @@ from muretto.coach.compare import (
     BRAKES_SOFT,
     CAUSES,
     LATE_THROTTLE,
+    LESS_ENERGY,
     LIFT,
     LINE,
     LOCKUP,
@@ -20,6 +21,7 @@ from muretto.coach.compare import (
     LapComparison,
     Loss,
 )
+from muretto.coach.energy import ENERGY_ISSUES, issues
 from muretto.coach.rootcause import Mistake, mistakes
 from muretto.coach.tyres import WHEELS, CornerTyres, lap_work
 from muretto.core.types import (
@@ -34,6 +36,7 @@ from muretto.core.types import (
 
 TIME = "time"
 TYRES = "tyres"
+ENERGY = "energy"
 MISTAKE = "mistake"
 RIVAL = "rival"
 MISTAKE_TYPE = "coach.mistake"  # the event is coach.mistake.<cause>, or .unknown
@@ -49,6 +52,7 @@ PROBLEM_KEYS: dict[str, tuple[str, ...]] = {
     SLOW_EXIT: (),
     LINE: ("line_m",),
     LIFT: ("lift_m",),
+    LESS_ENERGY: ("energy_mj",),
 }
 LOSS_TYPE = "coach.lap_loss"
 LOSS_TIME_TYPE = "coach.lap_loss_time"
@@ -78,6 +82,7 @@ CAUSE_TEXT = {
     "brakes_soft": "brakes with much less pressure",
     "lift": "lifts or brakes where the reference stays flat out",
     "lockup": "locks a wheel under braking",
+    "less_energy": "deploys less electric energy than the reference out of the corner",
 }
 REFERENCE_TEXT = {
     "chosen": "the reference lap chosen for this track",
@@ -140,6 +145,11 @@ def _problem(comparison: LapComparison, mistake: Mistake) -> dict[str, object]:
         return {"exit_speed_kph": round(ref.exit_speed_kph - lap.exit_speed_kph)}
     if cause == LINE and result.line_offset_m is not None:
         return {"line_m": round(result.line_offset_m)}
+    if cause == LESS_ENERGY and comparison.energy and comparison.reference_energy:
+        position = comparison.corners.index(result)
+        mine, theirs = comparison.energy.corners[position], comparison.reference_energy[position]
+        if theirs and theirs.deployed_mj is not None and mine.deployed_mj is not None:
+            return {"energy_mj": round(theirs.deployed_mj - mine.deployed_mj, 2)}
     return {}
 
 
@@ -147,7 +157,39 @@ def _minus(a: float | None, b: float | None) -> float | None:
     return None if a is None or b is None else a - b
 
 
-def findings(comparison: LapComparison) -> tuple[CoachFinding, ...]:
+def energy_findings(
+    comparison: LapComparison, balances: tuple[float, ...] = ()
+) -> tuple[CoachFinding, ...]:
+    """Where the battery went: the lap as a whole, then what the declared rules found
+    (``energy.issues``). Nothing where the game does not simulate the energy."""
+    energy = comparison.energy
+    if energy is None or not energy.simulated:
+        return ()
+    lap: dict[str, object] = {
+        "deployed_mj": _rounded(energy.deployed_mj, 2),
+        "harvested_mj": _rounded(energy.harvested_mj, 2),
+        "battery_start_pct": _rounded(energy.battery_start_pct, 0),
+        "battery_end_pct": _rounded(energy.battery_end_pct, 0),
+        "balance_pct": _rounded(energy.balance_pct, 0),
+        "limit_reached_at_m": energy.limit_reached_at_m,
+    }
+    session = comparison.lap.context.session_type
+    flying = session in (SessionType.QUALIFYING, SessionType.TIME_TRIAL)
+    found = [CoachFinding(kind=ENERGY, data=lap)]
+    for issue in issues(energy, flying=flying, balances=balances):
+        found.append(
+            CoachFinding(kind=ENERGY, corner=issue.corner, cause=issue.kind, data=issue.data)
+        )
+    return tuple(found)
+
+
+def _rounded(value: float | None, digits: int) -> float | None:
+    return None if value is None else round(value, digits)
+
+
+def findings(
+    comparison: LapComparison, balances: tuple[float, ...] = ()
+) -> tuple[CoachFinding, ...]:
     """The lap's mistake, then the time findings, worst first, then the tyre findings."""
     timed = tuple(
         CoachFinding(
@@ -166,6 +208,7 @@ def findings(comparison: LapComparison) -> tuple[CoachFinding, ...]:
         + timed
         + ((rival,) if rival else ())
         + tyre_findings(comparison)
+        + energy_findings(comparison, balances)
     )
 
 
@@ -309,9 +352,16 @@ def _corner_tyres(
     return CoachFinding(kind=TYRES, corner=tyres.corner.label, cause=cause, data=data)
 
 
-def summarize(comparison: LapComparison, *, now: float | None = None) -> CoachSummary:
+def summarize(
+    comparison: LapComparison,
+    *,
+    now: float | None = None,
+    balances: tuple[float, ...] = (),
+) -> CoachSummary:
+    """``balances``: the battery balance of the session's previous clean laps, for the
+    energy trend in a race."""
     context = comparison.lap.context
-    found = findings(comparison)
+    found = findings(comparison, balances)
     whose = _whose(comparison)
     return CoachSummary(
         timestamp=time.time() if now is None else now,
@@ -384,6 +434,7 @@ def _text(comparison: LapComparison, found: tuple[CoachFinding, ...]) -> str:
     if rival is not None:
         tail.append(_rival_line(rival))
     tail += _tyre_lines([f for f in found if f.kind == TYRES])
+    tail += _energy_lines([f for f in found if f.kind == ENERGY])
 
     def joined() -> str:
         return "\n".join(top + losses + tail)
@@ -437,6 +488,37 @@ def _rival_line(finding: CoachFinding) -> str:
     if "sector_delta_s" in data:
         line += "; sectors " + ", ".join(f"{d:+.2f}" for d in data["sector_delta_s"])  # type: ignore[attr-defined]
     return line + "."
+
+
+ISSUE_TEXT = {
+    "empty_battery": "flat out with the battery empty for {metres:.0f} m",
+    "overtake_off_throttle": "overtake mode on while not flat out for {metres:.0f} m",
+    "unspent": "{unspent_mj:.1f} MJ left unspent at the line ({battery_pct:.0f}% in the battery)",
+    "draining": "the battery goes down {loss_pct_per_lap:.0f}% a lap: empty in about "
+    "{laps_to_empty:.0f} laps",
+}
+assert set(ISSUE_TEXT) == set(ENERGY_ISSUES)
+
+
+def _energy_lines(found: list[CoachFinding]) -> list[str]:
+    lines = []
+    for finding in found:
+        data = finding.data
+        if finding.cause is None:
+            line = "Energy over the lap"
+            if data.get("deployed_mj") is not None:
+                line += f": {data['deployed_mj']:.2f} MJ deployed"
+            if data.get("harvested_mj") is not None:
+                line += f", {data['harvested_mj']:.2f} MJ recovered"
+            if data.get("balance_pct") is not None:
+                line += f", battery {data['balance_pct']:+.0f}%"
+            if data.get("limit_reached_at_m") is not None:
+                line += f"; the 4 MJ allowance ran out at {data['limit_reached_at_m']:.0f} m"
+            lines.append(line + ".")
+            continue
+        where = f"Turn {finding.corner}: " if finding.corner else "Energy: "
+        lines.append(where + ISSUE_TEXT[finding.cause].format(**data) + ".")
+    return lines
 
 
 def _tyre_lines(found: list[CoachFinding]) -> list[str]:

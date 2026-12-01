@@ -425,6 +425,7 @@ CAUSE_TEXT = {
     "brakes_soft": "brakes softer",
     "lift": "lifts where the reference is flat out",
     "lockup": "locks a wheel under braking",
+    "less_energy": "less electric energy out",
 }
 REFERENCE_TEXT = {
     "chosen": "the reference",

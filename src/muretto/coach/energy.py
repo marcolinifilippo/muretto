@@ -37,6 +37,7 @@ class CornerEnergy:
     harvested_mj: float | None
     mode_m: dict[str, float]  # metres in each mode ("none", "medium", "hotlap", "overtake")
     empty_flat_out_m: float | None  # flat out with the battery empty
+    overtake_off_throttle_m: float = 0.0  # in overtake mode while not flat out
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,6 +108,13 @@ def _corner(lap: LapTrace, corner_map: CornerMap, position: int) -> CornerEnergy
             and store[k] < EMPTY_PCT  # type: ignore[operator]
             and (lap.throttle[k] or 0.0) >= FULL_THROTTLE
         )
+    overtake_off = sum(
+        step
+        for k in points
+        if lap.ers_mode is not None
+        and lap.ers_mode[k] == ErsMode.OVERTAKE
+        and (lap.throttle[k] if lap.throttle[k] is not None else 1.0) < FULL_THROTTLE
+    )
     # The tract over the line ends, for the battery, at the line: its stretch after
     # the line is the start of this same lap, not of the next one.
     first, last = (parts[0][0], parts[0][1]) if parts else (0, 0)
@@ -119,6 +127,7 @@ def _corner(lap: LapTrace, corner_map: CornerMap, position: int) -> CornerEnergy
         harvested_mj=_spent(lap.ers_harvested_mj, parts, len(lap)),
         mode_m=modes,
         empty_flat_out_m=empty,
+        overtake_off_throttle_m=overtake_off,
     )
 
 
@@ -158,3 +167,73 @@ def _last(counter: tuple[float | None, ...] | None) -> float | None:
     if counter is None:
         return None
     return next((v for v in reversed(counter) if v is not None), None)
+
+
+# ------------------------------------------------------------------------- rules
+#
+# Declared rules, indications rather than certainties. Each gives an issue with a
+# stable key (the phrases translate it) and the figures behind it.
+
+EMPTY_BATTERY = "empty_battery"  # flat out with nothing left to deploy
+OVERTAKE_OFF_THROTTLE = "overtake_off_throttle"  # overtake mode braking or cornering
+UNSPENT = "unspent"  # a qualifying or time trial lap ending with energy not used
+DRAINING = "draining"  # in a race, the battery lower lap after lap
+ENERGY_ISSUES = (EMPTY_BATTERY, OVERTAKE_OFF_THROTTLE, UNSPENT, DRAINING)
+
+MIN_EMPTY_M = 50.0
+MIN_OVERTAKE_OFF_M = 50.0
+UNSPENT_MJ = 0.2  # allowance left at the line
+UNSPENT_BATTERY_PCT = 10.0  # and battery left to spend it
+DRAIN_LAPS = 3  # laps in a row losing battery
+DRAIN_PCT = 3.0  # at least this much each lap
+BATTERY_MJ = 4.0  # a full battery: ERS_STORE_MAX_J of the game
+
+
+@dataclass(frozen=True, slots=True)
+class EnergyIssue:
+    kind: str
+    corner: str | None  # None for the whole lap
+    data: dict[str, float]
+
+
+def issues(
+    energy: LapEnergy, *, flying: bool, balances: tuple[float, ...] = ()
+) -> list[EnergyIssue]:
+    """The rules on a lap's energy map. ``flying``: a qualifying or time trial lap,
+    where the allowance is there to be spent. ``balances``: the battery balance of
+    the race's previous clean laps, oldest first, for the trend."""
+    if not energy.simulated:
+        return []
+    found: list[EnergyIssue] = []
+    for corner in energy.corners:
+        if (corner.empty_flat_out_m or 0.0) >= MIN_EMPTY_M:
+            found.append(EnergyIssue(EMPTY_BATTERY, corner.corner.label,
+                                     {"metres": corner.empty_flat_out_m or 0.0}))  # fmt: skip
+        if corner.overtake_off_throttle_m >= MIN_OVERTAKE_OFF_M:
+            found.append(EnergyIssue(OVERTAKE_OFF_THROTTLE, corner.corner.label,
+                                     {"metres": corner.overtake_off_throttle_m}))  # fmt: skip
+    left = None if energy.deployed_mj is None else DEPLOY_LIMIT_MJ - energy.deployed_mj
+    battery = energy.battery_end_pct
+    spend = (
+        flying
+        and left is not None
+        and battery is not None
+        and left >= UNSPENT_MJ
+        and battery >= UNSPENT_BATTERY_PCT
+    )
+    if spend:
+        spendable = min(left, battery / 100 * BATTERY_MJ)  # type: ignore[operator]
+        data = {"unspent_mj": round(spendable, 2), "battery_pct": battery}
+        found.append(EnergyIssue(UNSPENT, None, data))  # type: ignore[arg-type]
+    trend = [*balances, energy.balance_pct]
+    recent = trend[-DRAIN_LAPS:]
+    if (
+        not flying
+        and battery is not None
+        and len(recent) == DRAIN_LAPS
+        and all(b is not None and b <= -DRAIN_PCT for b in recent)
+    ):
+        loss = -sum(recent) / DRAIN_LAPS  # type: ignore[arg-type]
+        data = {"loss_pct_per_lap": round(loss, 1), "laps_to_empty": round(battery / loss, 1)}
+        found.append(EnergyIssue(DRAINING, None, data))
+    return found

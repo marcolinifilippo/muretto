@@ -10,6 +10,7 @@ slow_apex = "you are slow at the apex"
 late_throttle = "you are late on the throttle"
 slow_exit = "slow exit"
 line = "different line"
+less_energy = "you deploy less electric energy on the way out"
 
 brakes_soft = "you brake too softly"
 lift = "you lift where it can be taken flat out"
@@ -93,6 +94,11 @@ variants = [
 [coach.mistake.lift]
 variants = [
     "Turn {corner}, you lift for {lift_m:.0f} metres where it is flat out: {impact_kph:.0f} km/h down {impact_at}, {cost_s:.1f} lost {through}.",
+]
+
+[coach.mistake.less_energy]
+variants = [
+    "Turn {corner}, you deploy {energy_mj:.1f} megajoules less than the reference: {impact_kph:.0f} km/h down {impact_at}, {cost_s:.1f} lost {through}.",
 ]
 
 [coach.mistake.unknown]

@@ -38,6 +38,7 @@ class SessionCoach:
         self.chosen: LapTrace | None = None
         self.last: CoachSummary | None = None
         self.last_comparison: LapComparison | None = None
+        self.balances: list[float] = []  # battery balance of the clean laps, oldest first
 
     def add(self, trace: LapTrace) -> CoachSummary | None:
         """Take in a lap. For a lap of the player, the summary, if it can be compared."""
@@ -58,13 +59,17 @@ class SessionCoach:
         if result is None:
             return None
         self.last_comparison = result
-        self.last = summarize(result)
+        self.last = summarize(result, balances=tuple(self.balances))
+        energy = result.energy
+        if clean(trace) and energy is not None and energy.balance_pct is not None:
+            self.balances.append(energy.balance_pct)
         return self.last
 
     def _start(self, trace: LapTrace) -> None:
         self.session_uid = trace.context.session_uid
         self.own, self.saved, self.chosen, self.last = [], [], None, None
         self.last_comparison = None
+        self.balances = []
         self.others.clear()
         if self.library is None:
             return

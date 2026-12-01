@@ -10,6 +10,7 @@ slow_apex = "sei lento a centro curva"
 late_throttle = "torni tardi sul gas"
 slow_exit = "esci piano"
 line = "prendi un'altra traiettoria"
+less_energy = "spendi meno energia elettrica in uscita"
 
 brakes_soft = "freni troppo piano"
 lift = "alzi il piede dove si può stare in pieno"
@@ -94,6 +95,11 @@ variants = [
 [coach.mistake.lift]
 variants = [
     "Alla {corner} alzi il piede per {lift_m:.0f} metri dove si può stare in pieno: {impact_kph:.0f} all'ora in meno {impact_at}, {cost_s:.1f} persi {through}.",
+]
+
+[coach.mistake.less_energy]
+variants = [
+    "Alla {corner} spendi {energy_mj:.1f} megajoule in meno del riferimento: {impact_kph:.0f} all'ora in meno {impact_at}, {cost_s:.1f} persi {through}.",
 ]
 
 [coach.mistake.unknown]

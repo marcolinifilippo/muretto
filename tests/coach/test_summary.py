@@ -105,7 +105,7 @@ def test_the_advice_is_the_mistake_in_three_steps():
 def test_every_mistake_has_a_phrase(cause, lang):
     data = {"corner": "3", "impact_kph": 12, "impact_at": "apex", "cost_s": 0.4, "through": "4"}
     data.update(brake_m=15.0, pressure_pct=30, wheel="front_left", throttle_m=40.0, line_m=5,
-                lift_m=80.0)  # fmt: skip
+                lift_m=80.0, energy_mj=0.3)  # fmt: skip
     assert Catalog.load().render(f"coach.mistake.{cause}", data, lang)
 
 

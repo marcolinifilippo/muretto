@@ -13,6 +13,7 @@ import math
 from dataclasses import dataclass, field
 
 from muretto.coach.corners import BRAKE_ON, FULL_THROTTLE, Corner, CornerMap
+from muretto.coach.energy import CornerEnergy, LapEnergy
 from muretto.coach.tyres import CornerTyres
 from muretto.core.types import LapTrace
 
@@ -26,6 +27,7 @@ LINE = "line"
 BRAKES_SOFT = "brakes_soft"  # brakes with much less pressure than the reference
 LIFT = "lift"  # off full throttle where the reference stays flat out (its own finding)
 LOCKUP = "lockup"  # a wheel locks under braking, longer than in the reference (analysis.py)
+LESS_ENERGY = "less_energy"  # slower out of the corner, the reference deployed more there
 CAUSES = (
     BRAKES_EARLY,
     BRAKES_SOFT,
@@ -36,6 +38,7 @@ CAUSES = (
     LINE,
     LIFT,
     LOCKUP,
+    LESS_ENERGY,
 )
 
 APEX_WINDOW_M = 80.0  # the slowest point is looked for this far around the map's apex
@@ -157,6 +160,9 @@ class LapComparison:
     # a lap without wheel slip, and for a reference corner whose lap has none.
     tyres: tuple[CornerTyres, ...] | None = None
     reference_tyres: tuple[CornerTyres | None, ...] | None = None
+    # Where the battery went (phase D), for the lap and its reference corner by corner.
+    energy: LapEnergy | None = None
+    reference_energy: tuple[CornerEnergy | None, ...] | None = None
 
     def losses(self, minimum_s: float = 0.0) -> list[CornerResult]:
         """Corners where time was lost, the costliest first."""

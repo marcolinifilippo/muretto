@@ -11,6 +11,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 
 from muretto.coach.compare import (
+    LESS_ENERGY,
     LOCKUP,
     CornerResult,
     LapComparison,
@@ -19,6 +20,7 @@ from muretto.coach.compare import (
     compare,
 )
 from muretto.coach.corners import CornerMap, corner_map
+from muretto.coach.energy import CornerEnergy, energy_map
 from muretto.coach.numbering import label_at, number_corners
 from muretto.coach.reference import FUEL, ORDER, choose, clean, differences, same_lap
 from muretto.coach.tyres import WHEELS, CornerTyres, tyre_measures
@@ -73,7 +75,38 @@ def review(
         }
     )
     result = compare(lap, reference, corners, thresholds=thresholds, differences=tuple(unlike))
-    return _with_tyres(_name_lifts(result, corners), corners, thresholds or Thresholds())
+    limits = thresholds or Thresholds()
+    return _with_energy(_with_tyres(_name_lifts(result, corners), corners, limits), corners, limits)
+
+
+MORE_ENERGY_MJ = 0.1  # the reference spent at least this much more in a tract
+
+
+def _with_energy(result: LapComparison, corners: CornerMap, limits: Thresholds) -> LapComparison:
+    """The energy maps of the lap and its reference, and "less energy" as a cause of
+    time lost out of a corner where the reference deployed more."""
+    mine = energy_map(result.lap, corners)
+    if mine is None or not mine.simulated:
+        return result
+    measured: dict[int, object] = {}
+    theirs: list[CornerEnergy | None] = []
+    for position, ref in enumerate(result.reference.laps):
+        if id(ref) not in measured:
+            measured[id(ref)] = energy_map(ref, corners)
+        ref_map = measured[id(ref)]
+        usable = ref_map is not None and ref_map.simulated  # type: ignore[attr-defined]
+        theirs.append(ref_map.corners[position] if usable else None)  # type: ignore[attr-defined]
+    named = []
+    for k, item in enumerate(result.corners):
+        ref, own = theirs[k], mine.corners[k]
+        more = None
+        if ref is not None and ref.deployed_mj is not None and own.deployed_mj is not None:
+            more = ref.deployed_mj - own.deployed_mj
+        slower_out = item.exit_delta_s is not None and item.exit_delta_s >= limits.half_s
+        if more is not None and more >= MORE_ENERGY_MJ and slower_out:
+            item = replace(item, causes=(*item.causes, LESS_ENERGY))
+        named.append(item)
+    return replace(result, corners=tuple(named), energy=mine, reference_energy=tuple(theirs))
 
 
 MIN_LOCK_M = 10.0  # two grid points: a lockup shorter than this is a flicker

@@ -349,13 +349,14 @@ Un giro di un'auto, ricampionato su una griglia fissa di distanza. Lo costruisce
 **LapContext**: con cosa è stato guidato il giro, per confrontare solo giri confrontabili.
 - auto: `car_index`, `lap`, `is_player`, `driver_name`, `team`
 - sessione: `session_uid`, `session_type`, `track_id`, `track_name`, `track_length_m`
-- esito, preso sulla linea: `lap_time_ms`, `valid` (falso se il gioco ha annullato il giro), `pit_lane` (vero se l'auto è passata dalla corsia box)
+- esito, preso sulla linea: `lap_time_ms`, `sector_times_ms` (i tre settori del gioco, il terzo ricavato dal tempo del giro; `None` se non visti), `valid` (falso se il gioco ha annullato il giro), `pit_lane` (vero se l'auto è passata dalla corsia box)
 - meteo: `weather`, `track_temp_c`, `air_temp_c`
 - gomme e carburante a inizio giro: `compound_visual`, `compound_actual`, `tyre_age_laps`, `fuel_kg`
 - usura delle gomme per ruota (`Wheels`, da 0 a 100, dal pacchetto CarDamage): `tyre_wear_start_pct` a inizio giro, `tyre_wear_end_pct` sulla linea. Resta 0 dove il gioco non consuma le gomme (prova a tempo). In un giro con `pit_lane` la fine è del treno nuovo: la differenza ha senso solo per i giri senza box. `None` se il dato manca
 - `assists: Assists`: `traction_control` (off, medium, full), `anti_lock_brakes`, `braking_assist` (off, low, medium, high), `steering_assist`, `automatic_gears`, `racing_line` (off, corners, full)
 - `setup: CarSetup` a inizio giro: ali, differenziale in accelerazione e in rilascio, camber, convergenza, sospensioni, barre, altezze, pressione e ripartizione dei freni, freno motore, pressioni delle gomme (`Wheels`), zavorra, carburante caricato. Dal volante in pista si cambiano solo ripartizione di frenata e differenziale in accelerazione.
-- `setup_changed`: vero se ripartizione o differenziale sono cambiati durante il giro. Quel giro mescola due regolazioni e non serve a misurarne l'effetto.
+- `setup_changed`: vero se ripartizione o differenziale sono cambiati durante il giro. 
+- `time_trial_rival: TimeTrialLap`: nella prova a tempo, solo per il pilota, il rivale che il gioco mostra come fantasma (pacchetto TimeTrial): `lap_time_ms`, `sector_times_ms`, `team`, e come lo ha guidato (`traction_control`, `anti_lock_brakes`, `gearbox_assist`, `equal_car_performance`, `custom_setup`, `valid`). Solo tempi: del fantasma il gioco non manda la traccia. Quel giro mescola due regolazioni e non serve a misurarne l'effetto.
 
 ## 14. Coach
 
@@ -415,3 +416,4 @@ Scoperte `tyres` (fase C, solo per i giri del pilota), dopo quelle `time`. `loss
 - 2026-12-01 (area 9, approvato da Filippo): sezione 14, scoperta `mistake` (l'errore del giro) ed eventi `coach.mistake.<causa>` per il consiglio di fine giro in tre passi. Nessun tipo cambia.
 - 2026-12-01 (area 9, approvato da Filippo): sezione 14, riferimento `fastest`, quattro campi nuovi in `CoachSummary` per dire di chi è il riferimento, ed eventi `coach.reference_driver` e `coach.reference_own`. Nessun campo esistente cambia significato.
 - 2026-12-01 (area 9, approvato da Filippo): sezione 14, riferimento `progressive` ed evento `coach.reference_progressive`. Nessun campo esistente cambia significato.
+- 2026-12-01 (area 9, approvato da Filippo): sezione 13, `LapContext` ha `sector_times_ms` e `time_trial_rival` (tipo nuovo `TimeTrialLap`) per il fantasma della prova a tempo. `None` nei giri salvati prima. Nessun campo esistente cambia significato.

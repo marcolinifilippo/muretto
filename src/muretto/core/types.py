@@ -412,6 +412,22 @@ class CarSetup:
     fuel_load_kg: float | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class TimeTrialLap:
+    """A lap the time trial shows as a ghost: the rival's, as the game describes it.
+    Only times: the game sends no trace of the ghost's car."""
+
+    lap_time_ms: int
+    sector_times_ms: tuple[int, int, int]
+    team: str | None = None
+    traction_control: bool | None = None
+    anti_lock_brakes: bool | None = None
+    gearbox_assist: bool | None = None
+    equal_car_performance: bool | None = None
+    custom_setup: bool | None = None
+    valid: bool | None = None
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class LapContext:
     """Everything a lap was driven with, so two laps are compared only when it is fair."""
@@ -431,6 +447,8 @@ class LapContext:
     # The game's lap time and validity, taken when the car crossed the line.
     lap_time_ms: int | None = None
     valid: bool | None = None  # False once the game has invalidated the lap
+    # The game's sector times of the lap, the third worked out from the lap time.
+    sector_times_ms: tuple[int, int, int] | None = None
     pit_lane: bool | None = None  # True if the car was in the pit lane during the lap
 
     weather: Weather | None = None
@@ -452,6 +470,8 @@ class LapContext:
     # True if brake bias or the differential changed during the lap: the lap mixes
     # two settings and should not be used to measure the effect of either.
     setup_changed: bool | None = None
+    # Time trial, player only: the rival ghost the game shows, when there is one.
+    time_trial_rival: TimeTrialLap | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

@@ -141,6 +141,11 @@ async def test_each_player_lap_gives_a_summary_and_maybe_advice(tmp_path):
     assert [s.lap for s in summaries] == [2]
     [event] = events
     assert event.type == "coach.lap_loss" and event.data["cause"] == "brakes_early"
+    # The model's tools answer from the same comparison.
+    from muretto.coach import tools as coach_tools
+
+    assert coach_tools.latest.comparison is module.coach.last_comparison
+    assert coach_tools.latest.comparison.lap.context.lap == 2
 
 
 async def test_a_failing_analysis_does_not_stop_the_library(tmp_path, caplog):

@@ -14,6 +14,7 @@ import logging
 from collections import deque
 
 from muretto.coach.analysis import review, track_map
+from muretto.coach.compare import LapComparison
 from muretto.coach.lapfile import LapFileError
 from muretto.coach.library import LapLibrary, track_folder
 from muretto.coach.reference import clean
@@ -35,6 +36,7 @@ class SessionCoach:
         self.saved: list[LapTrace] = []
         self.chosen: LapTrace | None = None
         self.last: CoachSummary | None = None
+        self.last_comparison: LapComparison | None = None
 
     def add(self, trace: LapTrace) -> CoachSummary | None:
         """Take in a lap. For a lap of the player, the summary, if it can be compared."""
@@ -51,12 +53,14 @@ class SessionCoach:
         result = review(trace, self.own, corners=corners, chosen=self.chosen)
         if result is None:
             return None
+        self.last_comparison = result
         self.last = summarize(result)
         return self.last
 
     def _start(self, trace: LapTrace) -> None:
         self.session_uid = trace.context.session_uid
         self.own, self.saved, self.chosen, self.last = [], [], None, None
+        self.last_comparison = None
         self.others.clear()
         if self.library is None:
             return

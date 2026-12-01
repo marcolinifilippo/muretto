@@ -19,6 +19,7 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from muretto.coach import tools as coach_tools
 from muretto.coach.config import CoachConfig
 from muretto.coach.library import LapLibrary
 from muretto.coach.session import SessionCoach
@@ -168,6 +169,7 @@ class CoachModule:
             if worst
             else "",
         )
+        coach_tools.latest.comparison = self.coach.last_comparison
         await self._bus.publish(COACH_SUMMARY, summary)
         event = advice(
             summary,

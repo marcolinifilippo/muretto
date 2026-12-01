@@ -1,0 +1,213 @@
+"""The coach's tools for the language model (see ``muretto.conversation.tools``).
+
+The model picks a tool, the coach gives the measured figures, the model words the
+answer. Two tools:
+- ``coach_lap_losses``: where the last lap lost time, the costliest corners first;
+- ``coach_corner_detail``: everything measured in one corner of the last lap.
+
+They read the last comparison the coach made (``latest``), which ``CoachModule``
+sets after each lap of the player. Importing this module offers the tools to every
+conversation started afterwards: the app creates the coach before the conversation.
+Results are plain data in English; a missing value is None, never a made-up number.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Any
+
+from muretto.coach.compare import LIFT, CornerResult, LapComparison
+from muretto.coach.summary import CAUSE_TEXT, MIN_FINDING_S, REFERENCE_TEXT, WHEEL_TEXT
+from muretto.coach.tyres import WHEELS
+from muretto.conversation.tools import Tool, register
+from muretto.core.types import RaceState
+
+MAX_CORNERS = 3
+
+
+@dataclass(slots=True)
+class Latest:
+    """The comparison the tools answer from. One per process: the last lap compared."""
+
+    comparison: LapComparison | None = None
+
+
+latest = Latest()
+
+
+def lap_losses(_state: RaceState, _args: dict[str, Any]) -> dict[str, Any]:
+    comparison = latest.comparison
+    if comparison is None:
+        return {"note": "no lap compared yet: the coach needs two clean laps of the session"}
+    items = comparison.items(MIN_FINDING_S)
+    return {
+        **_head(comparison),
+        "costliest": [
+            {
+                "corner": item.label,
+                "loss_s": round(item.loss_s, 2),
+                "cause": _cause_text(item.cause),
+                **_measures(item.result, lift=item.is_lift),
+            }
+            for item in items[:MAX_CORNERS]
+        ],
+        "corners_losing_time": len(items),
+    }
+
+
+def corner_detail(_state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
+    comparison = latest.comparison
+    if comparison is None:
+        return {"note": "no lap compared yet: the coach needs two clean laps of the session"}
+    asked = str(args.get("corner", "")).strip()
+    labels = [r.corner.label for r in comparison.corners]
+    found = _find(comparison, asked)
+    if found is None:
+        return {"note": f"no corner {asked!r} on the coach's map", "corners": labels}
+    result, lift = found
+    position = comparison.corners.index(result)
+    detail: dict[str, Any] = {**_head(comparison), "corner": result.corner.label}
+    if lift:
+        detail["lift"] = {
+            "label": result.lift.label if result.lift else None,
+            "loss_s": round(result.lift.loss_s, 2) if result.lift else None,
+            **_measures(result, lift=True),
+        }
+        return detail
+    detail.update(
+        {
+            "loss_s": _round(result.own_delta_s, 2),
+            "entry_loss_s": _round(result.entry_delta_s, 2),
+            "exit_loss_s": _round(result.exit_delta_s, 2),
+            "causes": [_cause_text(c) for c in result.causes],
+            "lap": _corner_measures(result.lap),
+            "reference": _corner_measures(result.reference),
+            "line_offset_m": _round(result.line_offset_m, 1),
+        }
+    )
+    if result.lift is not None:
+        detail["lift_after"] = {"label": result.lift.label, "loss_s": round(result.lift.loss_s, 2)}
+    if comparison.tyres is not None:
+        detail["tyres"] = _tyres(comparison, position)
+    return detail
+
+
+def _head(comparison: LapComparison) -> dict[str, Any]:
+    context = comparison.lap.context
+    reference = comparison.reference
+    driver = None
+    if reference.kind in ("chosen", "best", "lap") and reference.laps:
+        driver = reference.laps[0].context.driver_name
+    return {
+        "lap": context.lap,
+        "track": context.track_name,
+        "reference": REFERENCE_TEXT.get(reference.kind, reference.kind),
+        "reference_driver": driver,
+        "lap_delta_s": _round(comparison.lap_delta_s, 2),
+        "not_alike_in": list(comparison.differences),
+    }
+
+
+def _measures(result: CornerResult, *, lift: bool) -> dict[str, Any]:
+    if lift and result.lift is not None:
+        return {"off_throttle_from_m": result.lift.start_m, "for_m": result.lift.length_m}
+    lap, ref = result.lap, result.reference
+    pairs = {
+        "braking_point_m": (lap.brake_point_m, ref.brake_point_m),
+        "slowest_speed_kph": (lap.min_speed_kph, ref.min_speed_kph),
+        "full_throttle_m": (lap.throttle_on_m, ref.throttle_on_m),
+        "exit_speed_kph": (lap.exit_speed_kph, ref.exit_speed_kph),
+    }
+    return {
+        f"{key}_vs_reference": round(a - b, 1)
+        for key, (a, b) in pairs.items()
+        if a is not None and b is not None
+    }
+
+
+def _corner_measures(measures: Any) -> dict[str, Any]:
+    return {
+        "braking_point_m": measures.brake_point_m,
+        "brake_peak_pct": _round(
+            None if measures.brake_peak is None else measures.brake_peak * 100, 0
+        ),
+        "slowest_speed_kph": _round(measures.min_speed_kph, 0),
+        "slowest_at_m": measures.min_speed_at_m,
+        "full_throttle_m": measures.throttle_on_m,
+        "exit_speed_kph": _round(measures.exit_speed_kph, 0),
+        "lowest_gear": measures.min_gear,
+        "tract_time_s": _round(measures.tract_time_s, 3),
+    }
+
+
+def _tyres(comparison: LapComparison, position: int) -> dict[str, Any]:
+    corner = comparison.tyres[position]  # type: ignore[index]
+    out = {}
+    for name in WHEELS:
+        wheel = corner.wheel(name)
+        out[WHEEL_TEXT[name]] = {
+            "work_kj": _round(wheel.work_kj, 0),
+            "locked_m": wheel.lock_m,
+            "spinning_m": wheel.spin_m,
+            "sliding_m": wheel.slide_m,
+            "surface_peak_c": _round(wheel.temp_peak_c, 0),
+        }
+    return out
+
+
+def _find(comparison: LapComparison, asked: str) -> tuple[CornerResult, bool] | None:
+    """The corner (or the lift) a driver means by "15", "turn 12", "curva 13b"."""
+    text = re.sub(r"^(turn|corner|curva|la|alla)\s+", "", asked.casefold()).strip()
+    for result in comparison.corners:
+        if result.corner.label.casefold() == text:
+            return result, False
+    for result in comparison.corners:
+        if result.lift is not None and (result.lift.label or "").casefold() == text:
+            return result, True
+    number = re.fullmatch(r"\d+", text)
+    if number:
+        wanted = int(text)
+        for result in comparison.corners:
+            ends = [int(n) for n in re.findall(r"\d+", result.corner.label)]
+            if len(ends) == 2 and ends[0] <= wanted <= ends[1]:
+                return result, False
+    return None
+
+
+def _cause_text(cause: str | None) -> str | None:
+    if cause == LIFT:
+        return CAUSE_TEXT[LIFT]
+    return CAUSE_TEXT.get(cause) if cause else None
+
+
+def _round(value: float | None, digits: int) -> float | None:
+    return None if value is None else round(value, digits)
+
+
+LAP_LOSSES = Tool(
+    name="coach_lap_losses",
+    description=(
+        "Driving coach: where the player's last lap lost time against the reference, "
+        "costliest corners first, with the probable cause. For 'where am I losing time', "
+        "'what am I doing wrong'."
+    ),
+    parameters={"type": "object", "properties": {}},
+    run=lap_losses,
+)
+CORNER = Tool(
+    name="coach_corner_detail",
+    description=(
+        "Driving coach: one corner of the player's last lap against the reference: "
+        "braking, slowest speed, throttle, exit, time lost, tyres."
+    ),
+    parameters={
+        "type": "object",
+        "properties": {"corner": {"type": "string", "description": "corner number, e.g. 15"}},
+        "required": ["corner"],
+    },
+    run=corner_detail,
+)
+
+register(LAP_LOSSES)
+register(CORNER)

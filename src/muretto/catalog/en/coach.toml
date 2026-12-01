@@ -1,7 +1,7 @@
 # Phrases of the driving coach (area 9). Format: src/muretto/core/catalog.py.
-# The coach.lap_* tables are coach.* events (docs/CONTRACTS.md, section 14); the
-# coach.answer_* and coach.finding* tables are used by the conversation to answer
-# "where am I losing time".
+# The coach.lap_* tables are coach.* events (docs/CONTRACTS.md, section 14): the
+# end-of-lap advice. Questions about the driving go through the coach's tools
+# (coach/tools.py), in the model's words.
 
 [terms.cause]
 brakes_early = "you brake too early"
@@ -15,11 +15,6 @@ brakes_soft = "you brake too softly"
 lift = "you lift where it can be taken flat out"
 lockup = "you lock up under braking"
 
-[terms.reference]
-chosen = "reference"
-ideal = "ideal lap"
-best = "best lap"
-
 [coach.lap_loss]
 variants = [
     "Turn {corner}, you lose {loss_s:.1f}: {cause}.",
@@ -30,25 +25,4 @@ variants = [
 variants = [
     "Turn {corner}, you lose {loss_s:.1f}.",
     "{loss_s:.1f} lost in turn {corner}.",
-]
-
-[coach.answer_intro]
-variants = ["Against your {reference}:"]
-
-[coach.finding]
-variants = ["turn {corner}, {loss_s:.1f}, {cause}."]
-
-[coach.finding_time]
-variants = ["turn {corner}, {loss_s:.1f}."]
-
-[coach.answer_none]
-variants = [
-    "I have no lap to compare you with yet. Give me another clean one.",
-    "I need one more clean lap to compare you.",
-]
-
-[coach.answer_clean]
-variants = [
-    "Nothing big lost on your last lap against your {reference}.",
-    "Clean lap, nothing big to find on your {reference}.",
 ]

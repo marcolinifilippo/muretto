@@ -36,14 +36,15 @@ def test_a_lockup_while_braking_early_is_a_cause():
     result, summary = summary_of(lap)
     [corner] = result.corners
     assert corner.causes[:2] == (LOCKUP, "brakes_early")
-    timed = summary.findings[0]
+    mistake, timed = summary.findings[:2]
+    assert mistake.cause == LOCKUP and mistake.data["wheel"] == "front_right"
     assert timed.cause == LOCKUP
     assert (timed.data["lock_wheel"], timed.data["lock_m"]) == ("front_right", 30.0)
     assert "front right locked 30 m" in summary.text
     event = advice(summary, SessionType.PRACTICE, speak_in_race=True, min_loss_s=0.1)
-    assert event.type == LOSS_TYPE and event.data["cause"] == LOCKUP
+    assert event.type == "coach.mistake.lockup" and event.data["wheel"] == "front_right"
     text = Catalog.load().render(event.type, dict(event.data), "it")
-    assert "blocchi in frenata" in text
+    assert "blocchi la gomma anteriore destra in frenata" in text
 
 
 def test_a_lockup_the_reference_has_too_is_no_cause():

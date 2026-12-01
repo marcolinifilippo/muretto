@@ -6,7 +6,21 @@ from __future__ import annotations
 
 import time
 
-from muretto.coach.compare import CAUSES, LOCKUP, LapComparison, Loss
+from muretto.coach.compare import (
+    BRAKES_EARLY,
+    BRAKES_SOFT,
+    CAUSES,
+    LATE_THROTTLE,
+    LIFT,
+    LINE,
+    LOCKUP,
+    OVERSHOOTS,
+    SLOW_APEX,
+    SLOW_EXIT,
+    LapComparison,
+    Loss,
+)
+from muretto.coach.rootcause import Mistake, mistakes
 from muretto.coach.tyres import WHEELS, CornerTyres, lap_work
 from muretto.core.types import (
     CoachFinding,
@@ -19,6 +33,21 @@ from muretto.core.types import (
 
 TIME = "time"
 TYRES = "tyres"
+MISTAKE = "mistake"
+MISTAKE_TYPE = "coach.mistake"  # the event is coach.mistake.<cause>, or .unknown
+MAX_THROUGH = 4  # "four corners or more"
+# What the end-of-lap phrase of each cause needs besides the impact and the cost.
+PROBLEM_KEYS: dict[str, tuple[str, ...]] = {
+    BRAKES_EARLY: ("brake_m",),
+    OVERSHOOTS: ("brake_m",),
+    BRAKES_SOFT: ("pressure_pct",),
+    LOCKUP: ("wheel",),
+    SLOW_APEX: (),
+    LATE_THROTTLE: ("throttle_m",),
+    SLOW_EXIT: (),
+    LINE: ("line_m",),
+    LIFT: ("lift_m",),
+}
 LOSS_TYPE = "coach.lap_loss"
 LOSS_TIME_TYPE = "coach.lap_loss_time"
 ADVICE_VALID_S = 30.0
@@ -56,8 +85,66 @@ REFERENCE_TEXT = {
 assert set(CAUSE_TEXT) == set(CAUSES)
 
 
+def lap_mistake(comparison: LapComparison) -> CoachFinding | None:
+    """The one mistake of the lap: the costliest, followed until the lap was back on
+    pace (see ``rootcause.py``). Its data has the problem, the impact and the cost."""
+    found = mistakes(comparison)
+    if not found:
+        return None
+    mistake = found[0]
+    data: dict[str, object] = {
+        "cost_s": round(mistake.cost_s, 2),
+        "from_m": mistake.start_m,
+        "back_on_pace_m": mistake.end_m,
+        "through": list(mistake.corners[1:]),
+    }
+    if mistake.impact_kph is not None:
+        data["impact_kph"] = round(mistake.impact_kph)
+        data["impact_at"] = mistake.impact_at
+    data.update(_problem(comparison, mistake))
+    return CoachFinding(
+        kind=MISTAKE,
+        corner=mistake.corner,
+        loss_s=round(mistake.cost_s, 2),
+        cause=mistake.cause,
+        data=data,
+    )
+
+
+def _problem(comparison: LapComparison, mistake: Mistake) -> dict[str, object]:
+    """The figure that says what went wrong, for the mistake's cause."""
+    result = mistake.result
+    lap, ref = result.lap, result.reference
+    cause = mistake.cause
+    if cause == LIFT and result.lift is not None:
+        return {"lift_m": result.lift.length_m}
+    braking = _minus(lap.brake_point_m, ref.brake_point_m)
+    if cause in (BRAKES_EARLY, OVERSHOOTS) and braking is not None:
+        return {"brake_m": abs(braking)}
+    if cause == BRAKES_SOFT and lap.brake_peak is not None and ref.brake_peak is not None:
+        return {"pressure_pct": round((ref.brake_peak - lap.brake_peak) * 100)}
+    if cause == LOCKUP and comparison.tyres is not None:
+        tyres = comparison.tyres[comparison.corners.index(result)]
+        wheel = max(WHEELS, key=lambda name: tyres.wheel(name).lock_m or 0.0)
+        return {"wheel": wheel, "lock_m": tyres.wheel(wheel).lock_m}
+    late = _minus(lap.throttle_on_m, ref.throttle_on_m)
+    if cause == LATE_THROTTLE and late is not None:
+        return {"throttle_m": late}
+    if cause == SLOW_APEX and lap.min_speed_kph is not None and ref.min_speed_kph is not None:
+        return {"min_speed_kph": round(ref.min_speed_kph - lap.min_speed_kph)}
+    if cause == SLOW_EXIT and lap.exit_speed_kph is not None and ref.exit_speed_kph is not None:
+        return {"exit_speed_kph": round(ref.exit_speed_kph - lap.exit_speed_kph)}
+    if cause == LINE and result.line_offset_m is not None:
+        return {"line_m": round(result.line_offset_m)}
+    return {}
+
+
+def _minus(a: float | None, b: float | None) -> float | None:
+    return None if a is None or b is None else a - b
+
+
 def findings(comparison: LapComparison) -> tuple[CoachFinding, ...]:
-    """The time findings, worst first, then the tyre findings."""
+    """The lap's mistake, then the time findings, worst first, then the tyre findings."""
     timed = tuple(
         CoachFinding(
             kind=TIME,
@@ -68,7 +155,8 @@ def findings(comparison: LapComparison) -> tuple[CoachFinding, ...]:
         )
         for item in comparison.items(MIN_FINDING_S)[:MAX_FINDINGS]
     )
-    return timed + tyre_findings(comparison)
+    mistake = lap_mistake(comparison)
+    return ((mistake,) if mistake else ()) + timed + tyre_findings(comparison)
 
 
 def _measures(comparison: LapComparison, item: Loss) -> dict[str, object]:
@@ -219,6 +307,9 @@ def _text(comparison: LapComparison, found: tuple[CoachFinding, ...]) -> str:
     top = [head]
     if comparison.differences:
         top.append("Not alike in: " + ", ".join(comparison.differences) + ".")
+    mistake = next((f for f in found if f.kind == MISTAKE), None)
+    if mistake is not None:
+        top.append(_mistake_line(mistake))
     timed = [f for f in found if f.kind == TIME]
     losses = [_finding_line(finding) for finding in timed]
     if timed:
@@ -245,6 +336,28 @@ def _text(comparison: LapComparison, found: tuple[CoachFinding, ...]) -> str:
     while len(joined()) > MAX_TEXT_CHARS and tail:
         tail.pop()
     return joined()
+
+
+IMPACT_TEXT = {
+    "braking": "under braking",
+    "apex": "at the apex",
+    "exit": "on the exit",
+    "straight": "on the straight",
+}
+
+
+def _mistake_line(finding: CoachFinding) -> str:
+    """The lap's one mistake: problem, impact, what it cost."""
+    data = finding.data
+    cause = CAUSE_TEXT.get(finding.cause, "cause unknown") if finding.cause else "cause unknown"
+    line = f"The mistake of the lap: turn {finding.corner}, {cause}"
+    if "impact_kph" in data:
+        line += f"; {data['impact_kph']:.0f} km/h slower {IMPACT_TEXT[str(data['impact_at'])]}"
+    line += f"; costs {finding.loss_s:.2f} s"
+    through = data.get("through") or []
+    if through:
+        line += f", carried on through turns {', '.join(through)}"  # type: ignore[arg-type]
+    return line + "."
 
 
 def _tyre_lines(found: list[CoachFinding]) -> list[str]:
@@ -319,10 +432,25 @@ def advice(
     min_loss_s: float,
     now: float | None = None,
 ) -> EngineerEvent | None:
-    """The one thing to say at the end of the lap, or None."""
+    """The one thing to say at the end of the lap, or None: the lap's mistake in three
+    steps (problem, impact, what it cost), else the costliest corner."""
     racing = session_type is SessionType.RACE
     if racing and not speak_in_race:
         return None
+    priority = Priority.LOW if racing else Priority.NORMAL
+    mistake = next((f for f in summary.findings if f.kind == MISTAKE), None)
+    if mistake is not None and "impact_kph" in mistake.data:
+        if mistake.loss_s is None or mistake.loss_s < min_loss_s:
+            return None
+        return EngineerEvent(
+            type=mistake_type(mistake),
+            priority=priority,
+            timestamp=time.time() if now is None else now,
+            valid_for_s=ADVICE_VALID_S,
+            dedupe_key=f"coach.lap.{summary.session_uid}.{summary.lap}",
+            data=mistake_data(mistake),
+            lap=summary.lap,
+        )
     worst = next((f for f in summary.findings if f.kind == TIME), None)
     if worst is None or worst.loss_s is None or worst.loss_s < min_loss_s:
         return None
@@ -338,3 +466,28 @@ def advice(
         data=data,
         lap=summary.lap,
     )
+
+
+def mistake_type(finding: CoachFinding) -> str:
+    """coach.mistake.<cause> when the finding has the cause's figure, else .unknown."""
+    keys = PROBLEM_KEYS.get(finding.cause or "")
+    if keys is None or any(key not in finding.data for key in keys):
+        return f"{MISTAKE_TYPE}.unknown"
+    return f"{MISTAKE_TYPE}.{finding.cause}"
+
+
+def mistake_data(finding: CoachFinding) -> dict[str, object]:
+    """The data of the end-of-lap event: corner, the cause's figure, impact, cost, and
+    how many later corners the mistake ran through ("0" to "4", 4 meaning 4 or more)."""
+    data = finding.data
+    event: dict[str, object] = {
+        "corner": finding.corner,
+        "impact_kph": data["impact_kph"],
+        "impact_at": data["impact_at"],
+        "cost_s": finding.loss_s,
+        "through": str(min(len(data.get("through", ())), MAX_THROUGH)),  # type: ignore[arg-type]
+    }
+    for key in PROBLEM_KEYS.get(finding.cause or "", ()):
+        if key in data:
+            event[key] = data[key]
+    return event

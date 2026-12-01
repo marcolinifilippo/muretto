@@ -76,7 +76,7 @@ def test_the_coach_scenario_gives_the_coach_tools_a_lap():
     try:
         assert evals.scenario("coach") is not None
         result = evals.default_registry().call("coach_lap_losses", {}, evals.scenario("coach"))
-        assert result["costliest"][0]["corner"] == "1"
+        assert result["mistake"]["corner"] == "1"
         cases = [c for c in evals.load_cases("it") if c.scenario == "coach"]
         assert len(cases) == 3 and all(c.local is None for c in cases)
     finally:

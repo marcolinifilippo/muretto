@@ -21,16 +21,14 @@ from muretto.coach.compare import LIFT, CornerResult, LapComparison
 from muretto.coach.rootcause import Mistake, mistakes
 from muretto.coach.summary import (
     CAUSE_TEXT,
+    IMPACT_TEXT,
     MIN_EVENT_M,
-    MIN_FINDING_S,
     REFERENCE_TEXT,
     WHEEL_TEXT,
 )
 from muretto.coach.tyres import WHEELS
 from muretto.conversation.tools import Tool, register
 from muretto.core.types import RaceState
-
-MAX_CORNERS = 3
 
 
 @dataclass(slots=True)
@@ -44,39 +42,49 @@ latest = Latest()
 
 
 def lap_losses(_state: RaceState, _args: dict[str, Any]) -> dict[str, Any]:
+    """The one mistake of the last lap, in three steps: problem, impact, cost."""
     comparison = latest.comparison
     if comparison is None:
         return {"note": "no lap compared yet: the coach needs two clean laps of the session"}
-    items = comparison.items(MIN_FINDING_S)
+    found = mistakes(comparison)
+    if not found:
+        return {**_head(comparison), "mistake": None, "note": "no mistake worth telling"}
     return {
         **_head(comparison),
-        "mistakes": [_mistake(m) for m in mistakes(comparison)[:MAX_CORNERS]],
-        "costliest": [
-            {
-                "corner": item.label,
-                "loss_s": round(item.loss_s, 2),
-                "cause": _cause_text(item.cause),
-                **_measures(item.result, lift=item.is_lift),
-                **_item_events(comparison, item),
-            }
-            for item in items[:MAX_CORNERS]
-        ],
-        "corners_losing_time": len(items),
+        "mistake": _mistake(comparison, found[0]),
+        "other_mistakes": len(found) - 1,
     }
 
 
-def _mistake(mistake: Mistake) -> dict[str, Any]:
-    """A mistake, followed until the lap was back on pace: the first is the root."""
+def _mistake(comparison: LapComparison, mistake: Mistake) -> dict[str, Any]:
+    """A mistake in three steps; it is followed until the lap was back on pace."""
+    problem: dict[str, Any] = {"cause": _cause_text(mistake.cause)}
+    if mistake.cause == LIFT and mistake.result.lift is not None:
+        problem.update(_measures(mistake.result, lift=True))
+    else:
+        problem.update(_measures(mistake.result, lift=False))
+        problem.update(_item_events_at(comparison, mistake.result))
     return {
         "corner": mistake.corner,
-        "cause": _cause_text(mistake.cause),
-        "cost_s": round(mistake.cost_s, 2),
-        "from_m": mistake.start_m,
-        "back_on_pace_at_m": mistake.end_m,
-        "slowest_speed_kph_vs_reference": _round(mistake.min_speed_kph, 0),
-        "exit_speed_kph_vs_reference": _round(mistake.exit_speed_kph, 0),
-        "carried_through_corners": list(mistake.corners[1:]),
+        "problem": problem,
+        "impact": {
+            "speed_lost_kph": _round(mistake.impact_kph, 0),
+            "where": IMPACT_TEXT.get(mistake.impact_at or ""),
+        },
+        "consequence": {
+            "time_lost_s": round(mistake.cost_s, 2),
+            "from_m": mistake.start_m,
+            "back_on_pace_at_m": mistake.end_m,
+            "carried_through_corners": list(mistake.corners[1:]),
+        },
     }
+
+
+def _item_events_at(comparison: LapComparison, result: CornerResult) -> dict[str, list[str]]:
+    if comparison.tyres is None:
+        return {}
+    events = _events(comparison, comparison.corners.index(result))
+    return {"tyre_events": events} if events else {}
 
 
 def corner_detail(_state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
@@ -117,13 +125,6 @@ def corner_detail(_state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
         if events:
             detail["tyre_events"] = events
     return detail
-
-
-def _item_events(comparison: LapComparison, item: Any) -> dict[str, list[str]]:
-    if item.is_lift or comparison.tyres is None:
-        return {}
-    events = _events(comparison, comparison.corners.index(item.result))
-    return {"tyre_events": events} if events else {}
 
 
 def _events(comparison: LapComparison, position: int) -> list[str]:
@@ -262,10 +263,10 @@ def use_sample() -> LapComparison:
 LAP_LOSSES = Tool(
     name="coach_lap_losses",
     description=(
-        "Driving coach: where the player's last lap lost time: the mistakes (each followed "
-        "until the lap was back on pace, so a mistake can cost time in later corners), the "
-        "costliest corners, and what the lap is compared with. For 'where am I "
-        "losing time', 'what am I doing wrong', 'who are you comparing me with'."
+        "Driving coach: the one mistake of the player's last lap, in three steps: the "
+        "problem, its impact, and the time it cost until the lap was back on pace (also "
+        "in later corners); and what the lap is compared with. For 'where am I losing "
+        "time', 'what am I doing wrong', 'who are you comparing me with'."
     ),
     parameters={"type": "object", "properties": {}},
     run=lap_losses,

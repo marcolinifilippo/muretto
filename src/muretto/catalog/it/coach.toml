@@ -15,6 +15,73 @@ brakes_soft = "freni troppo piano"
 lift = "alzi il piede dove si può stare in pieno"
 lockup = "blocchi in frenata"
 
+[terms.impact_at]
+braking = "in frenata"
+apex = "a centro curva"
+exit = "in uscita"
+straight = "sul rettilineo"
+
+[terms.through]
+"0" = "in quella curva"
+"1" = "fino alla curva dopo"
+"2" = "fino a due curve dopo"
+"3" = "fino a tre curve dopo"
+"4" = "per quattro curve e oltre"
+
+# L'errore del giro in tre passi: problema, impatto, quanto costa (coach.mistake.<causa>).
+
+[coach.mistake.brakes_early]
+variants = [
+    "Alla {corner} freni {brake_m:.0f} metri prima: {impact_kph:.0f} all'ora in meno {impact_at}, {cost_s:.1f} persi {through}.",
+    "Curva {corner}, freni con {brake_m:.0f} metri di anticipo: {impact_kph:.0f} all'ora in meno {impact_at}, {cost_s:.1f} persi {through}.",
+]
+
+[coach.mistake.overshoots]
+variants = [
+    "Alla {corner} freni {brake_m:.0f} metri dopo e arrivi lungo: {impact_kph:.0f} all'ora in meno {impact_at}, {cost_s:.1f} persi {through}.",
+]
+
+[coach.mistake.brakes_soft]
+variants = [
+    "Alla {corner} freni piano, {pressure_pct:.0f} per cento in meno: {impact_kph:.0f} all'ora in meno {impact_at}, {cost_s:.1f} persi {through}.",
+]
+
+[coach.mistake.lockup]
+variants = [
+    "Alla {corner} blocchi la gomma {wheel} in frenata: {impact_kph:.0f} all'ora in meno {impact_at}, {cost_s:.1f} persi {through}.",
+]
+
+[coach.mistake.slow_apex]
+variants = [
+    "Alla {corner} sei lento a centro curva: {impact_kph:.0f} all'ora in meno {impact_at}, {cost_s:.1f} persi {through}.",
+]
+
+[coach.mistake.late_throttle]
+variants = [
+    "Alla {corner} torni sul gas {throttle_m:.0f} metri dopo: {impact_kph:.0f} all'ora in meno {impact_at}, {cost_s:.1f} persi {through}.",
+]
+
+[coach.mistake.slow_exit]
+variants = [
+    "Alla {corner} esci piano: {impact_kph:.0f} all'ora in meno {impact_at}, {cost_s:.1f} persi {through}.",
+]
+
+[coach.mistake.line]
+variants = [
+    "Alla {corner} prendi un'altra traiettoria, {line_m:.0f} metri più in là: {impact_kph:.0f} all'ora in meno {impact_at}, {cost_s:.1f} persi {through}.",
+]
+
+[coach.mistake.lift]
+variants = [
+    "Alla {corner} alzi il piede per {lift_m:.0f} metri dove si può stare in pieno: {impact_kph:.0f} all'ora in meno {impact_at}, {cost_s:.1f} persi {through}.",
+]
+
+[coach.mistake.unknown]
+variants = [
+    "Alla {corner}: {impact_kph:.0f} all'ora in meno {impact_at}, {cost_s:.1f} persi {through}.",
+]
+
+# Senza un errore da seguire: la curva che costa di più.
 [coach.lap_loss]
 variants = [
     "Curva {corner}, perdi {loss_s:.1f}: {cause}.",

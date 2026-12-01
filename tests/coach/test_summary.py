@@ -19,7 +19,11 @@ def summary_of(lap):
 
 def test_a_lap_braking_early_becomes_a_finding_and_a_text():
     summary = summary_of(sample_lap_trace(brake_at_m=380.0))
-    [finding] = summary.findings
+    mistake, finding = summary.findings
+    assert (mistake.kind, mistake.corner, mistake.cause) == ("mistake", "1", "brakes_early")
+    assert mistake.data["brake_m"] == 20.0 and mistake.data["impact_at"] == "braking"
+    assert mistake.data["through"] == []
+    assert "The mistake of the lap: turn 1, brakes early;" in summary.text
     assert (finding.kind, finding.corner, finding.cause) == ("time", "1", "brakes_early")
     assert finding.loss_s == pytest.approx(0.127, abs=0.001)
     assert finding.data["brake_point_m"] == -20.0
@@ -77,7 +81,37 @@ def test_a_lift_becomes_its_own_finding_with_where_it_happens():
     reference = with_speed(REFERENCE, lambda d, v: v)
     lap = lift_between(reference, 700.0, 750.0)
     summary = summarize(compare(lap, reference, corner_map([reference])), now=0.0)
-    [finding] = summary.findings
+    mistake, finding = summary.findings
+    assert (mistake.kind, mistake.corner, mistake.cause) == ("mistake", "1b", "lift")
+    assert mistake.data["lift_m"] == 50.0 and mistake.data["impact_at"] == "straight"
     assert (finding.corner, finding.cause) == ("1b", "lift")
     assert dict(finding.data) == {"lift_at_m": 700.0, "lift_length_m": 50.0}
     assert "50 m off full throttle from 700 m" in summary.text
+
+
+def test_the_advice_is_the_mistake_in_three_steps():
+    summary = summary_of(sample_lap_trace(brake_at_m=380.0))
+    event = advice(summary, SessionType.TIME_TRIAL, speak_in_race=True, min_loss_s=0.15)
+    assert event.type == "coach.mistake.brakes_early"
+    assert event.data["brake_m"] == 20.0 and event.data["through"] == "0"
+    assert event.data["impact_at"] == "braking" and event.data["cost_s"] > 0.3
+    text = Catalog.load().render(event.type, dict(event.data), "it")
+    assert "20 metri" in text and "in frenata" in text and "in quella curva" in text
+    assert advice(summary, SessionType.TIME_TRIAL, speak_in_race=True, min_loss_s=1.0) is None
+
+
+@pytest.mark.parametrize("cause", [*CAUSES, "unknown"])
+@pytest.mark.parametrize("lang", ["it", "en"])
+def test_every_mistake_has_a_phrase(cause, lang):
+    data = {"corner": "3", "impact_kph": 12, "impact_at": "apex", "cost_s": 0.4, "through": "4"}
+    data.update(brake_m=15.0, pressure_pct=30, wheel="front_left", throttle_m=40.0, line_m=5,
+                lift_m=80.0)  # fmt: skip
+    assert Catalog.load().render(f"coach.mistake.{cause}", data, lang)
+
+
+def test_a_mistake_without_its_figure_is_told_without_it():
+    from muretto.coach.summary import mistake_type
+    from muretto.core.types import CoachFinding
+
+    finding = CoachFinding(kind="mistake", corner="3", loss_s=0.3, cause="brakes_early", data={})
+    assert mistake_type(finding) == "coach.mistake.unknown"

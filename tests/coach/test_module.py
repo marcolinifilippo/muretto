@@ -140,7 +140,7 @@ async def test_each_player_lap_gives_a_summary_and_maybe_advice(tmp_path):
     await module.stop()
     assert [s.lap for s in summaries] == [2]
     [event] = events
-    assert event.type == "coach.lap_loss" and event.data["cause"] == "brakes_early"
+    assert event.type == "coach.mistake.brakes_early" and event.data["brake_m"] == 30.0
     # The model's tools answer from the same comparison.
     from muretto.coach import tools as coach_tools
 

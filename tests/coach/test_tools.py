@@ -43,17 +43,15 @@ def test_where_the_lap_lost_time(spa):
     assert result["lap"] == 5 and result["track"] == "Spa"
     assert result["reference"].startswith("the driver's ideal lap")
     assert result["reference_driver"] is None  # the ideal is made of several laps
-    first, second, _ = result["costliest"]
-    assert (first["corner"], first["loss_s"]) == ("2", 0.54)
-    assert first["cause"].startswith("lifts")
-    assert first["for_m"] >= 100
-    assert (second["corner"], second["cause"]) == ("1", "brakes early")
-    assert second["braking_point_m_vs_reference"] == -15.0
-    assert result["corners_losing_time"] >= 5
-    pouhon, la_source, eau_rouge = result["mistakes"]
-    assert pouhon["corner"] == "10" and pouhon["carried_through_corners"][:2] == ["11", "12-13"]
-    assert (la_source["corner"], la_source["cause"]) == ("1", "brakes early")
-    assert eau_rouge["corner"] == "2" and eau_rouge["cost_s"] > 0.45
+    # One mistake only: Pouhon, slow at the apex and carried through three corners.
+    mistake = result["mistake"]
+    assert mistake["corner"] == "10"
+    assert mistake["problem"]["cause"] == "slow at the apex"
+    assert mistake["impact"]["where"] == "at the apex" and mistake["impact"]["speed_lost_kph"] > 40
+    consequence = mistake["consequence"]
+    assert consequence["time_lost_s"] == 0.73
+    assert consequence["carried_through_corners"][:2] == ["11", "12-13"]
+    assert result["other_mistakes"] >= 2
 
 
 def test_one_corner_in_detail(spa):
@@ -92,6 +90,8 @@ def test_the_sample_spells_out_the_locked_wheel():
         assert result["tyre_events"] == ["front right tyre locked 30 m under braking"]
         assert result["causes"][:2] == ["locks a wheel under braking", "brakes early"]
         losses = call("coach_lap_losses")
+        mistake = losses["mistake"]
+        assert mistake["problem"]["tyre_events"] == ["front right tyre locked 30 m under braking"]
         assert (losses["lap"], losses["reference_driver"], losses["reference_lap"]) == (
             4,
             "Leclerc",

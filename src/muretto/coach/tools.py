@@ -18,7 +18,13 @@ from dataclasses import dataclass
 from typing import Any
 
 from muretto.coach.compare import LIFT, CornerResult, LapComparison
-from muretto.coach.summary import CAUSE_TEXT, MIN_FINDING_S, REFERENCE_TEXT, WHEEL_TEXT
+from muretto.coach.summary import (
+    CAUSE_TEXT,
+    MIN_EVENT_M,
+    MIN_FINDING_S,
+    REFERENCE_TEXT,
+    WHEEL_TEXT,
+)
 from muretto.coach.tyres import WHEELS
 from muretto.conversation.tools import Tool, register
 from muretto.core.types import RaceState
@@ -49,6 +55,7 @@ def lap_losses(_state: RaceState, _args: dict[str, Any]) -> dict[str, Any]:
                 "loss_s": round(item.loss_s, 2),
                 "cause": _cause_text(item.cause),
                 **_measures(item.result, lift=item.is_lift),
+                **_item_events(comparison, item),
             }
             for item in items[:MAX_CORNERS]
         ],
@@ -90,20 +97,45 @@ def corner_detail(_state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
         detail["lift_after"] = {"label": result.lift.label, "loss_s": round(result.lift.loss_s, 2)}
     if comparison.tyres is not None:
         detail["tyres"] = _tyres(comparison, position)
+        events = _events(comparison, position)
+        if events:
+            detail["tyre_events"] = events
     return detail
+
+
+def _item_events(comparison: LapComparison, item: Any) -> dict[str, list[str]]:
+    if item.is_lift or comparison.tyres is None:
+        return {}
+    events = _events(comparison, comparison.corners.index(item.result))
+    return {"tyre_events": events} if events else {}
+
+
+def _events(comparison: LapComparison, position: int) -> list[str]:
+    """Lockups and wheelspin in a corner, spelled out: "front right locked 30 m"."""
+    corner = comparison.tyres[position]  # type: ignore[index]
+    found = []
+    for name in WHEELS:
+        wheel = corner.wheel(name)
+        if (wheel.lock_m or 0.0) >= MIN_EVENT_M:
+            found.append(f"{WHEEL_TEXT[name]} tyre locked {wheel.lock_m:.0f} m under braking")
+        if (wheel.spin_m or 0.0) >= MIN_EVENT_M:
+            found.append(f"{WHEEL_TEXT[name]} tyre spinning {wheel.spin_m:.0f} m on the throttle")
+    return found
 
 
 def _head(comparison: LapComparison) -> dict[str, Any]:
     context = comparison.lap.context
     reference = comparison.reference
-    driver = None
+    driver = reference_lap = None
     if reference.kind in ("chosen", "best", "lap") and reference.laps:
         driver = reference.laps[0].context.driver_name
+        reference_lap = reference.laps[0].context.lap
     return {
         "lap": context.lap,
         "track": context.track_name,
         "reference": REFERENCE_TEXT.get(reference.kind, reference.kind),
         "reference_driver": driver,
+        "reference_lap": reference_lap,
         "lap_delta_s": _round(comparison.lap_delta_s, 2),
         "not_alike_in": list(comparison.differences),
     }
@@ -185,12 +217,38 @@ def _round(value: float | None, digits: int) -> float | None:
     return None if value is None else round(value, digits)
 
 
+def use_sample() -> LapComparison:
+    """Answer from a made-up comparison (for the evals and the tests): lap 4 of the
+    sample circuit brakes 20 m early for turn 1 and locks the front right, against
+    lap 3, the best."""
+    from dataclasses import replace
+
+    from muretto.coach.analysis import review
+    from muretto.coach.compare import Reference
+    from muretto.coach.corners import corner_map
+    from muretto.core.testing import sample_lap_trace
+
+    reference = sample_lap_trace()
+    lap = sample_lap_trace(brake_at_m=380.0, lap=4)
+    ratios = [
+        replace(w, front_right=-0.7) if w is not None and 420 <= d < 450 else w
+        for d, w in zip(lap.distance_m, lap.wheel_slip_ratio or (), strict=True)
+    ]
+    lap = replace(lap, wheel_slip_ratio=tuple(ratios))
+    corners = corner_map([reference])
+    comparison = review(
+        lap, [], reference=Reference.of(reference, corners, "best"), corners=corners
+    )
+    latest.comparison = comparison
+    return comparison  # type: ignore[return-value]
+
+
 LAP_LOSSES = Tool(
     name="coach_lap_losses",
     description=(
-        "Driving coach: where the player's last lap lost time against the reference, "
-        "costliest corners first, with the probable cause. For 'where am I losing time', "
-        "'what am I doing wrong'."
+        "Driving coach: where the player's last lap lost time, costliest corners first, "
+        "with the probable cause, and what the lap is compared with. For 'where am I "
+        "losing time', 'what am I doing wrong', 'who are you comparing me with'."
     ),
     parameters={"type": "object", "properties": {}},
     run=lap_losses,

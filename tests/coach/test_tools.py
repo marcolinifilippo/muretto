@@ -79,3 +79,19 @@ def test_a_corner_not_on_the_map(spa):
     result = call("coach_corner_detail", {"corner": "4"})
     assert "no corner '4'" in result["note"]
     assert result["corners"][0] == "1"
+
+
+def test_the_sample_spells_out_the_locked_wheel():
+    coach_tools.use_sample()
+    try:
+        result = call("coach_corner_detail", {"corner": "1"})
+        assert result["tyre_events"] == ["front right tyre locked 30 m under braking"]
+        assert result["causes"][:2] == ["locks a wheel under braking", "brakes early"]
+        losses = call("coach_lap_losses")
+        assert (losses["lap"], losses["reference_driver"], losses["reference_lap"]) == (
+            4,
+            "Leclerc",
+            3,
+        )
+    finally:
+        coach_tools.latest.comparison = None

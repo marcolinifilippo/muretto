@@ -412,6 +412,22 @@ class CarSetup:
     fuel_load_kg: float | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class TimeTrialLap:
+    """A lap the time trial shows as a ghost: the rival's, as the game describes it.
+    Only times: the game sends no trace of the ghost's car."""
+
+    lap_time_ms: int
+    sector_times_ms: tuple[int, int, int]
+    team: str | None = None
+    traction_control: bool | None = None
+    anti_lock_brakes: bool | None = None
+    gearbox_assist: bool | None = None
+    equal_car_performance: bool | None = None
+    custom_setup: bool | None = None
+    valid: bool | None = None
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class LapContext:
     """Everything a lap was driven with, so two laps are compared only when it is fair."""
@@ -431,6 +447,8 @@ class LapContext:
     # The game's lap time and validity, taken when the car crossed the line.
     lap_time_ms: int | None = None
     valid: bool | None = None  # False once the game has invalidated the lap
+    # The game's sector times of the lap, the third worked out from the lap time.
+    sector_times_ms: tuple[int, int, int] | None = None
     pit_lane: bool | None = None  # True if the car was in the pit lane during the lap
 
     weather: Weather | None = None
@@ -441,12 +459,19 @@ class LapContext:
     compound_actual: ActualCompound | None = None
     tyre_age_laps: int | None = None  # at the start of the lap
     fuel_kg: float | None = None  # at the start of the lap
+    # Tyre wear per wheel, 0 to 100, as the game reports it. It stays 0 where the
+    # game does not wear the tyres (time trial). Across a pit stop the end is the
+    # new set's: compare the two only for laps without ``pit_lane``.
+    tyre_wear_start_pct: Wheels | None = None  # at the start of the lap
+    tyre_wear_end_pct: Wheels | None = None  # when the car crossed the line
 
     assists: Assists | None = None
     setup: CarSetup | None = None  # at the start of the lap
     # True if brake bias or the differential changed during the lap: the lap mixes
     # two settings and should not be used to measure the effect of either.
     setup_changed: bool | None = None
+    # Time trial, player only: the rival ghost the game shows, when there is one.
+    time_trial_rival: TimeTrialLap | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -476,10 +501,17 @@ class LapTrace:
     drs_open: tuple[bool | None, ...] | None = None
     ers_store_pct: tuple[float | None, ...] | None = None
     ers_mode: tuple[ErsMode | None, ...] | None = None
+    # Energy spent and recovered since the line, megajoules, as the game counts them
+    # (recovered: MGU-K plus MGU-H). The battery shows only the balance of the two.
+    ers_deployed_mj: tuple[float | None, ...] | None = None
+    ers_harvested_mj: tuple[float | None, ...] | None = None
     tyre_surface_temp_c: tuple[Wheels | None, ...] | None = None
     # Player only (MotionEx). Slip ratio: 0 rolling, below 0 locking, above 0 spinning.
     wheel_slip_ratio: tuple[Wheels | None, ...] | None = None
     wheel_slip_angle_deg: tuple[Wheels | None, ...] | None = None
+    # Player only (MotionEx). Sideways force on each tyre, newtons: with the slip angle it
+    # gives the work the tyre does against the road, what wears it.
+    wheel_lat_force_n: tuple[Wheels | None, ...] | None = None
 
     def __post_init__(self) -> None:
         if self.step_m <= 0:
@@ -512,10 +544,47 @@ _TRACE_CHANNELS = (
     "drs_open",
     "ers_store_pct",
     "ers_mode",
+    "ers_deployed_mj",
+    "ers_harvested_mj",
     "tyre_surface_temp_c",
     "wheel_slip_ratio",
     "wheel_slip_angle_deg",
+    "wheel_lat_force_n",
 )
+
+
+# ----------------------------------------------------------------------- coaching
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CoachFinding:
+    """One thing the coach found in a lap, measured, not worded."""
+
+    kind: str  # "mistake", "time", "rival", "tyres" or "energy"; settings will follow
+    corner: str | None = None  # the corner's label, such as "7" or "16-17"
+    loss_s: float | None = None  # time it cost against the reference
+    cause: str | None = None  # stable key, such as "brakes_early"; None when unknown
+    data: Mapping[str, Any] = field(default_factory=dict)  # the measures behind it
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CoachSummary:
+    """What the coach knows after the player's last lap. Published by ``coach``."""
+
+    timestamp: float
+    session_uid: int | None
+    lap: int
+    track_name: str | None = None
+    reference: str | None = None  # "chosen", "fastest", "ideal", "best"; None: nothing
+    # Whose lap the reference is, when it is one lap (not for the ideal).
+    reference_driver: str | None = None
+    reference_is_player: bool | None = None
+    reference_lap: int | None = None
+    reference_lap_time_s: float | None = None
+    lap_delta_s: float | None = None  # against the reference, whole lap
+    differences: tuple[str, ...] = ()  # what makes the lap and the reference unalike
+    findings: tuple[CoachFinding, ...] = ()  # the most valuable first
+    text: str = ""  # a few lines for the language model, about 400 tokens at most
 
 
 # -------------------------------------------------------------------------- events

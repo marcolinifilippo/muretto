@@ -47,6 +47,18 @@ def test_the_player_lap_has_its_context(real_traces):
     assert context.valid is True and context.pit_lane is False
     assert context.setup is not None and context.setup.front_brake_bias_pct == 58.0
     assert context.setup_changed is False
+    # The game's energy counters: the qualifying lap spends the whole 4 MJ allowed.
+    assert trace.ers_deployed_mj[0] < 0.01 and trace.ers_deployed_mj[-1] == pytest.approx(
+        4.0, abs=0.01
+    )
+    assert 4.0 < trace.ers_harvested_mj[-1] < 5.5
+    # The game's sectors, the third from the lap time.
+    assert context.sector_times_ms == (28_271, 37_147, 24_487)
+    assert context.time_trial_rival is None  # qualifying, not a time trial
+    # The flying lap wears the front left most: 3% to 9%.
+    assert context.tyre_wear_start_pct.front_left == 3.0
+    assert context.tyre_wear_end_pct.front_left == 9.0
+    assert context.tyre_wear_end_pct.rear_right == 4.0
     assists = context.assists
     assert assists is not None
     assert assists.traction_control is TractionControl.OFF and assists.anti_lock_brakes is False
@@ -62,6 +74,12 @@ def test_only_the_player_has_wheel_slip(real_traces):
     angles = [w.front_left for w in player.wheel_slip_angle_deg if w is not None]
     assert max(ratios) > 0.05  # some wheelspin out of the slow corners
     assert 3 < max(abs(a) for a in angles) < 25  # degrees, no longer radians
+    forces = [w for w in player.wheel_lat_force_n if w is not None]
+    assert len(forces) == len(player)
+    # Newtons: several thousand on the loaded front tyre in the fast corners.
+    assert 3000 < max(abs(w.front_left) for w in forces) < 20000
+    for trace in real_traces:
+        assert (trace.wheel_lat_force_n is not None) == trace.context.is_player
 
 
 def test_laps_joined_halfway_are_kept_in_part(real_traces):
@@ -92,6 +110,7 @@ ZERO_TELEMETRY = _zero(p._CAR_TELEMETRY)
 ZERO_STATUS = _zero(p._CAR_STATUS)
 ZERO_SETUP = _zero(p._CAR_SETUP)
 ZERO_PARTICIPANT = _zero(p._PARTICIPANT)
+ZERO_DAMAGE = _zero(p._CAR_DAMAGE)
 
 
 @dataclasses.dataclass
@@ -210,6 +229,15 @@ def packets(states, *, session_uid=42, restricted=False, garage_car=True, frame0
         out.append(
             p.PacketCarStatus(h(p.PacketId.CAR_STATUS), (status, status) + (ZERO_STATUS,) * 20)
         )
+        # Each lap wears 1% of the rear left, 2% of the rear right, 3% and 4% of the
+        # fronts (the game's order).
+        laps_done = state["session_time_s"] / LAP_S
+        damage = dataclasses.replace(
+            ZERO_DAMAGE, tyres_wear_pct=tuple(laps_done * k for k in (1, 2, 3, 4))
+        )
+        out.append(
+            p.PacketCarDamage(h(p.PacketId.CAR_DAMAGE), (damage, damage) + (ZERO_DAMAGE,) * 20)
+        )
     return out
 
 
@@ -237,6 +265,24 @@ def test_made_up_laps_are_complete_and_exact():
     assert builder.stats.published == len(traces)
 
 
+def test_the_tyre_wear_at_the_start_and_the_end_of_each_lap():
+    traces, _ = build(packets(Drive(laps=3).states()))
+    for trace in player(traces):
+        n = trace.context.lap
+        start, end = trace.context.tyre_wear_start_pct, trace.context.tyre_wear_end_pct
+        assert start.rear_left == pytest.approx(n - 1, abs=0.01)
+        assert start.front_right == pytest.approx(4 * (n - 1), abs=0.05)
+        assert end.rear_left == pytest.approx(n, abs=0.01)
+        assert (end.front_left, end.rear_right) == (pytest.approx(3 * n, abs=0.05),
+                                                    pytest.approx(2 * n, abs=0.05))  # fmt: skip
+
+
+def test_hidden_telemetry_hides_the_tyre_wear():
+    traces, _ = build(packets(Drive(laps=2).states(), restricted=True))
+    other = next(t for t in traces if t.context.car_index == 1)
+    assert other.context.tyre_wear_start_pct is None and other.context.tyre_wear_end_pct is None
+
+
 def test_cars_in_the_garage_and_empty_slots_give_no_trace():
     traces, _ = build(packets(Drive(laps=2).states()))
     assert {t.context.car_index for t in traces} == {0, 1}
@@ -248,6 +294,7 @@ def test_hidden_telemetry_keeps_position_and_speed_only():
     assert other.speed_kph[50] == pytest.approx(180.0)  # from the world velocity
     assert all(v is None for v in other.throttle)
     assert other.ers_store_pct is None and other.context.setup is None
+    assert other.ers_deployed_mj is None and other.ers_harvested_mj is None
     assert other.context.assists is None
 
 
@@ -341,3 +388,20 @@ def test_packets_of_an_older_frame_are_ignored():
     old = stream[100]
     assert builder.feed(old) == []
     assert builder.stats.stale_frames == 1
+
+
+def test_the_time_trial_rival_is_taken_from_the_time_trial_packet():
+    zero = _zero(p._TIME_TRIAL_SET)
+    rival = dataclasses.replace(
+        zero, car_index=11, team_id=3, lap_time_ms=105_337, sector1_ms=31_190,
+        sector2_ms=45_279, sector3_ms=28_866, traction_control=1, valid=1,
+    )  # fmt: skip
+    header = p.Header(2025, 25, 1, 26, 1, 0, 42, 1.0, 1, 1, 0, 255)
+    builder = LapTraceBuilder()
+    builder.feed(p.PacketTimeTrial(dataclasses.replace(header, packet_id=14), zero, zero, rival))
+    builder._player_index = 0
+    found = builder._rival(0, SessionType.TIME_TRIAL)
+    assert found.lap_time_ms == 105_337 and found.sector_times_ms == (31_190, 45_279, 28_866)
+    assert found.traction_control is True and found.anti_lock_brakes is False
+    assert builder._rival(0, SessionType.RACE) is None
+    assert builder._rival(5, SessionType.TIME_TRIAL) is None  # only the player's laps

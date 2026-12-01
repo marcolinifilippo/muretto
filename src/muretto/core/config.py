@@ -47,6 +47,8 @@ class TelemetryConfig:
     publish_hz: float = 5.0  # how often state.updated is published
     ptt_action: int = 1  # the UDP Action (1-12) held to talk to the engineer
     recordings_directory: str = "recordings"
+    # Save the raw packets to a recording in recordings_directory while muretto runs.
+    save_recording: bool = False
 
     def __post_init__(self) -> None:
         if not 1 <= self.port <= 65535:

@@ -27,6 +27,7 @@ PTT_RELEASED = "ptt.released"  # None
 SESSION_STARTED = "session.started"  # SessionInfo
 SESSION_ENDED = "session.ended"  # SessionInfo
 LAP_COMPLETED = "lap.completed"  # LapTrace, one per car per lap
+COACH_SUMMARY = "coach.summary"  # CoachSummary, after each lap of the player
 
 Handler = Callable[[Any], Awaitable[None] | None]
 Unsubscribe = Callable[[], None]

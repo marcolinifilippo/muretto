@@ -13,7 +13,7 @@ Regola pratica: **prima di copiare un file, controlla qui**. Se la fonte non c'Ã
 | [Pits n' Giggles](https://github.com/ashwin-nat/pits-n-giggles) | MIT (verificato tramite la nota in engenheiro) | Le classi dei pacchetti UDP di F1 25. Prendere dalla repo originale, non dalla copia |
 | [engenheiro](https://github.com/yohanfv/engenheiro) | MIT (verificato) | Simulatore di sessione (`simulador.py`), modello di strategia a soste (`estrategia.py`), gestione dei tasti UDP Action, idee per le frasi radio. Codice e commenti sono in portoghese |
 | [agentic-race-engineer](https://github.com/trikialaa/agentic-race-engineer) | MIT (verificato) | Struttura della catena vocale, contesto di gara allegato a ogni domanda, impianto di valutazione delle risposte |
-| [TracingInsights 2025](https://github.com/TracingInsights/2025) | Apache-2.0 (verificato il 15 novembre 2026) | Dati per pista: tempo perso ai box, posizione delle curve. Citare la fonte e segnalare le modifiche. I tempi ai box sono in `strategy/pitloss.py`, presi attraverso engenheiro |
+| [TracingInsights 2025](https://github.com/TracingInsights/2025) | Apache-2.0 (verificato il 15 novembre 2026) | Dati per pista: tempo perso ai box, posizione delle curve. Citare la fonte e segnalare le modifiche. I tempi ai box sono in `strategy/pitloss.py`, presi attraverso engenheiro; i numeri delle curve in `coach/data/corners.json`, presi direttamente da `<GP>/Race/corners.json` |
 
 ## Solo idee, niente codice
 

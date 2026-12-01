@@ -13,6 +13,8 @@ from muretto.core.types import (
     ActualCompound,
     Assists,
     CarState,
+    CoachFinding,
+    CoachSummary,
     EngineerEvent,
     ErsMode,
     Flag,
@@ -337,9 +339,43 @@ def sample_lap_trace(
         drs_open=tuple(d < brake_at_m - 100.0 for d in distance),
         ers_store_pct=tuple(80.0 - 20.0 * d / length_m for d in distance),
         ers_mode=tuple(ErsMode.MEDIUM for _ in distance),
+        # 1.2 MJ spent and 0.4 MJ recovered over the lap: the 20 points the battery loses.
+        ers_deployed_mj=tuple(1.2 * d / length_m for d in distance),
+        ers_harvested_mj=tuple(0.4 * d / length_m for d in distance),
         tyre_surface_temp_c=tuple(Wheels(95.0, 95.0, 92.0, 92.0) for _ in distance),
         wheel_slip_ratio=tuple(Wheels(0.0, 0.0, 0.0, 0.0) for _ in distance),
         wheel_slip_angle_deg=tuple(
             Wheels(3.0, 3.0, 2.0, 2.0) if c else Wheels(0.0, 0.0, 0.0, 0.0) for c in in_corner
+        ),
+        wheel_lat_force_n=tuple(
+            Wheels(4000.0, 3000.0, 3000.0, 2000.0) if c else Wheels(0.0, 0.0, 0.0, 0.0)
+            for c in in_corner
+        ),
+    )
+
+
+def sample_coach_summary(lap: int = 5) -> CoachSummary:
+    """The coach after a lap that lost time in two corners of Silverstone."""
+    return CoachSummary(
+        timestamp=SAMPLE_TIMESTAMP,
+        session_uid=1234,
+        lap=lap,
+        track_name="Silverstone",
+        reference="ideal",
+        lap_delta_s=0.62,
+        findings=(
+            CoachFinding(
+                kind="time",
+                corner="15",
+                loss_s=0.34,
+                cause="brakes_early",
+                data={"brake_point_m": -22.0, "min_speed_kph": -6.0},
+            ),
+            CoachFinding(kind="time", corner="7", loss_s=0.18, cause=None),
+        ),
+        text=(
+            "Lap 5 against the ideal lap of the session: +0.62 s.\n"
+            "Turn 15: loses 0.34 s, brakes early (22 m before), 6 km/h slower at the apex.\n"
+            "Turn 7: loses 0.18 s, cause unknown."
         ),
     )

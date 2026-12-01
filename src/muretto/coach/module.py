@@ -1,9 +1,14 @@
-"""The running part of the coach: keeps the laps published on ``lap.completed``.
+"""The running part of the coach: the laps published on ``lap.completed``.
 
-Every lap of the player is saved. For the other cars ``save_other_cars`` decides:
-by default only each car's best clean lap of the session (complete, valid, no pit
-lane), which is what a reference needs, so a race of twenty cars does not fill the
-disk. Writing happens in a worker thread, never inside a bus handler.
+Every lap is first kept in the library. Every lap of the player is saved; for the
+other cars ``save_other_cars`` decides: by default only each car's best clean lap
+of the session (complete, valid, no pit lane), which is what a reference needs, so
+a race of twenty cars does not fill the disk.
+
+Then each lap of the player is compared with its reference (``session.py``): the
+summary goes on ``coach.summary`` and, if one corner cost enough, one piece of
+advice on ``engineer.event`` for the radio. All of this happens in a worker
+thread, never inside a bus handler.
 """
 
 from __future__ import annotations
@@ -14,10 +19,13 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from muretto.coach import tools as coach_tools
 from muretto.coach.config import CoachConfig
 from muretto.coach.library import LapLibrary
-from muretto.core.bus import LAP_COMPLETED
-from muretto.core.types import LapTrace
+from muretto.coach.session import SessionCoach
+from muretto.coach.summary import advice, reference_event, reference_key
+from muretto.core.bus import COACH_SUMMARY, ENGINEER_EVENT, LAP_COMPLETED
+from muretto.core.types import LapTrace, SessionType
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -102,6 +110,9 @@ class CoachModule:
         self.config = ctx.config.section("coach", CoachConfig)
         self.library = library_from(self.config)
         self.keeper = LapKeeper(self.library, self.config.save_other_cars)
+        self.coach = SessionCoach(self.library, progressive=self.config.progressive)
+        self._failures = 0
+        self._told_reference: tuple | None = None  # the reference last said on the radio
         self._queue: asyncio.Queue[LapTrace | None] = asyncio.Queue()  # None: stop
         self._task: asyncio.Task[None] | None = None
         self._unsubscribe: Callable[[], None] | None = None
@@ -136,3 +147,43 @@ class CoachModule:
     async def _worker(self) -> None:
         while (trace := await self._queue.get()) is not None:
             await asyncio.to_thread(self.keep, trace)
+            await self._coach(trace)
+
+    async def _coach(self, trace: LapTrace) -> None:
+        try:
+            summary = await asyncio.to_thread(self.coach.add, trace)
+        except Exception:
+            # A bug in the analysis must not stop the library or the race.
+            self._failures += 1
+            if self._failures == 1:
+                logger.exception("Coach analysis failed (further failures not logged)")
+            return
+        if summary is None:
+            return
+        worst = next((f for f in summary.findings if f.kind == "time"), None)
+        logger.info(
+            "Coach: lap %d against the %s lap%s%s",
+            summary.lap,
+            summary.reference,
+            f", {summary.lap_delta_s:+.3f} s" if summary.lap_delta_s is not None else "",
+            f"; turn {worst.corner} costs {worst.loss_s:.2f} s ({worst.cause or 'cause unknown'})"
+            if worst
+            else "",
+        )
+        coach_tools.latest.comparison = self.coach.last_comparison
+        await self._bus.publish(COACH_SUMMARY, summary)
+        session_type = trace.context.session_type or SessionType.UNKNOWN
+        key = reference_key(summary)
+        if key != self._told_reference:
+            told = reference_event(summary, session_type, speak_in_race=self.config.speak_in_race)
+            if told is not None:
+                self._told_reference = key
+                await self._bus.publish(ENGINEER_EVENT, told)
+        event = advice(
+            summary,
+            trace.context.session_type or SessionType.UNKNOWN,
+            speak_in_race=self.config.speak_in_race,
+            min_loss_s=self.config.min_loss_s,
+        )
+        if event is not None:
+            await self._bus.publish(ENGINEER_EVENT, event)

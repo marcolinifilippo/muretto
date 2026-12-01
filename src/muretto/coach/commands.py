@@ -7,6 +7,10 @@ muretto coach reference set LAP     make a lap the reference of its track
 muretto coach reference clear TRACK
 muretto coach export LAP [-o FILE]  copy a lap out, to give it to someone
 muretto coach import FILE           take in someone else's lap
+muretto coach review RECORDING      the mistakes of each of your laps, costliest first
+muretto coach compare LAP [--with LAP|ideal|best]   one lap, corner by corner
+muretto coach tyres RECORDING       what each of your laps did to the tyres
+muretto coach energy RECORDING      where the battery went in each of your laps
 """
 
 from __future__ import annotations
@@ -67,6 +71,43 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     import_ = commands.add_parser("import", help="Take in a lap file from someone else")
     import_.add_argument("file", type=Path, help=f"a {SUFFIX} file")
     import_.set_defaults(func=cmd_import)
+
+    review = commands.add_parser("review", help="Where each of your laps in a recording lost time")
+    review.add_argument("recording", type=Path, help="a .murec or .murec.gz file")
+    review.add_argument("--with", dest="against", default=None, help=WITH_HELP)
+    review.add_argument("--top", type=int, default=3, help="mistakes shown per lap (default: 3)")
+    review.add_argument(
+        "--corners",
+        action="store_true",
+        help="the loss of each corner on its own, instead of the mistakes behind them",
+    )
+    review.set_defaults(func=cmd_review)
+
+    compare = commands.add_parser("compare", help="One saved lap against its reference")
+    compare.add_argument("lap", help="a lap file, or the start of its name")
+    compare.add_argument("--with", dest="against", default=None, help=WITH_HELP)
+    compare.set_defaults(func=cmd_compare)
+
+    tyres = commands.add_parser(
+        "tyres", help="What each of your laps in a recording did to the tyres"
+    )
+    tyres.add_argument("recording", type=Path, help="a .murec or .murec.gz file")
+    tyres.add_argument("--top", type=int, default=3, help="corners shown per lap (default: 3)")
+    tyres.set_defaults(func=cmd_tyres)
+
+    energy = commands.add_parser(
+        "energy", help="Where the battery went in each of your laps in a recording"
+    )
+    energy.add_argument("recording", type=Path, help="a .murec or .murec.gz file")
+    energy.add_argument("--top", type=int, default=3, help="corners shown per lap (default: 3)")
+    energy.set_defaults(func=cmd_energy)
+
+
+WITH_HELP = (
+    "what to compare with: a saved lap, 'fastest', 'ideal', 'best', or 'progressive' "
+    "(halfway between your best and the reference or the fastest lap). Default: the "
+    "track's reference, else the fastest lap with full data, else your ideal, else your best"
+)
 
 
 def _usage(parser: argparse.ArgumentParser) -> int:
@@ -205,6 +246,325 @@ def cmd_import(args: argparse.Namespace) -> int:
     print(f"Imported {_describe(trace.context, trace.complete)} as {path.parent.name}/{path.name}")
     print("To compare with it: muretto coach reference set " + path.name)
     return EXIT_OK
+
+
+def _reference_choice(library: LapLibrary, against: str | None, track: str):
+    """(order, chosen lap) for the reference choice, from --with."""
+    from muretto.coach.reference import BEST, CHOSEN, FASTEST, IDEAL, ORDER, PROGRESSIVE
+
+    if against == PROGRESSIVE:
+        path = library.reference(track)
+        return (PROGRESSIVE, CHOSEN, FASTEST), library.load(path) if path else None
+    if against is None:
+        path = library.reference(track)
+        return ORDER, library.load(path) if path else None
+    if against in (FASTEST, IDEAL, BEST):
+        return (against,), None
+    return (CHOSEN,), library.load(library.find(against))
+
+
+def cmd_review(args: argparse.Namespace) -> int:
+    from muretto.coach.analysis import review, track_map
+    from muretto.coach.library import track_folder
+    from muretto.coach.rootcause import mistakes
+    from muretto.telemetry.laps import traces_from_recording
+
+    try:
+        _, library = _open(args)
+        if not args.recording.is_file():
+            return _fail(f"{args.recording}: no such file")
+        traces = list(traces_from_recording(args.recording))
+    except (ConfigError, RecordingError) as exc:
+        return _fail(str(exc))
+    mine = [t for t in traces if t.context.is_player]
+    if not mine:
+        return _fail("no lap of yours in this recording")
+    track = track_folder(mine[0].context)
+    try:
+        order, chosen = _reference_choice(library, args.against, track)
+    except (LookupError, LapFileError) as exc:
+        return _fail(str(exc))
+    saved = [trace for _, trace in library.laps(track)]
+    corners = track_map(mine[0], [*traces, *saved])
+    name = mine[0].context.track_name or track
+    print(f"{name}: turns {', '.join(c.label for c in corners.corners)}")
+    for lap in mine:
+        others = [t for t in traces if not t.context.is_player]
+        result = review(lap, mine, others, corners=corners, chosen=chosen, order=order)
+        context = lap.context
+        head = f"{_session(context)} lap {context.lap:>2} {_lap_time(context.lap_time_ms)}"
+        if context.valid is False:
+            head += " (invalid)"
+        if result is None:
+            why = "pit lane" if context.pit_lane else "nothing to compare with"
+            print(f"{head}  ({why})")
+            continue
+        print(f"{head}  {_against(result)}")
+        if args.corners:
+            for item in result.items(0.0)[: args.top]:
+                print(f"    {_item_line(item)}")
+            continue
+        for mistake in mistakes(result)[: args.top]:
+            print(f"    {_mistake_line(mistake)}")
+    return EXIT_OK
+
+
+def cmd_compare(args: argparse.Namespace) -> int:
+    from muretto.coach.analysis import review
+
+    try:
+        _, library = _open(args)
+        path = library.find(args.lap)
+        lap = library.load(path)
+        track = path.parent.name
+        order, chosen = _reference_choice(library, args.against, track)
+    except (ConfigError, LookupError, LapFileError) as exc:
+        return _fail(str(exc))
+    laps = library.laps(track)
+    own = [t for entry, t in laps if entry.origin == "recorded" and t.context.is_player]
+    others = [trace for _, trace in laps]
+    result = review(lap, own, others, chosen=chosen, order=order)
+    if result is None:
+        return _fail("nothing to compare this lap with (a lap through the pits, or no other lap)")
+    print(f"{_describe(lap.context, lap.complete)}  {_against(result)}")
+    from muretto.coach.compare import LIFT, Loss
+
+    for corner in result.corners:
+        if corner.time_delta_s is None:
+            print(f"  turn {corner.corner.label:<6}  no data")
+            continue
+        own = Loss(corner.corner.label, corner.own_delta_s or 0.0, corner.causes, corner)
+        print(f"  {_item_line(own)}")
+        if corner.lift is not None:
+            label = corner.lift.label or f"{corner.corner.label}b"
+            lift = Loss(label, corner.lift.loss_s, (LIFT,), corner, is_lift=True)
+            print(f"  {_item_line(lift)}")
+    return EXIT_OK
+
+
+WHEEL_SHORT = {"front_left": "FL", "front_right": "FR", "rear_left": "RL", "rear_right": "RR"}
+
+
+def cmd_tyres(args: argparse.Namespace) -> int:
+    """Per lap: wear and sideways work of each tyre, the corners that cost the
+    hardest-worked tyre most, and the lockups and wheelspin. No reference needed."""
+    from muretto.coach.analysis import track_map
+    from muretto.coach.library import track_folder
+    from muretto.coach.summary import MIN_EVENT_M
+    from muretto.coach.tyres import WHEELS, lap_work, tyre_measures
+    from muretto.telemetry.laps import traces_from_recording
+
+    try:
+        _, library = _open(args)
+        if not args.recording.is_file():
+            return _fail(f"{args.recording}: no such file")
+        traces = list(traces_from_recording(args.recording))
+    except (ConfigError, RecordingError) as exc:
+        return _fail(str(exc))
+    mine = [t for t in traces if t.context.is_player]
+    if not mine:
+        return _fail("no lap of yours in this recording")
+    track = track_folder(mine[0].context)
+    saved = [trace for _, trace in library.laps(track)]
+    corners = track_map(mine[0], [*traces, *saved])
+    name = mine[0].context.track_name or track
+    print(f"{name}: turns {', '.join(c.label for c in corners.corners)}")
+    print("Work: sideways sliding work of each tyre in kJ, what wears it. FL FR RL RR.")
+    for lap in mine:
+        context = lap.context
+        head = f"{_session(context)} lap {context.lap:>2} {_lap_time(context.lap_time_ms)}"
+        if context.compound_visual is not None:
+            head += f" {context.compound_visual.value}"
+            if context.tyre_age_laps is not None:
+                age = context.tyre_age_laps
+                head += f" ({age} lap{'' if age == 1 else 's'} old)"
+        notes = [
+            n for n, on in (("pit lane", context.pit_lane), ("partial", not lap.complete)) if on
+        ]
+        if notes:
+            head += f" ({', '.join(notes)})"
+        measures = tyre_measures(lap, corners)
+        if measures is None:
+            print(f"{head}  (no wheel data)")
+            continue
+        print(head)
+        start, end = context.tyre_wear_start_pct, context.tyre_wear_end_pct
+        # Across a pit stop the end is the new set's; in a time trial nothing wears.
+        if start is not None and end is not None and end.max > 0 and not context.pit_lane:
+            wear = " ".join(f"{getattr(end, n) - getattr(start, n):+.0f}" for n in WHEELS)
+            print(f"    wear  {wear} points")
+        total = lap_work(measures)
+        if total is not None:
+            print(f"    work  {' '.join(f'{getattr(total, n):.0f}' for n in WHEELS)}")
+            wheel = max(WHEELS, key=lambda n: getattr(total, n))
+            ranked = sorted(measures, key=lambda c: c.wheel(wheel).work_kj or 0.0, reverse=True)
+            for corner in ranked[: args.top]:
+                one = corner.wheel(wheel)
+                share = (one.work_kj or 0.0) / getattr(total, wheel) * 100
+                line = (
+                    f"    turn {corner.corner.label:<6} {WHEEL_SHORT[wheel]} {one.work_kj:.0f} kJ"
+                )
+                line += f" ({share:.0f}%)"
+                if one.slide_m:
+                    line += f", sliding {one.slide_m:.0f} m"
+                if one.temp_peak_c is not None:
+                    line += f", up to {one.temp_peak_c:.0f} C"
+                print(line)
+        for corner in measures:
+            for name in WHEELS:
+                one = corner.wheel(name)
+                for what, metres, peak in (
+                    ("locks", one.lock_m, one.lock_peak),
+                    ("spins", one.spin_m, one.spin_peak),
+                ):
+                    if metres is not None and metres >= MIN_EVENT_M:
+                        print(f"    turn {corner.corner.label:<6} {WHEEL_SHORT[name]} {what} "
+                              f"{metres:.0f} m (slip {peak:+.2f})")  # fmt: skip
+    return EXIT_OK
+
+
+def cmd_energy(args: argparse.Namespace) -> int:
+    """Per lap: energy spent and recovered, the battery, where the allowance ran out,
+    the corners that used most, and what the rules found. No reference needed."""
+    from muretto.coach.analysis import track_map
+    from muretto.coach.energy import energy_map, issues
+    from muretto.coach.library import track_folder
+    from muretto.coach.reference import clean
+    from muretto.coach.summary import ISSUE_TEXT
+    from muretto.core.types import SessionType
+    from muretto.telemetry.laps import traces_from_recording
+
+    try:
+        _, library = _open(args)
+        if not args.recording.is_file():
+            return _fail(f"{args.recording}: no such file")
+        traces = list(traces_from_recording(args.recording))
+    except (ConfigError, RecordingError) as exc:
+        return _fail(str(exc))
+    mine = [t for t in traces if t.context.is_player]
+    if not mine:
+        return _fail("no lap of yours in this recording")
+    track = track_folder(mine[0].context)
+    saved = [trace for _, trace in library.laps(track)]
+    corners = track_map(mine[0], [*traces, *saved])
+    name = mine[0].context.track_name or track
+    print(f"{name}: turns {', '.join(c.label for c in corners.corners)}")
+    balances: list[float] = []
+    session = None
+    for lap in mine:
+        context = lap.context
+        if context.session_uid != session:
+            session, balances = context.session_uid, []
+        head = f"{_session(context)} lap {context.lap:>2} {_lap_time(context.lap_time_ms)}"
+        if context.pit_lane:
+            head += " (pit lane)"
+        elif not lap.complete:
+            head += " (partial)"
+        energy = energy_map(lap, corners)
+        if energy is None:
+            print(f"{head}  (no battery data)")
+            continue
+        if not energy.simulated:
+            print(f"{head}  (the game does not simulate the energy here)")
+            continue
+        print(head)
+        line = []
+        if energy.deployed_mj is not None:
+            line.append(f"spent {energy.deployed_mj:.2f} MJ")
+        if energy.harvested_mj is not None:
+            line.append(f"recovered {energy.harvested_mj:.2f} MJ")
+        if energy.battery_start_pct is not None and energy.battery_end_pct is not None:
+            line.append(f"battery {energy.battery_start_pct:.0f}% -> {energy.battery_end_pct:.0f}%")
+        print(f"    {', '.join(line)}")
+        if energy.limit_reached_at_m is not None:
+            print(f"    the 4 MJ allowance ran out at {energy.limit_reached_at_m:.0f} m")
+        spending = sorted(energy.corners, key=lambda c: c.deployed_mj or 0.0, reverse=True)
+        for corner in spending[: args.top]:
+            text = f"    turn {corner.corner.label:<6} spent {corner.deployed_mj or 0.0:.2f} MJ"
+            text += f", recovered {corner.harvested_mj or 0.0:.2f} MJ"
+            overtake = corner.mode_m.get("overtake", 0.0)
+            if overtake:
+                text += f", overtake mode {overtake:.0f} m"
+            print(text)
+        flying = context.session_type in (SessionType.QUALIFYING, SessionType.TIME_TRIAL)
+        for issue in issues(energy, flying=flying, balances=tuple(balances)):
+            where = f"turn {issue.corner:<6} " if issue.corner else ""
+            print(f"    ! {where}{ISSUE_TEXT[issue.kind].format(**issue.data)}")
+        if clean(lap) and energy.balance_pct is not None:
+            balances.append(energy.balance_pct)
+        else:
+            balances = []  # the trend counts laps in a row
+    return EXIT_OK
+
+
+CAUSE_TEXT = {
+    "brakes_early": "brakes early",
+    "overshoots": "brakes late, arrives too fast",
+    "slow_apex": "slow in the middle",
+    "late_throttle": "late on the throttle",
+    "slow_exit": "slow exit",
+    "line": "different line",
+    "brakes_soft": "brakes softer",
+    "lift": "lifts where the reference is flat out",
+    "lockup": "locks a wheel under braking",
+    "less_energy": "less electric energy out",
+}
+REFERENCE_TEXT = {
+    "chosen": "the reference",
+    "fastest": "the fastest lap",
+    "progressive": "halfway to",
+    "ideal": "your ideal lap",
+    "best": "your best lap",
+}
+
+
+def _against(result) -> str:
+    reference = result.reference
+    kind = REFERENCE_TEXT.get(reference.kind, "the lap given")
+    if reference.kind in ("chosen", "fastest", "progressive", "best", "lap"):
+        kind += f" ({_describe(reference.laps[0].context, True)})"
+    delta = "" if result.lap_delta_s is None else f" {result.lap_delta_s:+.3f} s"
+    unlike = f"; differs in {', '.join(result.differences)}" if result.differences else ""
+    return f"vs {kind}{delta}{unlike}"
+
+
+def _mistake_line(mistake) -> str:
+    """One mistake: where it started, what it cost until the lap was back on pace."""
+    cause = CAUSE_TEXT.get(mistake.cause, "-") if mistake.cause else "-"
+    detail = [f"{mistake.start_m:.0f}-{mistake.end_m:.0f} m"]
+    if mistake.min_speed_kph is not None:
+        detail.append(f"min {mistake.min_speed_kph:+.0f} km/h")
+    if mistake.exit_speed_kph is not None:
+        detail.append(f"exit {mistake.exit_speed_kph:+.0f} km/h")
+    if len(mistake.corners) > 1:
+        detail.append("carried through " + ", ".join(mistake.corners[1:]))
+    return f"turn {mistake.corner:<6}{mistake.cost_s:+7.3f} s  {cause:<34} ({', '.join(detail)})"
+
+
+def _item_line(item) -> str:
+    """One corner, or one lift, with its time and what explains it."""
+    result = item.result
+    causes = ", ".join(CAUSE_TEXT[c] for c in item.causes) or "-"
+    detail = []
+    if item.is_lift and result.lift is not None:
+        lift = result.lift
+        detail.append(f"off throttle {lift.length_m:.0f} m from {lift.start_m:.0f} m")
+    else:
+        lap, ref = result.lap, result.reference
+        if lap.brake_point_m is not None and ref.brake_point_m is not None:
+            detail.append(f"brake {lap.brake_point_m - ref.brake_point_m:+.0f} m")
+        pressure = (lap.brake_peak or 0.0) - (ref.brake_peak or 0.0)
+        if lap.brake_peak is not None and ref.brake_peak is not None and abs(pressure) >= 0.05:
+            detail.append(f"pressure {pressure * 100:+.0f}%")
+        if lap.min_speed_kph is not None and ref.min_speed_kph is not None:
+            detail.append(f"min {lap.min_speed_kph - ref.min_speed_kph:+.0f} km/h")
+        if lap.throttle_on_m is not None and ref.throttle_on_m is not None:
+            detail.append(f"throttle {lap.throttle_on_m - ref.throttle_on_m:+.0f} m")
+    return f"turn {item.label:<6}{item.loss_s:+7.3f} s  {causes:<34} ({', '.join(detail)})"
+
+
+def _session(context) -> str:
+    return context.session_type.value if context.session_type else "?"
 
 
 # ----------------------------------------------------------------------- output

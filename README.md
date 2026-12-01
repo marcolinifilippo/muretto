@@ -45,6 +45,10 @@ On Windows muretto lowers its own process priority (`[system] low_priority`), do
 | `muretto coach extract FILE` | Saves the laps of a recorded session in the lap library |
 | `muretto coach reference set LAP` | Makes a lap the one the coach compares you with on that track |
 | `muretto coach export LAP` / `import FILE` | Shares a lap with someone else as a single `.mulap` file |
+| `muretto coach review FILE` | For each of your laps in a recording, the mistakes that cost the most time and why. `--with fastest`, `ideal`, `best`, `progressive` or a saved lap picks what to compare with |
+| `muretto coach compare LAP` | One saved lap against its reference, corner by corner |
+| `muretto coach tyres FILE` | For each of your laps in a recording, the wear and work of each tyre, the corners that cost the most tyre, lockups and wheelspin |
+| `muretto coach energy FILE` | For each of your laps in a recording, the energy spent and recovered, the corners that use most, and where it is used badly (empty battery, overtake mode off the throttle, energy left unspent) |
 
 ## Game settings
 
@@ -142,6 +146,8 @@ uv run muretto record
 ```
 
 Drive, then press Ctrl+C. The command prints how many packets of each kind arrived and where the file was saved.
+
+`muretto record` and `muretto run` cannot run together: they listen on the same port. To keep a recording of a session you drive with the engineer, set `save_recording = true` under `[telemetry]` in `config.toml`: `muretto run` then also saves the raw packets in `recordings/`, and says where in its log.
 
 ## Replaying a session
 

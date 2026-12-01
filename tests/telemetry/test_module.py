@@ -25,11 +25,15 @@ def free_port() -> int:
         return sock.getsockname()[1]
 
 
-def make_module(ptt_action: int = 1):
+def make_module(ptt_action: int = 1, **telemetry):
     config = Config(
         path=None,
         telemetry=TelemetryConfig(
-            host="127.0.0.1", port=free_port(), publish_hz=50.0, ptt_action=ptt_action
+            host="127.0.0.1",
+            port=free_port(),
+            publish_hz=50.0,
+            ptt_action=ptt_action,
+            **telemetry,
         ),
     )
     ctx = AppContext(config=config, bus=EventBus(), catalog=Catalog.load())
@@ -289,3 +293,45 @@ def test_a_failing_lap_builder_does_not_stop_the_state(sample_datagrams, caplog)
     assert module._lap_failures == module.parser.stats.parsed
     assert sum("Cannot build the lap traces" in r.message for r in caplog.records) == 1
     assert all(topic != "lap.completed" for topic, _ in published)
+
+
+async def test_the_raw_packets_are_saved_when_asked(sample_datagrams, tmp_path):
+    from muretto.telemetry.recording import read_recording
+
+    module, _ = make_module(save_recording=True, recordings_directory=str(tmp_path / "rec"))
+    await module.start()
+    try:
+        await send(module.receiver.port, sample_datagrams[:300], module.receiver)
+    finally:
+        await module.stop()
+    [path] = list((tmp_path / "rec").iterdir())
+    assert path.name.endswith(".murec.gz")
+    saved = [data for _, data in read_recording(path)]
+    assert saved == list(sample_datagrams[:300])
+
+
+async def test_nothing_is_saved_by_default(sample_datagrams, tmp_path):
+    module, _ = make_module(recordings_directory=str(tmp_path / "rec"))
+    await module.start()
+    try:
+        await send(module.receiver.port, sample_datagrams[:50], module.receiver)
+    finally:
+        await module.stop()
+    assert module.recording is None and not (tmp_path / "rec").exists()
+
+
+async def test_a_recording_that_cannot_be_written_does_not_stop_the_race(
+    sample_datagrams, tmp_path, caplog
+):
+    blocked = tmp_path / "file"
+    blocked.write_text("a file where the folder should be")
+    module, states = make_module(save_recording=True, recordings_directory=str(blocked))
+    await module.start()
+    try:
+        await send(module.receiver.port, sample_datagrams[-300:], module.receiver)
+        async with asyncio.timeout(5):
+            while not states:
+                await asyncio.sleep(0.02)
+    finally:
+        await module.stop()
+    assert any("Recording not saved" in r.message for r in caplog.records)

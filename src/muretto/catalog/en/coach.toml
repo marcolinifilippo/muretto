@@ -1,0 +1,120 @@
+# Phrases of the driving coach (area 9). Format: src/muretto/core/catalog.py.
+# The coach.lap_* tables are coach.* events (docs/CONTRACTS.md, section 14): the
+# end-of-lap advice. Questions about the driving go through the coach's tools
+# (coach/tools.py), in the model's words.
+
+[terms.cause]
+brakes_early = "you brake too early"
+overshoots = "you arrive too fast and run slow"
+slow_apex = "you are slow at the apex"
+late_throttle = "you are late on the throttle"
+slow_exit = "slow exit"
+line = "different line"
+less_energy = "you deploy less electric energy on the way out"
+
+brakes_soft = "you brake too softly"
+lift = "you lift where it can be taken flat out"
+lockup = "you lock up under braking"
+
+[terms.reference]
+chosen = "the chosen reference"
+fastest = "your fastest lap"
+ideal = "your ideal lap"
+best = "your best lap"
+progressive = "a lap halfway to the reference"
+
+[terms.impact_at]
+braking = "under braking"
+apex = "at the apex"
+exit = "on the exit"
+straight = "on the straight"
+
+[terms.through]
+"0" = "in that corner"
+"1" = "until the next corner"
+"2" = "until two corners later"
+"3" = "until three corners later"
+"4" = "over four corners or more"
+
+# Who you are compared with: said when the reference changes.
+[coach.reference_driver]
+variants = [
+    "I'm comparing you with {driver}, a {lap_time} lap.",
+    "Reference: {driver}'s lap, {lap_time}.",
+]
+
+[coach.reference_progressive]
+variants = ["Target halfway to {driver}: a {lap_time} lap."]
+
+[coach.reference_own]
+variants = ["I'm comparing you with {reference}."]
+
+# The lap's mistake in three steps: problem, impact, what it cost (coach.mistake.<cause>).
+
+[coach.mistake.brakes_early]
+variants = [
+    "Turn {corner}, you brake {brake_m:.0f} metres early: {impact_kph:.0f} km/h down {impact_at}, {cost_s:.1f} lost {through}.",
+]
+
+[coach.mistake.overshoots]
+variants = [
+    "Turn {corner}, you brake {brake_m:.0f} metres late and run wide: {impact_kph:.0f} km/h down {impact_at}, {cost_s:.1f} lost {through}.",
+]
+
+[coach.mistake.brakes_soft]
+variants = [
+    "Turn {corner}, you brake {pressure_pct:.0f} per cent softer: {impact_kph:.0f} km/h down {impact_at}, {cost_s:.1f} lost {through}.",
+]
+
+[coach.mistake.lockup]
+variants = [
+    "Turn {corner}, you lock the {wheel} tyre under braking: {impact_kph:.0f} km/h down {impact_at}, {cost_s:.1f} lost {through}.",
+]
+
+[coach.mistake.slow_apex]
+variants = [
+    "Turn {corner}, you are slow at the apex: {impact_kph:.0f} km/h down {impact_at}, {cost_s:.1f} lost {through}.",
+]
+
+[coach.mistake.late_throttle]
+variants = [
+    "Turn {corner}, you are back on the throttle {throttle_m:.0f} metres late: {impact_kph:.0f} km/h down {impact_at}, {cost_s:.1f} lost {through}.",
+]
+
+[coach.mistake.slow_exit]
+variants = [
+    "Turn {corner}, slow exit: {impact_kph:.0f} km/h down {impact_at}, {cost_s:.1f} lost {through}.",
+]
+
+[coach.mistake.line]
+variants = [
+    "Turn {corner}, a different line, {line_m:.0f} metres off: {impact_kph:.0f} km/h down {impact_at}, {cost_s:.1f} lost {through}.",
+]
+
+[coach.mistake.lift]
+variants = [
+    "Turn {corner}, you lift for {lift_m:.0f} metres where it is flat out: {impact_kph:.0f} km/h down {impact_at}, {cost_s:.1f} lost {through}.",
+]
+
+[coach.mistake.less_energy]
+variants = [
+    "Turn {corner}, you deploy {energy_mj:.1f} megajoules less than the reference: {impact_kph:.0f} km/h down {impact_at}, {cost_s:.1f} lost {through}.",
+]
+
+[coach.mistake.unknown]
+variants = [
+    "Turn {corner}: {impact_kph:.0f} km/h down {impact_at}, {cost_s:.1f} lost {through}.",
+]
+
+# Without a mistake to follow: the costliest corner.
+[coach.lap_loss]
+variants = [
+    "Turn {corner}, you lose {loss_s:.1f}: {cause}.",
+    "{loss_s:.1f} lost in turn {corner}, {cause}.",
+]
+
+[coach.lap_loss_time]
+variants = [
+    "Turn {corner}, you lose {loss_s:.1f}.",
+    "{loss_s:.1f} lost in turn {corner}.",
+]

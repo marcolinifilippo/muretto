@@ -114,7 +114,18 @@ Versioni ridotte entrano nei dati di prova, come per l'area 1.
 
 ## Registro
 
-Aggiornato il 16 novembre 2026, ramo `area/09-coach`, worktree `../muretto-coach`. **Fase A finita**; fasi B-F da fare.
+Aggiornato il 1 dicembre 2026, ramo `area/09-coach`, worktree `../muretto-coach`. **Fase A unita in `main` (PR #11)**. Fasi B, C, D e F minima finite nel codice, nella PR #14 con le decisioni del 1/12 (strumenti, causa principale, un errore per giro, riferimenti, registrazione in `muretto run`). Da verificare su hardware: C (gomme) e D (energia) con una registrazione nuova, tutto il coach dal vivo. **Prossima sessione: fase E su un ramo nuovo `area/09-coach-2`, insieme alla confrontabilità dei riferimenti.**
+
+**Decisioni di Filippo del 1/12/2026** (in quest'ordine; D2 ed E solo dopo):
+
+1. **Allineamento**: `fix/strumenti` è in `main` (tool calling, storia dei giri di ogni auto, `conversation/tools.py`). Aggiornare il ramo su `origin/main` tenendo le loro modifiche nei conflitti. Togliere `topic()`, `LOSSES` e `DRIVING` da `conversation/coaching.py` ed esporre il coach come strumenti del registro: "dove perdo tempo" e "dettaglio curva N". Il consiglio a voce di fine giro resta com'è. Domande sulla guida in `muretto ask eval`.
+2. **Causa principale**: collegare frenata, velocità minima e uscita, anche tra curve consecutive, per risalire al primo errore. Costo stimato sostituendo il tratto del giro con quello del riferimento.
+3. **Un solo errore per giro**, in tre passi: problema, impatto, conseguenza, con i secondi in gioco. Vale per il consiglio di fine giro e per lo strumento "dove perdo tempo".
+4. **Riferimenti**: senza riferimento impostato, il giro più veloce con dati completi tra IA, compagno e propri; dire sempre con chi ci si confronta. In più il riferimento progressivo (a metà tra il proprio migliore e quello di riferimento) e il fantasma della prova a tempo (`m_timeTrialRivalCarIdx`) come riferimento di solo tempo. Un'altra chat importa giri da F1Laps in `.mulap` senza traiettoria: accettare riferimenti con `x`, `y`, `z` vuoti e saltare per quelli i consigli sulla traiettoria.
+5. **Registrazione in `muretto run`**: salvataggio della registrazione grezza, attivabile da configurazione.
+6. Poi D2 e la fase E.
+
+Pull request solo a CI verde.
 
 **Decisioni prese con Filippo (16/11/2026)**:
 
@@ -122,7 +133,10 @@ Aggiornato il 16 novembre 2026, ramo `area/09-coach`, worktree `../muretto-coach
 - Passo della griglia 5 m. Solo Python standard, niente `numpy`.
 - Giri in file `.mulap` (formato in `docs/formats/mulap.md`), uguali per libreria ed export. Cartella `laps/` esclusa da git, 200 MB al massimo, mai cancellati i riferimenti.
 - Campione di prova da 3,5 MB in `tests/coach/data/`.
-- Si comincia da Silverstone. Quanto parla il coach in gara si decide nella fase F.
+- Si comincia da Silverstone.
+- Ordine dopo la A (deciso il 16/11): B, poi una F minima solo sul tempo (un consiglio a voce a fine giro e la risposta a "dove sto sbagliando"), poi C, D, E, ognuna aggiungendo le sue scoperte allo stesso canale.
+- Per la domanda a voce l'area 9 fa la modifica minima in `src/muretto/conversation/` (area 4), con commit `conversation:`, più un argomento del bus `coach.summary` con il tipo `CoachSummary` in `core` (commit `core:`).
+- In gara il coach parla a priorità LOW, ed è disattivabile con `[coach] speak_in_race`. Parla solo se la curva peggiore vale almeno 0,15 s. Le soglie delle cause partono dai valori di `Thresholds` in `coach/compare.py` e si tarano sulla registrazione con errori voluti.
 
 **Fatto** (fase A, provato su macOS con Python 3.12; non provato su Windows né con la console accesa):
 
@@ -132,6 +146,15 @@ Aggiornato il 16 novembre 2026, ramo `area/09-coach`, worktree `../muretto-coach
 - `coach/`: `lapfile.py` (file `.mulap`), `library.py` (`LapLibrary`: cartella per pista, riferimenti in `references.json`, limite di spazio, export e import), `module.py` (`CoachModule` e `LapKeeper`: tutti i giri del pilota, per le altre auto il miglior giro pulito della sessione), `commands.py` (`muretto coach extract|laps|reference|export|import`), `config.py` (`[coach]` in `config.example.toml`). README: comandi e sezione "Saved laps".
 - Criterio "Fatto quando" della fase A verificato sulla registrazione intera di Silverstone: escono i giri del pilota (qualifica giro 1, gara giri 1-7) e di altre 19 auto; i 140 giri esportati e reimportati tornano con lo stesso contesto e i valori entro l'arrotondamento del formato.
 - `docs/PLAN.md`: area 9 nella tabella, coach e prove a tempo dentro lo scopo, traguardo T7.
+
+**Fatto** (fase B, codice e test; criterio non ancora verificato):
+
+- `coach/corners.py`: una curva è un calo di almeno 20 km/h rispetto ai picchi entro 400 m, con una frenata o un rilascio prima; minimi entro 100 m sono la stessa curva. `corner_map(giri)` tiene le curve trovate in almeno metà dei giri puliti (qualsiasi auto). Il giro si divide in un tratto per curva, da dove si comincia a rallentare a dove si comincia a rallentare per la successiva: i tratti sommati fanno il giro.
+- `coach/numbering.py` e `coach/data/corners.json`: numeri ufficiali delle curve da TracingInsights (solo Silverstone per ora; altre piste si aggiungono allo stesso file). Silverstone con tutti i giri della registrazione: 3, 4, 6, 7, 9, 12-13, 14, 15, 16-17.
+- `coach/compare.py`: per curva punto di frenata, picco e lunghezza della frenata, primo rilascio, velocità minima, ritorno al gas pieno, velocità 150 m dopo il punto più lento, marcia minima, tempo del tratto, tempo perso prima e dopo il punto più lento, distanza tra le traiettorie. Cause: `brakes_early`, `overshoots`, `slow_apex`, `late_throttle`, `slow_exit`, `line`.
+- `coach/reference.py`: riferimento scelto, poi ideale della sessione, poi migliore della sessione (per le prove a tempo vale qualsiasi sessione); solo giri completi, validi e senza corsia box. `differences()`: pista, asciutto o bagnato, mescola, TC e ABS, auto, ali, benzina (oltre 5 kg, non detta tra giri della stessa sessione).
+- `coach/analysis.py`: `review(giro, giri_propri, altri_giri)`. Non analizza i giri con corsia box; analizza quelli annullati dal gioco, che però non fanno da riferimento.
+- Comandi `muretto coach review REGISTRAZIONE [--with GIRO|ideal|best] [--top N]` e `muretto coach compare GIRO [--with ...]`. 1177 test verdi.
 
 Per verificare:
 
@@ -157,18 +180,170 @@ Con `muretto run` il log scrive `Lap trace: LECLERC lap 1, 89.905 s, 1179 of 117
 - Nella gara vera la ripartizione di Filippo resta al 58% per tutta la gara. Aiuti: cambio manuale, linea ideale completa, TC e ABS spenti.
 - `test_heavy_packet_loss_still_gives_the_same_race` (area 1) ora estrae a caso solo tra i pacchetti che lo stato usa: con i pacchetti nuovi il seme 3 perdeva l'ultimo giro per caso.
 
-**Da fare** (fase B, curve e confronto sul tempo):
+**Fatto** (F minima, solo tempo sul giro):
 
-1. Divisione della pista in curve dalla traccia (frenate e minimi di velocità), provata sui tre giri lanciati del campione; poi i numeri ufficiali delle curve da TracingInsights (Apache-2.0, già in `THIRD_PARTY_NOTICES.md`).
-2. Per curva, rispetto al riferimento: punto e intensità della frenata, velocità minima, ritorno al gas, velocità d'uscita, marcia, traiettoria, tempo perso o guadagnato (differenza di `time_s` tra ingresso e uscita).
-3. Scelta automatica del riferimento: quello scelto con `coach reference set`, altrimenti il giro ideale proprio, altrimenti il proprio migliore; confronto solo tra giri confrontabili (pista, mescola, meteo, aiuti), dicendo cosa differisce.
-4. Classifica delle curve per tempo perso con la causa probabile.
-5. Servono da Filippo le registrazioni elencate in "Dati per sviluppare", soprattutto la n. 1 (dieci giri, alcuni sbagliati apposta): il criterio della fase B si verifica solo lì.
+- `core:` `CoachSummary`, `CoachFinding`, argomento `coach.summary`, `sample_coach_summary()`; CONTRACTS sezione 14 con gli eventi `coach.lap_loss` e `coach.lap_loss_time` (non nella sezione 3, che il test dei contratti riserva alla strategia).
+- `coach/session.py`: `SessionCoach` ricorda i giri del pilota e i giri puliti delle altre auto della sessione, più i giri della pista salvati in libreria e il riferimento scelto; confronta ogni giro del pilota appena finito. Si confronta solo con giri già fatti: il primo confronto arriva al secondo giro pulito della sessione (nella gara di Silverstone solo al giro 7, perché i giri 1-3 sono incompleti e 5-6 passano dai box).
+- `coach/summary.py`: scoperte (fino a 8 curve sopra 0,05 s, con le misure), testo in inglese per il modello (entro circa 1600 caratteri), consiglio di fine giro (`advice`).
+- `coach/module.py`: dopo il salvataggio in libreria, analisi in un thread, `coach.summary` e, se la curva peggiore vale almeno `min_loss_s`, un evento su `engineer.event`. Un errore dell'analisi si scrive una volta nel log e non ferma la libreria.
+- Frasi in `catalog/it/coach.toml` e `catalog/en/coach.toml`, con le tabelle `[terms.cause]` e `[terms.reference]`. Esempio: "Alla 16-17 lasci 0.2, torni tardi sul gas."
+- `[coach] speak_in_race = true` e `min_loss_s = 0.15` in `config.example.toml`.
+- `conversation:` `conversation/coaching.py` riconosce le domande sulle perdite ("dove sto sbagliando", "dove perdo", "dove posso migliorare"…) e risponde senza modello con le due o tre curve peggiori; le altre domande sulla guida (curva, frenata, traiettoria, gas…) mandano al modello il riassunto del coach al posto di quello di gara. Nessuna delle 26 domande di prova dell'area 4 cambia strada.
+- `coach/data/corners.json`: aggiunta Spa (19 curve, tracciato 2021).
+- 1218 test verdi. Non provato con la voce vera né col modello vero.
+
+**Fatto** (dopo la prima sessione con errori voluti, 16/11):
+
+- Registrazione `recordings/20261116-145745.murec.gz` sul Mac di Filippo (6,9 MB, fuori da git): prova a tempo a Spa, 5 giri, i primi 4 buoni (il 3 annullato dal gioco), il 5 sbagliato apposta. Migliore 1:45.829 (giro 4), giro 5 1:48.538.
+- Numerazione corretta: ogni curva ufficiale va alla curva trovata col punto più lento più vicino, purché stia tra l'inizio della frenata e 100 m dopo; una curva trovata senza numero prende quello più vicino con la "b". A Spa: 1, 5-6, 7, 8, 9, 10, 11, 12-13, 13b, 14, 18-19.
+- Regola nuova `lift`: alzare il piede o frenare dopo una curva dove il riferimento resta in pieno è una scoperta a sé, col numero della curva ufficiale dove succede e il tempo da lì alla fine del tratto. Nel giro 5 un rilascio di 130 m a Eau Rouge (curva 2) costa 0,535 s e prima veniva messo in conto a La Source.
+- Regola nuova `brakes_soft`: picco di pressione del freno almeno 15 punti sotto il riferimento. Nel giro 5 a La Source non scatta: a 300 m la pressione era al 76% ma poi arrivava al 100%, quindi era una frenata anticipata, non leggera.
+- Giro 5 visto dal coach: curva 2 0,535 s (rilascio), curva 1 0,487 s (frena 15 m prima), curva 11 0,448 s (40 km/h più piano), curva 18-19 0,339 s, curva 13b 0,257 s (gas pieno 140 m dopo). Alla radio: "Curva 2, perdi 0.5: alzi il piede dove si può stare in pieno."
+- 1229 test verdi.
+
+**Fatto** (criterio della fase B e taratura, 17/11):
+
+- Filippo conferma gli errori voluti nel giro 5: frenata anticipata alla curva 1 e piede alzato a Eau Rouge; il resto del giro è sbagliato ma non apposta. Il coach li mette primo e secondo: **criterio della fase B verificato**.
+- Taratura sui giri buoni (1, 2, 4) contro l'ideale degli altri: le traiettorie distano fino a 2,5 m al punto più lento (3,3 m nel giro annullato), quindi `line_m` passa da 2 a 4 m. Le distanze vanno a passi di 5 m (la griglia): 10 m per frenata e gas sono due passi e restano.
+- Regola nuova `half_s = 0.03`: una causa si dice solo dove si è perso tempo. Frenata anticipata o leggera se l'ingresso ha perso almeno 0,03 s; gas tardi o uscita lenta se l'uscita ha perso almeno 0,03 s; centro curva lento o arrivo troppo forte se l'intera curva ha perso almeno 0,03 s (chi frena tardi guadagna in ingresso e perde in uscita). Prima "uscita lenta" usciva anche a tempo d'uscita uguale (giro 1 curva 8, giro 5 curva 12-13).
+- Dopo la taratura "traiettoria" non esce più su nessun giro di Spa; il giro 5 non cambia nelle prime due voci.
+- `tests/coach/data/spa/`: i giri 1, 2, 4, 5 come file `.mulap` (160 kB in tutto, nome del pilota sostituito con "Player"), descritti in `tests/coach/data/README.md`. `tests/coach/test_spa.py` controlla numerazione, errori voluti al primo e secondo posto, e niente traiettoria o rilascio nei giri buoni.
+- Per rifare la misura: lo script usato è nel log della sessione; in breve, `review()` di ogni giro contro gli altri con tutte le soglie a zero, stampando le differenze per curva.
+- 1233 test verdi.
+
+**Decisione di Filippo (17/11/2026)**: un'altra chat sta sostituendo lo smistamento delle domande a parole chiave con il tool calling (il modello sceglie lo strumento, il codice legge il dato). Quando sarà in `main`: aggiornare il ramo, togliere `topic()` e le liste `LOSSES` e `DRIVING` da `conversation/coaching.py`, ed esporre il coach come strumenti di quel sistema: "dove perdo tempo" (le curve che costano di più, con la causa) e "dettaglio curva N". Le frasi del catalogo restano per il consiglio a voce di fine giro, che non cambia. Intanto la fase C non tocca `conversation/`.
+
+PR in bozza marcolinifilippo/muretto#14 (fasi B e F minima, con `main` unito il 17/11). Non va chiesto di unirla.
+
+**Dati per la fase C (17/11)**:
+
+- Prova a tempo (Spa): usura sempre 0 e temperatura superficiale fissa a 93 °C su tutte le ruote, il gioco non simula le gomme. Bloccaggi e pattinamenti invece ci sono (slip ratio sotto -0,2 in 4-12 punti per giro).
+- Gara di Silverstone (`recordings/20261114-192801.murec.gz`): usura vera, temperatura superficiale tra 41 e 161 °C. Si consuma soprattutto l'anteriore sinistra: con la soft 9-13 punti a giro (contro 5-6 dell'anteriore destra e 3-5 delle posteriori), con la medium 10 al giro 7. Il gioco dà l'usura a punti interi: la risoluzione è di un punto per giro e per ruota. Giri completi e senza box confrontabili: solo il 4 (soft) e il 7 (medium). Per il criterio della fase C serve una sessione nuova.
+
+**Fatto** (fase C, passo C1, 17/11):
+
+- `core:` `LapContext.tyre_wear_start_pct` e `tyre_wear_end_pct` (`Wheels`, dal pacchetto CarDamage, `None` per le auto con telemetria privata). CONTRACTS sezione 13 e registro delle modifiche.
+- `telemetry:` `LapTraceBuilder` legge CarDamage: inizio quando il giro comincia (o quando il pilota prende l'auto), fine al primo campione del giro dopo, cioè sulla linea.
+- I file `.mulap` senza questi campi (salvati prima) si leggono con l'usura `None`; nessun cambio di versione. Nota in `docs/formats/mulap.md`.
+- Verifica: nel campione di Silverstone il giro lanciato di Leclerc va da 3/2/2/2 a 9/5/5/4 (FL/FR/RL/RR); nella gara intera i giri hanno l'usura per giro elencata sopra. 1292 test verdi.
+
+**Fatto** (fase C, passo C2, 17/11):
+
+- `coach/tyres.py`: `tyre_measures(giro, mappa)` dà per ogni curva e ogni ruota i metri di bloccaggio (slip ratio sotto -0,3 frenando), di pattinamento (sopra 0,2 col gas), di scivolamento (angolo oltre 11° davanti, 6° dietro), con i picchi, più temperatura superficiale massima e quanto sale nel tratto. Solo per i giri del pilota (lo slittamento lo manda solo per lui); sotto 50 km/h i punti non contano; temperatura ferma per tutto il giro (prova a tempo) = sconosciuta.
+- Soglie dalla gara di Silverstone: frenando al limite le anteriori stanno tra -0,15 e -0,25 in quasi ogni curva, i bloccaggi veri vanno a -0,6/-1,0 per 30-50 m (curva 3 anteriore destra nei giri 4, 5, 6 e 7; curva 6 anteriore sinistra nel giro 4). Le posteriori pattinano a 0,10-0,15 in uscita dalle lente ogni giro. Il gioco non dà mai più di circa 12° di angolo davanti: 11° prende solo il sottosterzo pieno.
+- Sul giro lanciato di Leclerc: Copse (curva 9) scivola 70 m con l'anteriore sinistra e la porta a 154 °C (+101), la curva più calda; nessun bloccaggio; un solo pattinamento, posteriore destra alla 16-17.
+- `tests/coach/test_tyres.py`: 12 test, sintetici e sul campione di Silverstone. 1304 test verdi.
+
+**Fatto** (fase C, passo C3 sui dati di Silverstone, 17/11):
+
+- Indice di fatica = **lavoro d'attrito laterale** della gomma: forza laterale per tangente dell'angolo di deriva, lungo la distanza, in kJ (`WheelMeasures.work_kj` per curva, `lap_work()` per il giro). Serve la forza laterale: `core:` canale nuovo `LapTrace.wheel_lat_force_n` (solo pilota, dal pacchetto MotionEx, che lo mandava già), `telemetry:` lo riempie, `.mulap` lo salva (assente nei file di prima = `None`), `sample_lap_trace()` ne ha uno.
+- Perché quello: provati tre indici sul solo slittamento (metri slittati, al quadrato, pesati con la velocità) e non distinguono anteriore sinistra e destra, che slittano uguale ma si consumano 2 a 1: manca il carico. Con la forza: sui giri puliti di Silverstone (qualifica 1, gara 3, 4, 5, 7) il lavoro laterale mette le quattro ruote nell'ordine dell'usura misurata in ogni giro, e `usura = k × lavoro` sta entro circa 1 punto (la risoluzione del gioco); il lavoro longitudinale (frenata e trazione) non migliora.
+- Gara, giro 4: anteriore sinistra 1921 kJ contro 1206, 999, 709; per curva Copse 404 kJ, 16-17 375 (il tratto comprende anche Abbey e Farm, in pieno), Stowe 336, Maggotts-Becketts 246.
+- La costante k cambia con la sessione: in qualifica circa 3 punti per MJ, in gara circa 6. L'indice serve a confrontare curve e giri della stessa sessione, non a prevedere l'usura assoluta.
+- Il lavoro si conta su tutto il tratto della curva, rettilineo dopo compreso: una curva con un tratto lungo che passa per curve in pieno somma anche quelle (nel campione ridotto la "13-14" va da Maggotts a Hangar e supera Copse).
+- 1308 test verdi. Da verificare sulla registrazione di Filippo con giri gentili e aggressivi (criterio della fase C).
+
+**Fatto** (fase C, passo C4, 17/11):
+
+- Causa nuova `lockup`: in una curva che perde almeno 0,03 s in ingresso, una ruota bloccata per almeno 10 m più che nel riferimento. Con i dati `lock_wheel` e `lock_m`; frase "blocchi in frenata". Il consiglio a fine giro resta uno solo, sul tempo: dice il bloccaggio quando spiega la curva peggiore.
+- `LapComparison.tyres` e `reference_tyres` (le misure di C2-C3 per curva), calcolate in `analysis.review`. Il riferimento non si confronta con se stesso: quando l'ideale prende una curva dal giro stesso, il riferimento di quella curva è `None`.
+- Scoperte `tyres` nel `CoachSummary`, dopo quelle `time`: il giro (lavoro per ruota, usura misurata se il gioco consuma le gomme, lavoro del riferimento), le tre curve che costano di più alla ruota più usata, i tre bloccaggi o pattinamenti più lunghi. Sezione "Tyres" nel testo per il modello; se il testo è troppo lungo si tolgono prima le perdite di tempo più piccole. CONTRACTS sezione 14.
+- Gara di Silverstone, giro 7 (unico con un riferimento: l'ideale tra 4 e 7, che però è tutto del giro 7, più veloce di 1,4 s con la medium nuova): anteriore sinistra 1846 kJ e +10 punti; più care 16-17, Stowe, Copse; pattinamenti dietro alla 16-17 (50 e 35 m), bloccaggio anteriore destra alla 3 (25 m).
+- Spa giro 5: radio invariata ("Alla 2 lasci 0.5, alzi il piede..."), in più il lavoro gomme senza usura (prova a tempo).
+- 1320 test verdi. `tests/coach/test_tyre_findings.py`.
+
+**Fatto** (fase C, passo C5, 17/11):
+
+- `muretto coach tyres REGISTRAZIONE [--top N]`: per ogni giro del pilota mescola ed età, usura misurata (non per i giri ai box né in prova a tempo), lavoro per ruota, le N curve più care per la ruota più usata (con scivolamento e temperatura massima), e tutti i bloccaggi e pattinamenti di almeno 10 m. Non serve un riferimento. Uscita solo ASCII. README aggiornato anche con `review` e `compare`.
+- Per verificare: `uv run muretto coach tyres tests/coach/data/silverstone_laps.murec.gz` (qualifica di Leclerc: usura +6 +3 +3 +2, lavoro 1887 1159 1133 791). Sulla gara intera i bloccaggi più frequenti sono dell'anteriore destra alla 3 (giri 1, 3, 4, 5, 6, 7, fino a 50 m a -1,00).
+- 1322 test verdi.
+
+**Fase C**: codice finito (C1-C5). Il criterio "le curve indicate come più pesanti per le gomme corrispondono ai giri con più usura misurata" è verificato solo per ruota (sui giri puliti di Silverstone l'ordine del lavoro è quello dell'usura) e non ancora tra giri gentili e aggressivi: serve la registrazione di Filippo.
+
+**Piano della fase D (energia), approvato il 17/11**: D1 contatori di energia nella traccia; D2 mappa per curva (batteria inizio, fine e minima, MJ spesi e recuperati, metri per modalità; per il giro dove si tocca il limite di 4 MJ e il saldo); D3 regole dichiarate (metri in pieno a batteria vuota, modalità sorpasso fuori dal pieno, in qualifica energia non spesa, in gara batteria che cala giro dopo giro) e causa "meno energia" per il tempo perso dove il riferimento spende di più; D4 scoperte `energy` nel riassunto, catalogo, CONTRACTS; D5 `muretto coach energy`. Per verificare serve una sessione in cui Filippo annota dove ha premuto il tasto della modalità sorpasso.
+
+**Dati di energia (gara di Silverstone)**: il gioco manda per ogni giro i contatori di energia spesa e recuperata (MGU-K e MGU-H), che ripartono dalla linea. Qualifica 4,00 MJ spesi (il limite del giro), gara 1,9-3,3 MJ. Batteria vuota per 340 m nel giro 4 (Hangar Straight, da 4580 m, in pieno a 308-323 km/h) e 420 m nel giro 5. Modalità: in qualifica hotlap e sorpasso, in gara medium e sorpasso a tratti.
+
+**Fatto** (fase D, passo D1, 17/11):
+
+- `core:` canali `LapTrace.ers_deployed_mj` e `ers_harvested_mj` (MJ dalla linea; recuperata = MGU-K + MGU-H), anche in `sample_lap_trace()`. `telemetry:` li riempie da CarStatus, per tutte le auto con telemetria pubblica. `.mulap` li salva con 4 decimali; nei file di prima valgono `None`.
+- I contatori del gioco a volte scendono di 1 kJ (arrotondamenti): trascurabile, chi li usa non deve contare su una salita perfetta.
+- Verifica: giro di qualifica di Leclerc nel campione, 4,00 MJ spesi e 4,71 recuperati; nella gara intera i valori di fine giro tornano con quelli del gioco. 1322 test verdi.
+
+**Fatto** (decisione 1 del 1/12, allineamento):
+
+- `main` unito (tool calling di `fix/strumenti`, storia dei giri): nei due conflitti (`conversation/module.py` e il suo test) tenuta la versione di `main`.
+- `conversation:` tolto `conversation/coaching.py` (con `topic()`, `LOSSES`, `DRIVING` e la risposta locale) e il suo test: la conversazione è di nuovo uguale a `main`. Tolte dal catalogo le frasi `coach.answer_*`, `coach.finding*` e `[terms.reference]`; restano `coach.lap_loss*` per il consiglio di fine giro, che non cambia.
+- `coach/tools.py`: due strumenti per il modello, registrati con `conversation.tools.register` all'import. `coach_lap_losses` (le tre perdite più care con causa, misure contro il riferimento e bloccaggi o pattinamenti; con chi è il confronto: tipo, pilota e giro) e `coach_corner_detail` (argomento `corner`: "15", "curva 13" trova "12-13", "2" a Spa trova il rilascio di Eau Rouge; misure del giro e del riferimento, tempo in ingresso e in uscita, gomme ruota per ruota). Leggono `coach.tools.latest`, che `CoachModule` aggiorna dopo ogni giro confrontato (`SessionCoach.last_comparison`). Nomi non `coach_corner`: lo usa già un test di `main` per l'aggancio.
+- `app.py`: il coach parte prima della conversazione (che costruisce il registro degli strumenti quando nasce).
+- `muretto ask eval`: scenario `coach` (un giro finto che frena 20 m prima alla 1 e blocca l'anteriore destra, `coach.tools.use_sample()`) e tre domande. Col modello vero (Groq, 1/12): tutte e tre passano e chiamano lo strumento giusto; il modello però arrotonda male i secondi ("un terzo di secondo" per 0,13) e una volta ha detto "posteriore" per l'anteriore, corretto mettendo i bloccaggi per esteso nel risultato. Il limite al minuto del piano gratuito si raggiunge facendo le domande di fila.
+- 1385 test verdi.
+
+**Fatto** (decisione 2 del 1/12, causa principale):
+
+- `coach/rootcause.py`: `mistakes(confronto)`. Il giro si scorre lungo la distanza, non curva per curva: un errore si apre dove il giro è più lento del riferimento di oltre 3 km/h e si chiude dove le velocità restano entro 3 km/h per 50 m, oppure all'ingresso di una curva successiva in cui il giro arriva non più lento (lì comincia un errore nuovo). Così frenata, centro curva, uscita e rettilineo sono un solo errore, e un errore che arriva più lento alla curva dopo si porta dietro anche quella.
+- Costo = tempo perso sul tratto contro un solo giro di riferimento, quello della curva dove l'errore comincia: quanto si guadagnerebbe sostituendo quel tratto con quello del riferimento. Le velocità coincidono ai due estremi, quindi lo scambio è coerente.
+- A chi appartiene: alla curva del tratto in cui comincia; a quella successiva se comincia entro 100 m dal suo ingresso, frenando o alzando il piede, dopo l'apice della curva in corso (la frenata anticipata comincia prima del solito punto); a un rilascio se comincia lì. Due tratti della stessa curva a meno di 100 m sono uno.
+- Spa giro 5: Pouhon (10) 0,73 s, 44 km/h più piano, trascinato fino a 11, 12-13, 13b; La Source (1) 0,57 s, frena presto da 215 m; Eau Rouge (2) 0,51 s, rilascio. Giro 2: 5-6 bloccaggio 0,38 s trascinato fino a 7 e 8. La somma degli errori torna col distacco dal riferimento (giro 5: 2,92 contro 2,95); manca quello che si perde andando più piano di meno di 3 km/h su tratti lunghi (giro 1: 0,15 s su 1,43), e la somma supera il distacco quando il giro guadagna altrove.
+- `muretto coach review` mostra gli errori (`--corners` per le perdite curva per curva come prima); `coach_lap_losses` li dà per primi, con dove comincia, dove si torna al passo e le curve attraversate.
+- 1390 test verdi. Un test della radio (`test_non_critical_waits_for_a_straight`) è fallito una volta su una suite lenta (110 s) e passa da solo e alla ripetizione: dipende dai tempi.
+
+**Fatto** (decisione 3 del 1/12, un solo errore per giro):
+
+- Errore del giro = il più costoso di `mistakes()`. Impatto: la velocità persa al massimo nel tratto e dove (`braking`, `apex`, `exit`, `straight`, misurato dall'apice della curva; `straight` per un rilascio).
+- Scoperta `mistake` in testa al `CoachSummary` (problema con la sua cifra, impatto, costo, curve attraversate) e prima riga del testo per il modello. CONTRACTS sezione 14 (`core:`).
+- Consiglio di fine giro: evento `coach.mistake.<causa>`, una frase per causa in tre passi, per esempio "Alla 5-6 blocchi la gomma anteriore destra in frenata: 16 all'ora in meno in uscita, 0.4 persi fino a due curve dopo." Tabelle `[terms.impact_at]` e `[terms.through]` (quante curve dopo: da "in quella curva" a "per quattro curve e oltre"); la gomma usa `[terms.wheel]` della strategia. Senza la cifra della causa: `coach.mistake.unknown`. `coach.lap_loss*` resta solo per un giro senza errore da seguire.
+- `coach_lap_losses` dà solo l'errore (problema, impatto, conseguenza) e quanti altri ce ne sono. Eval col modello vero: le tre domande passano e i numeri ora sono quelli giusti.
+- Spa dal vivo (SessionCoach giro per giro): giro 2 zitto (0,14 s, sotto 0,15), giro 3 "Curva 10, freni con 30 metri di anticipo...", giro 4 zitto, giro 5 "Alla 10 sei lento a centro curva: 49 all'ora in meno a centro curva, 0.7 persi fino a tre curve dopo." **Nel giro 5 la radio non dice più La Source né Eau Rouge**: il Pouhon trascinato per tre curve costa di più (0,73 contro 0,57 e 0,51).
+- 1413 test verdi.
+
+**Fatto** (decisione 4 del 1/12, riferimenti):
+
+- Ordine nuovo: scelto, poi `fastest` (il giro più veloce della sessione con dati completi, cioè tempo, velocità, gas e freno in ogni punto, di qualunque auto: IA, compagno, propri; un'auto online con telemetria privata non conta), poi ideale, poi migliore. Quando il più veloce è il giro stesso si passa all'ideale. Gara di Silverstone: riferimento il giro 2 di Norris (IA, 1:31.534), con le differenze dette (aiuti, auto, ali). Spa: il proprio giro 4.
+- Con chi: `CoachSummary.reference_driver`, `reference_is_player`, `reference_lap`, `reference_lap_time_s` (`core:`); il testo per il modello e `coach_lap_losses` lo dicono. Alla radio `coach.reference_driver` ("Riferimento: il giro di NORRIS, 1:31.5."), `coach.reference_own` o `coach.reference_progressive` quando il riferimento cambia, prima del consiglio. I propri giri (migliore, più veloce, ideale) contano come uno: si alternano giro dopo giro e ripeterlo sarebbe rumore.
+- Progressivo (`[coach] progressive = true`, `--with progressive`): un giro finto col tempo, in ogni punto, a metà tra il proprio migliore e il riferimento (o il più veloce); velocità ricavata da quel tempo; frenate, gas, marce e traiettoria del giro vero, così le cause si misurano su un giro guidato. Solo se il proprio migliore è più lento del riferimento.
+- Fantasma della prova a tempo: `LapContext.sector_times_ms` e `time_trial_rival` (tipo `TimeTrialLap`, dal pacchetto TimeTrial) (`core:` e `telemetry:`). Scoperta `rival` (solo tempi): distacco sul giro e per settore, e come ha guidato il fantasma. Spa giro 5: Williams 1:45.337 con TC, ABS, cambio automatico e auto uguali, +3,20 s, settori +1,31, +1,59, +0,30. Il gioco cambia rivale quando lo batti (McLaren 1:46.432 fino al giro 4).
+- Giri senza traiettoria: `.mulap` con `x_m`, `y_m`, `z_m` `null` si legge con tutti i punti mancanti; il confronto non dice nulla sulla traiettoria e il resto funziona.
+- 1421 test verdi.
+
+**Fatto** (decisione 5 del 1/12, registrazione in `muretto run`):
+
+- `core:` `[telemetry] save_recording` (predefinita falsa), in `config.example.toml` e CONTRACTS. `telemetry:` con la chiave accesa `TelemetryModule` scrive ogni pacchetto grezzo, prima di leggerlo, in `recordings_directory/<data>-<ora>.murec.gz`, lo stesso formato di `muretto record`; il log dice dove e quanti pacchetti a fine corsa. Un file che non si apre o un disco pieno si scrivono nel log una volta e la gara va avanti senza registrazione. README aggiornato.
+- Provato con i test (pacchetti veri mandati in UDP al modulo: il file riletto è uguale; niente file a chiave spenta; cartella non scrivibile). Non ancora provato con la console.
+- 1424 test verdi.
+
+**Fatto** (fase D, passo D2, 1/12):
+
+- `coach/energy.py`: `energy_map(giro, mappa)` per ogni tratto batteria a inizio, fine e minima, MJ spesi e recuperati (dai contatori del gioco; il tratto che passa dal traguardo somma i due pezzi e per la batteria finisce sulla linea), metri per modalità, metri in pieno a batteria vuota (sotto 2%); per il giro spesi, recuperati, batteria all'inizio e sulla linea, dove finisce il limite di 4 MJ. Anche per le auto dell'IA.
+- Qualifica di Silverstone: 4,00 MJ spesi, limite finito a 5760 m (dentro Club); più energia nel tratto della 14 (0,94 MJ, 595 m in modalità sorpasso). Gara, giro 4: batteria a 0 nel tratto della 14, 320 m in pieno senza spinta elettrica.
+- **Prova a tempo di Spa: batteria sempre al 100% e contatori a 0, modalità sempre hotlap**: il gioco non simula l'energia. `LapEnergy.simulated` è falso in quel caso e il coach non dovrà dire nulla.
+- 1429 test verdi.
+
+**Fatto** (fase D, passi D3-D5, 1/12):
+
+- Regole dichiarate in `coach/energy.py` (`issues`), indicazioni e non certezze, solo dove il gioco simula l'energia: `empty_battery` (almeno 50 m in pieno con la batteria sotto il 2%), `overtake_off_throttle` (almeno 50 m in modalità sorpasso fuori dal pieno), `unspent` (giro di qualifica o prova a tempo che finisce con almeno 0,2 MJ del limite e il 10% di batteria ancora da spendere), `draining` (gara: tre giri puliti di fila con la batteria che cala di almeno 3 punti; dice in quanti giri si svuota). La serie si azzera al cambio di sessione e a ogni giro non pulito.
+- Causa `less_energy`: una curva più lenta in uscita (almeno 0,03 s) nel cui tratto il riferimento ha speso almeno 0,1 MJ in più; si aggiunge in fondo alle altre cause; frase di fine giro `coach.mistake.less_energy`.
+- `LapComparison.energy` e `reference_energy`; scoperte `energy` nel `CoachSummary` (il giro, poi le regole) e righe "Energy" nel testo per il modello. CONTRACTS sezione 14 (`core:`).
+- Strumento `coach_energy` (energia del giro, problemi trovati, le tre curve che spendono di più); domanda "Dove sbaglio con l'energia?" nelle eval (scenario `coach`, `conversation:`).
+- `muretto coach energy REGISTRAZIONE [--top N]`. Gara di Silverstone: giro 1 modalità sorpasso fuori dal pieno alla 12-13 (125 m) e alla 14 (165 m); giro 4 batteria vuota 320 m alla 14; giro 5 vuota alla 4, 9 e 14. Spa: "the game does not simulate the energy here".
+- 1441 test verdi.
+
+**Fase D**: codice finito (D1-D5). Criterio "la mappa dell'energia corrisponde a quando Filippo ha usato il tasto" da verificare con una sessione in cui si annota dove si preme il tasto della modalità sorpasso.
+
+**Da fare** (in ordine):
+
+1. **Prossima sessione, ramo nuovo `area/09-coach-2`** (da `main` dopo l'unione della PR #14, o dal ramo `area/09-coach` se non è ancora unita): fase E (regolazioni dal volante: ripartizione di frenata e differenziale in accelerazione; verificare cosa permette F1 25; regole dichiarate; misura dell'effetto prima e dopo un cambio) insieme alla **confrontabilità dei riferimenti** (quando un riferimento di un'altra auto, con altri aiuti o assetto, o importato, è davvero confrontabile e cosa dire quando non lo è; oggi le differenze si elencano soltanto).
+2. Provare il coach dal vivo con `muretto run`, `save_recording = true`, voce e modello veri.
+3. Verificare la fase C (almeno 10 giri con la stessa mescola, gentili e aggressivi) con `muretto coach tyres`, e la fase D (annotando dove si preme il tasto della modalità sorpasso) con `muretto coach energy`; ritarare `TyreLimits` e le soglie di `energy.py` se serve.
 
 **Dubbi aperti**:
 
+- (Risolto per i tempi, decisione 4) Fantasma della prova a tempo (dati della registrazione di Spa, 1/12): il pacchetto TimeTrial dà il rivale (auto 11, 1:45.337, settori 31.190, 45.279, 28.866, con i suoi aiuti) e il proprio record; LapData arriva solo per l'auto del pilota, quindi il fantasma non ha distanza sul giro. CarTelemetry manda velocità per le auto 3 e 11 a tratti. Con i soli settori il confronto è per settore, non per curva.
+
+- Col tool calling: oltre a "dove perdo tempo" e "dettaglio curva N", proporre a Filippo uno strumento "dove consumo le gomme" che legge le scoperte `tyres` (è una delle tre domande del criterio della fase F).
+
 - Formato UDP 2026 (Season Pack): ha dimensioni diverse quasi ovunque e muretto legge solo il 2025. Secondo EA chi non ha mai giocato a F1 25 prima riceve il 2026 in automatico: se è il caso dell'amico, muretto da lui non legge nulla. Riguarda le aree 1 e 7.
-- Prove a tempo: non c'è ancora una registrazione, quindi non si sa se il gioco manda i dati dell'auto fantasma. `PacketTimeTrial` è letto ma non ancora usato.
+- Prove a tempo: nella registrazione di Spa da controllare se il gioco manda i dati dell'auto fantasma. `PacketTimeTrial` è letto ma non ancora usato.
 - Quanto parla il coach in gara (fase F).
 
 **Richieste ad altre aree**:

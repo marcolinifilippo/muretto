@@ -25,3 +25,19 @@ just after. A consumer that needs the session must wait for it.
 
 No time trial, no flashback and no pit stop are in this file: those cases are built
 in the tests from encoded packets.
+
+## spa/
+
+Four laps of the player, saved as lap files (see `docs/formats/mulap.md`), from a
+time trial at Spa recorded on 16 November 2026 (Xbox, format 2025, Ferrari, dry).
+The driver name is replaced with "Player"; nothing else is changed. About 40 kB each.
+
+| File | Lap time (game) | What is in it |
+|---|---|---|
+| `spa_lap1.mulap` | 1:47.025 | A good lap. |
+| `spa_lap2.mulap` | 1:46.594 | A good lap. |
+| `spa_lap4.mulap` | 1:45.829 | The best lap. |
+| `spa_lap5.mulap` | 1:48.538 | Two mistakes made on purpose: braking early for La Source (turn 1) and lifting through Eau Rouge (turn 2), then a messy rest of the lap. |
+
+Lap 3 is left out: the game cancelled it. Written from the recording with
+`write_lap` after building the traces with `traces_from_recording`.

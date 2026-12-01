@@ -26,6 +26,7 @@ from muretto.telemetry.events import EventTranslator
 from muretto.telemetry.laps import LapTraceBuilder
 from muretto.telemetry.packets import Packet, PacketEvent, PacketSession, Parser
 from muretto.telemetry.receiver import UdpReceiver
+from muretto.telemetry.recording import RecordingWriter
 from muretto.telemetry.state import StateBuilder
 
 if TYPE_CHECKING:
@@ -56,6 +57,8 @@ class TelemetryModule:
         self._open_info: SessionInfo | None = None
         self._announced_uid: int | None = None
         self._last_state: RaceState | None = None
+        # The raw packets, also saved to a file when [telemetry] save_recording is on.
+        self.recording: RecordingWriter | None = None
 
     async def start(self) -> None:
         try:
@@ -68,6 +71,8 @@ class TelemetryModule:
                 exc.strerror or exc,
             )
             raise
+        if self._config.save_recording:
+            self._open_recording()
         self._tasks = [
             asyncio.create_task(self._publish_loop(), name="telemetry-publish"),
             asyncio.create_task(self._event_loop(), name="telemetry-events"),
@@ -80,13 +85,47 @@ class TelemetryModule:
                 await task
         self._tasks = []
         await self.receiver.stop()
+        self._close_recording()
         logger.info(
             "Telemetry stopped: %d packets received, %s",
             self.receiver.stats.packets,
             self.parser.stats,
         )
 
+    def _open_recording(self) -> None:
+        from muretto.telemetry.record import default_path
+
+        path = default_path(self._config.recordings_directory)
+        try:
+            self.recording = RecordingWriter(path)
+        except OSError as exc:
+            logger.error("Recording not saved: cannot write %s (%s)", path, exc.strerror or exc)
+            return
+        logger.info("Saving the raw packets to %s", path)
+
+    def _close_recording(self) -> None:
+        if self.recording is None:
+            return
+        recording, self.recording = self.recording, None
+        try:
+            recording.close()
+        except OSError as exc:
+            logger.error("Recording %s not closed cleanly (%s)", recording.path, exc)
+            return
+        logger.info("Recording saved: %d packets in %s", recording.packets, recording.path)
+
+    def _record(self, data: bytes, timestamp: float) -> None:
+        if self.recording is None:
+            return
+        try:
+            self.recording.write(timestamp, data)
+        except (OSError, ValueError) as exc:
+            # A full disk must not stop the race: stop recording, say so once.
+            logger.error("Recording stopped after %d packets: %s", self.recording.packets, exc)
+            self._close_recording()
+
     def _on_packet(self, data: bytes, timestamp: float) -> None:
+        self._record(data, timestamp)
         packet = self.parser.parse(data)
         if packet is None:
             return

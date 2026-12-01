@@ -41,6 +41,7 @@ from muretto.core.types import (
     LapTrace,
     RacingLine,
     SessionType,
+    TimeTrialLap,
     TractionControl,
     Wheels,
 )
@@ -53,6 +54,7 @@ from muretto.telemetry.packets import (
     LapData,
     MotionEx,
     Packet,
+    PacketCarDamage,
     PacketCarSetups,
     PacketCarStatus,
     PacketCarTelemetry,
@@ -62,6 +64,7 @@ from muretto.telemetry.packets import (
     PacketMotionEx,
     PacketParticipants,
     PacketSession,
+    PacketTimeTrial,
     Parser,
 )
 from muretto.telemetry.packets import (
@@ -104,9 +107,12 @@ _CHANNELS: tuple[tuple[str, str], ...] = (
     ("drs_open", "step"),
     ("ers_store_pct", "linear"),
     ("ers_mode", "step"),
+    ("ers_deployed_mj", "linear"),
+    ("ers_harvested_mj", "linear"),
     ("tyre_surface_temp_c", "linear"),
     ("wheel_slip_ratio", "linear"),
     ("wheel_slip_angle_deg", "linear"),
+    ("wheel_lat_force_n", "linear"),
 )
 _TIME = 0
 # Channels that are None as a whole when no sample of the lap has them.
@@ -114,9 +120,12 @@ _OPTIONAL = {
     "drs_open",
     "ers_store_pct",
     "ers_mode",
+    "ers_deployed_mj",
+    "ers_harvested_mj",
     "tyre_surface_temp_c",
     "wheel_slip_ratio",
     "wheel_slip_angle_deg",
+    "wheel_lat_force_n",
 }
 
 
@@ -147,6 +156,8 @@ class _Lap:
     samples: list[_Sample] = field(default_factory=list)
     published: bool = False
     settled: bool = False
+    sector1_ms: int = 0  # the game's sector times, as last seen during the lap
+    sector2_ms: int = 0
 
 
 @dataclass(slots=True)
@@ -187,6 +198,8 @@ class LapTraceBuilder:
         self._telemetry: PacketCarTelemetry | None = None
         self._status: PacketCarStatus | None = None
         self._setups: PacketCarSetups | None = None
+        self._damage: PacketCarDamage | None = None
+        self._time_trial: PacketTimeTrial | None = None
         self._laps: dict[int, dict[int, _Lap]] = {}  # car -> lap number -> lap
 
     # ----------------------------------------------------------------- packets
@@ -226,6 +239,10 @@ class LapTraceBuilder:
             self._status = packet
         elif isinstance(packet, PacketCarSetups):
             self._setups = packet
+        elif isinstance(packet, PacketCarDamage):
+            self._damage = packet
+        elif isinstance(packet, PacketTimeTrial):
+            self._time_trial = packet
         elif isinstance(packet, PacketSession):
             self._session = packet
         elif isinstance(packet, PacketParticipants):
@@ -276,6 +293,12 @@ class LapTraceBuilder:
             current = laps[number] = _Lap(number, self._context(index))
             for old in [n for n in laps if n < number - 1]:
                 del laps[old]
+        sector1 = lap.sector1_minutes_part * 60_000 + lap.sector1_ms_part
+        sector2 = lap.sector2_minutes_part * 60_000 + lap.sector2_ms_part
+        if sector1 > 0:
+            current.sector1_ms = sector1
+        if sector2 > 0:
+            current.sector2_ms = sector2
         sample = self._sample(index, lap)
         if not current.samples or sample.distance_m > current.samples[-1].distance_m:
             current.samples.append(sample)
@@ -344,11 +367,18 @@ class LapTraceBuilder:
                 else None
             ),
             gamedata.ERS_MODE.get(status.ers_deploy_mode) if status else None,
+            status.ers_deployed_this_lap_j / 1e6 if status else None,
+            (
+                (status.ers_harvested_this_lap_mguk_j + status.ers_harvested_this_lap_mguh_j) / 1e6
+                if status
+                else None
+            ),
             gamedata.wheels(telemetry.tyres_surface_temp_c) if telemetry else None,
             gamedata.wheels(extra.wheel_slip_ratio) if extra else None,
             gamedata.wheels(tuple(math.degrees(a) for a in extra.wheel_slip_angle))
             if extra
             else None,
+            gamedata.wheels(extra.wheel_lat_force) if extra else None,
         )
         return _Sample(
             session_time_s=self._session_time,
@@ -367,6 +397,35 @@ class LapTraceBuilder:
         if setup.front_wing == 0 and setup.rear_wing == 0 and setup.fuel_load_kg == 0:
             return None  # an empty slot, or a car whose setup the game hides
         return setup
+
+    def _rival(self, index: int, session_type: SessionType | None) -> TimeTrialLap | None:
+        """The ghost the time trial shows the player, when the game names one."""
+        rival = self._time_trial.rival if self._time_trial else None
+        if (
+            rival is None
+            or index != self._player_index
+            or session_type is not SessionType.TIME_TRIAL
+            or rival.lap_time_ms <= 0
+        ):
+            return None
+        sectors = (rival.sector1_ms, rival.sector2_ms, rival.sector3_ms)
+        return TimeTrialLap(
+            lap_time_ms=rival.lap_time_ms,
+            sector_times_ms=sectors,
+            team=gamedata.TEAMS.get(rival.team_id),
+            traction_control=bool(rival.traction_control),
+            anti_lock_brakes=bool(rival.anti_lock_brakes),
+            gearbox_assist=bool(rival.gearbox_assist),
+            equal_car_performance=bool(rival.equal_car_performance),
+            custom_setup=bool(rival.custom_setup),
+            valid=bool(rival.valid),
+        )
+
+    def _wear(self, index: int) -> Wheels | None:
+        """Tyre wear of a car now, None if unknown (or hidden by the driver's settings)."""
+        if self._damage is None or self._restricted(index):
+            return None
+        return gamedata.wheels(self._damage.cars[index].tyres_wear_pct)
 
     # ----------------------------------------------------------------- context
 
@@ -416,6 +475,7 @@ class LapTraceBuilder:
             ),
             "tyre_age_laps": status.tyres_age_laps if status else None,
             "fuel_kg": status.fuel_in_tank_kg if status else None,
+            "tyre_wear_start_pct": self._wear(index),
             "assists": assists,
             "setup": _setup(setup) if setup else None,
         }
@@ -438,6 +498,8 @@ class LapTraceBuilder:
                 context[key] = fresh[key]
         if context["session_type"] is None:
             context["session_type"] = SessionType.UNKNOWN
+        # Called on the first sample of the next lap: the wear now is the lap's end.
+        context["tyre_wear_end_pct"] = self._wear(index)
         samples = lap.samples
         driven = [s for s in samples if s.driven]
         biases = {s.brake_bias_pct for s in driven if s.brake_bias_pct is not None}
@@ -451,6 +513,8 @@ class LapTraceBuilder:
                 valid=not samples[-1].invalid,
                 pit_lane=any(s.pit_lane for s in samples),
                 setup_changed=len(biases) > 1 or len(diffs) > 1,
+                sector_times_ms=_sectors(lap, lap_time_ms),
+                time_trial_rival=self._rival(index, context["session_type"]),
                 **context,
             ),
             lap_time_ms / 1000,
@@ -503,6 +567,15 @@ _LATE_KEYS = {
     "track_temp_c",
     "air_temp_c",
 }
+
+
+def _sectors(lap: _Lap, lap_time_ms: int) -> tuple[int, int, int] | None:
+    """The lap's three sectors, the third from the lap time; None if not all seen."""
+    first, second = lap.sector1_ms, lap.sector2_ms
+    third = lap_time_ms - first - second
+    if first <= 0 or second <= 0 or third <= 0:
+        return None
+    return first, second, third
 
 
 def _setup(setup: GameCarSetup) -> CarSetup:

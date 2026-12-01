@@ -41,13 +41,19 @@ _DIGITS: dict[str, int | None] = {
     "drs_open": None,
     "ers_store_pct": 1,
     "ers_mode": None,
+    "ers_deployed_mj": 4,
+    "ers_harvested_mj": 4,
     "tyre_surface_temp_c": 1,
     "wheel_slip_ratio": 4,
     "wheel_slip_angle_deg": 2,
+    "wheel_lat_force_n": 0,
 }
 # Channels every trace has; the others may be missing as a whole.
-_REQUIRED = {"time_s", "speed_kph", "throttle", "brake", "steer", "gear", "x_m", "y_m", "z_m"}
-_WHEELS = ("tyre_surface_temp_c", "wheel_slip_ratio", "wheel_slip_angle_deg")
+_REQUIRED = {"time_s", "speed_kph", "throttle", "brake", "steer", "gear"}
+# Laps from other tools (F1Laps) may come without a trajectory: then every point of
+# x, y and z is missing, and the coach says nothing about the line.
+_POSITION = {"x_m", "y_m", "z_m"}
+_WHEELS = ("tyre_surface_temp_c", "wheel_slip_ratio", "wheel_slip_angle_deg", "wheel_lat_force_n")
 _WHEEL_ORDER = ("front_left", "front_right", "rear_left", "rear_right")
 
 
@@ -102,7 +108,12 @@ def read_lap(path: Path) -> LapFile:
             context=_decode(LapContext, document["context"]),
             step_m=step_m,
             distance_m=tuple(i * step_m for i in range(points)),
-            **{name: _decode_channel(name, channels.get(name)) for name in _DIGITS},
+            **{
+                name: _decode_channel(name, channels.get(name))
+                for name in _DIGITS
+                if name not in _POSITION
+            },
+            **{name: _position(channels.get(name), points) for name in _POSITION},
         )
         origin = document["origin"]
         if origin not in ORIGINS:
@@ -129,6 +140,12 @@ def _encode_channel(name: str, values: tuple[Any, ...] | None) -> list[Any] | No
     if digits is None:
         return list(values)
     return [None if v is None else round(v, digits) for v in values]
+
+
+def _position(values: list[Any] | None, points: int) -> tuple[float | None, ...]:
+    if values is None:
+        return (None,) * points
+    return tuple(None if v is None else float(v) for v in values)
 
 
 def _decode_channel(name: str, values: list[Any] | None) -> tuple[Any, ...] | None:
@@ -179,6 +196,8 @@ def _decode_value(hint: Any, value: Any) -> Any:
         return hint(value)
     if isinstance(hint, type) and dataclasses.is_dataclass(hint):
         return _decode(hint, value)
+    if typing.get_origin(hint) is tuple:
+        return tuple(value)
     if hint is float:
         return float(value)
     if hint is int:

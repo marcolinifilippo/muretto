@@ -28,7 +28,7 @@ Un oggetto JSON in UTF-8, compresso con gzip:
 - `origin`: `recorded` (guidato su questo computer) oppure `imported` (di qualcun altro).
 - `saved_at`: tempo Unix in secondi.
 - `points` punti della griglia, uno ogni `step_m` metri dalla linea: `distance_m[i] = i * step_m`. Le distanze non si scrivono.
-- `context`: i campi di `LapContext`, con gli stessi nomi. Gli enum si scrivono col loro valore (`"qualifying"`, `"soft"`), `assists` e `setup` come oggetti con i campi di `Assists` e `CarSetup`, un `Wheels` come oggetto con `front_left`, `front_right`, `rear_left`, `rear_right`. Chi legge ignora le chiavi che non conosce.
+- `context`: i campi di `LapContext`, con gli stessi nomi. Gli enum si scrivono col loro valore (`"qualifying"`, `"soft"`), `assists` e `setup` come oggetti con i campi di `Assists` e `CarSetup`, un `Wheels` come oggetto con `front_left`, `front_right`, `rear_left`, `rear_right`. Chi legge ignora le chiavi che non conosce. Una chiave che manca vale `null`: i giri salvati prima del 17 novembre 2026 non hanno `tyre_wear_start_pct` e `tyre_wear_end_pct`, e si leggono con l'usura sconosciuta.
 - `channels`: una lista per canale, lunga `points`:
 
 | Canale | Valori | Decimali |
@@ -42,11 +42,13 @@ Un oggetto JSON in UTF-8, compresso con gzip:
 | `drs_open` | vero o falso | |
 | `ers_store_pct` | da 0 a 100 | 1 |
 | `ers_mode` | `none`, `medium`, `hotlap`, `overtake` | |
+| `ers_deployed_mj`, `ers_harvested_mj` | energia spesa e recuperata dalla linea, MJ (dal 17 novembre 2026; nei file di prima manca e vale `null`) | 4 |
 | `tyre_surface_temp_c` | °C, per ruota | 1 |
 | `wheel_slip_ratio` | per ruota: 0 rotola, sotto 0 blocca, sopra 0 pattina | 4 |
 | `wheel_slip_angle_deg` | gradi, per ruota | 2 |
+| `wheel_lat_force_n` | newton, per ruota (dal 17 novembre 2026; nei file di prima manca e vale `null`) | 0 |
 
-Un valore per ruota è una lista di quattro numeri nell'ordine anteriore sinistra, anteriore destra, posteriore sinistra, posteriore destra. Un valore mancante è `null`; un canale che il gioco non ha mandato per quell'auto è `null` per intero. I primi nove canali ci sono sempre come liste.
+Un valore per ruota è una lista di quattro numeri nell'ordine anteriore sinistra, anteriore destra, posteriore sinistra, posteriore destra. Un valore mancante è `null`; un canale che il gioco non ha mandato per quell'auto è `null` per intero. I primi sei canali (da `time_s` a `gear`) ci sono sempre come liste. `x_m`, `y_m`, `z_m` possono essere `null` per intero in un giro preso da un altro programma (per esempio F1Laps) che non ha la traiettoria: muretto lo legge con tutti i punti mancanti e per quel giro non dice nulla sulla traiettoria.
 
 Un giro del pilota pesa circa 45 kB, uno di un'altra auto (senza slittamento) circa 20 kB.
 

@@ -27,6 +27,9 @@ publish_hz = 5
 ptt_action = 1
 # Folder for sessions saved by "muretto record", relative to where muretto is started.
 recordings_directory = "recordings"
+# Also save the raw packets to a recording there while "muretto run" is running, as
+# "muretto record" does (the two cannot run together: they listen on the same port).
+save_recording = false
 
 [system]
 # Windows only: lower muretto's priority so the game always gets the processor first.
@@ -189,3 +192,10 @@ max_library_mb = 200
 # Laps of the other cars: "best" keeps each car's best clean lap of a session,
 # "all" every lap, "none" nothing. The player's laps are always kept.
 save_other_cars = "best"
+# At the end of each of your laps the coach names the corner that cost the most
+# time, if it is worth at least min_loss_s seconds. In races at low priority.
+speak_in_race = true
+min_loss_s = 0.15
+# Compare with a lap halfway between your best and the reference (or the
+# session's fastest lap): a nearer target, to close the gap a step at a time.
+progressive = false

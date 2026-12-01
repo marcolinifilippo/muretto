@@ -1,0 +1,121 @@
+# Frasi del coach di guida (area 9). Formato: src/muretto/core/catalog.py.
+# Le tabelle coach.lap_* sono eventi coach.* (docs/CONTRACTS.md, sezione 14): il
+# consiglio di fine giro. Le domande sulla guida passano dagli strumenti del coach
+# (coach/tools.py), con le parole del modello.
+
+[terms.cause]
+brakes_early = "freni troppo presto"
+overshoots = "arrivi lungo e passi piano"
+slow_apex = "sei lento a centro curva"
+late_throttle = "torni tardi sul gas"
+slow_exit = "esci piano"
+line = "prendi un'altra traiettoria"
+less_energy = "spendi meno energia elettrica in uscita"
+
+brakes_soft = "freni troppo piano"
+lift = "alzi il piede dove si può stare in pieno"
+lockup = "blocchi in frenata"
+
+[terms.reference]
+chosen = "il riferimento scelto"
+fastest = "il tuo giro più veloce"
+ideal = "il tuo giro ideale"
+best = "il tuo giro migliore"
+progressive = "un giro a metà strada verso il riferimento"
+
+[terms.impact_at]
+braking = "in frenata"
+apex = "a centro curva"
+exit = "in uscita"
+straight = "sul rettilineo"
+
+[terms.through]
+"0" = "in quella curva"
+"1" = "fino alla curva dopo"
+"2" = "fino a due curve dopo"
+"3" = "fino a tre curve dopo"
+"4" = "per quattro curve e oltre"
+
+# Con chi ti confronto: detto quando il riferimento cambia.
+[coach.reference_driver]
+variants = [
+    "Ti confronto con {driver}, giro da {lap_time}.",
+    "Riferimento: il giro di {driver}, {lap_time}.",
+]
+
+[coach.reference_progressive]
+variants = ["Obiettivo a metà strada verso {driver}: un giro da {lap_time}."]
+
+[coach.reference_own]
+variants = ["Ti confronto con {reference}."]
+
+# L'errore del giro in tre passi: problema, impatto, quanto costa (coach.mistake.<causa>).
+
+[coach.mistake.brakes_early]
+variants = [
+    "Alla {corner} freni {brake_m:.0f} metri prima: {impact_kph:.0f} all'ora in meno {impact_at}, {cost_s:.1f} persi {through}.",
+    "Curva {corner}, freni con {brake_m:.0f} metri di anticipo: {impact_kph:.0f} all'ora in meno {impact_at}, {cost_s:.1f} persi {through}.",
+]
+
+[coach.mistake.overshoots]
+variants = [
+    "Alla {corner} freni {brake_m:.0f} metri dopo e arrivi lungo: {impact_kph:.0f} all'ora in meno {impact_at}, {cost_s:.1f} persi {through}.",
+]
+
+[coach.mistake.brakes_soft]
+variants = [
+    "Alla {corner} freni piano, {pressure_pct:.0f} per cento in meno: {impact_kph:.0f} all'ora in meno {impact_at}, {cost_s:.1f} persi {through}.",
+]
+
+[coach.mistake.lockup]
+variants = [
+    "Alla {corner} blocchi la gomma {wheel} in frenata: {impact_kph:.0f} all'ora in meno {impact_at}, {cost_s:.1f} persi {through}.",
+]
+
+[coach.mistake.slow_apex]
+variants = [
+    "Alla {corner} sei lento a centro curva: {impact_kph:.0f} all'ora in meno {impact_at}, {cost_s:.1f} persi {through}.",
+]
+
+[coach.mistake.late_throttle]
+variants = [
+    "Alla {corner} torni sul gas {throttle_m:.0f} metri dopo: {impact_kph:.0f} all'ora in meno {impact_at}, {cost_s:.1f} persi {through}.",
+]
+
+[coach.mistake.slow_exit]
+variants = [
+    "Alla {corner} esci piano: {impact_kph:.0f} all'ora in meno {impact_at}, {cost_s:.1f} persi {through}.",
+]
+
+[coach.mistake.line]
+variants = [
+    "Alla {corner} prendi un'altra traiettoria, {line_m:.0f} metri più in là: {impact_kph:.0f} all'ora in meno {impact_at}, {cost_s:.1f} persi {through}.",
+]
+
+[coach.mistake.lift]
+variants = [
+    "Alla {corner} alzi il piede per {lift_m:.0f} metri dove si può stare in pieno: {impact_kph:.0f} all'ora in meno {impact_at}, {cost_s:.1f} persi {through}.",
+]
+
+[coach.mistake.less_energy]
+variants = [
+    "Alla {corner} spendi {energy_mj:.1f} megajoule in meno del riferimento: {impact_kph:.0f} all'ora in meno {impact_at}, {cost_s:.1f} persi {through}.",
+]
+
+[coach.mistake.unknown]
+variants = [
+    "Alla {corner}: {impact_kph:.0f} all'ora in meno {impact_at}, {cost_s:.1f} persi {through}.",
+]
+
+# Senza un errore da seguire: la curva che costa di più.
+[coach.lap_loss]
+variants = [
+    "Curva {corner}, perdi {loss_s:.1f}: {cause}.",
+    "Alla {corner} lasci {loss_s:.1f}, {cause}.",
+]
+
+[coach.lap_loss_time]
+variants = [
+    "Curva {corner}, perdi {loss_s:.1f}.",
+    "Alla {corner} lasci {loss_s:.1f} sul riferimento.",
+]

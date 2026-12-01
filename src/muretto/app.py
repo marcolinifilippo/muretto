@@ -22,15 +22,16 @@ from muretto.core.config import Config
 
 logger = logging.getLogger(__name__)
 
-# Areas with a runtime module, in start order: producers of state first.
+# Areas with a runtime module, in start order: producers of state first. The coach
+# comes before the conversation, which offers the coach's tools to the model.
 RUNTIME_AREAS = (
     "telemetry",
     "strategy",
     "radio",
+    "coach",
     "conversation",
     "dashboard",
     "report",
-    "coach",
 )
 # Areas that may add subcommands.
 CLI_AREAS = (*RUNTIME_AREAS, "sim", "setup")

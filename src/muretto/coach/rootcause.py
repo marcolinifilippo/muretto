@@ -26,6 +26,9 @@ from dataclasses import dataclass, replace
 from muretto.coach.compare import LIFT, CornerResult, LapComparison, _lifting
 from muretto.core.types import LapTrace
 
+IMPACT_AT = ("braking", "apex", "exit", "straight")
+APEX_M = 40.0  # this close to the apex is "apex"
+EXIT_M = 150.0  # up to this far after the apex is "exit", then "straight"
 LEAD_M = 100.0  # a stretch opening this close before a corner belongs to that corner
 
 
@@ -49,6 +52,10 @@ class Mistake:
     exit_speed_kph: float | None  # impact: exit speed, lap minus reference
     corners: tuple[str, ...]  # the corners the stretch runs through, the first included
     result: CornerResult  # the corner where it started
+    # Impact: the most speed the lap gives away in the stretch, and where (one of
+    # IMPACT_AT): braking, apex, exit or straight, measured from the corner's apex.
+    impact_kph: float | None = None
+    impact_at: str | None = None
 
     @property
     def length_m(self) -> float:
@@ -189,6 +196,7 @@ def _mistake(
         label, cause = result.corner.label, result.cause
         min_speed = _minus(result.lap.min_speed_kph, result.reference.min_speed_kph)
         exit_speed = _minus(result.lap.exit_speed_kph, result.reference.exit_speed_kph)
+    impact_kph, impact_at = _impact(comparison, position, start, end, cause == LIFT)
     through = [label]
     for index in sorted(starts):
         name = comparison.corners[starts[index]].corner.label
@@ -204,7 +212,34 @@ def _mistake(
         exit_speed_kph=exit_speed,
         corners=tuple(through),
         result=result,
+        impact_kph=impact_kph,
+        impact_at=impact_at,
     )
+
+
+def _impact(
+    comparison: LapComparison, position: int, start: int, end: int, lift: bool
+) -> tuple[float | None, str | None]:
+    lap, reference = comparison.lap, comparison.reference.laps[position]
+    worst, at = None, None
+    for k in range(start, end + 1):
+        a, b = lap.speed_kph[k], reference.speed_kph[k]
+        if a is not None and b is not None and (worst is None or b - a > worst):
+            worst, at = b - a, k
+    if worst is None or at is None or worst <= 0:
+        return None, None
+    if lift:
+        return worst, "straight"
+    offset = at * lap.step_m - comparison.corners[position].corner.apex_m
+    if offset < -APEX_M:
+        where = "braking"
+    elif offset <= APEX_M:
+        where = "apex"
+    elif offset <= EXIT_M:
+        where = "exit"
+    else:
+        where = "straight"
+    return worst, where
 
 
 def _time(trace: LapTrace, k: int) -> float:

@@ -68,3 +68,10 @@ def test_spa_a_slow_pouhon_carries_on_to_the_next_corners(spa):
     assert first.corner == "10" and first.min_speed_kph < -40
     assert first.corners[:3] == ("10", "11", "12-13")
     assert first.cost_s > 0.6
+
+
+def test_spa_the_impact_of_each_mistake(spa):
+    found = {m.corner: m for m in mistakes(spa[5])}
+    assert found["10"].impact_at == "apex" and found["10"].impact_kph > 40
+    assert found["1"].impact_at == "braking" and found["1"].impact_kph > 30
+    assert found["2"].impact_at == "straight" and found["2"].impact_kph > 20

@@ -312,11 +312,19 @@ PR in bozza marcolinifilippo/muretto#14 (fasi B e F minima, con `main` unito il 
 - Provato con i test (pacchetti veri mandati in UDP al modulo: il file riletto è uguale; niente file a chiave spenta; cartella non scrivibile). Non ancora provato con la console.
 - 1424 test verdi.
 
+**Fatto** (fase D, passo D2, 1/12):
+
+- `coach/energy.py`: `energy_map(giro, mappa)` per ogni tratto batteria a inizio, fine e minima, MJ spesi e recuperati (dai contatori del gioco; il tratto che passa dal traguardo somma i due pezzi e per la batteria finisce sulla linea), metri per modalità, metri in pieno a batteria vuota (sotto 2%); per il giro spesi, recuperati, batteria all'inizio e sulla linea, dove finisce il limite di 4 MJ. Anche per le auto dell'IA.
+- Qualifica di Silverstone: 4,00 MJ spesi, limite finito a 5760 m (dentro Club); più energia nel tratto della 14 (0,94 MJ, 595 m in modalità sorpasso). Gara, giro 4: batteria a 0 nel tratto della 14, 320 m in pieno senza spinta elettrica.
+- **Prova a tempo di Spa: batteria sempre al 100% e contatori a 0, modalità sempre hotlap**: il gioco non simula l'energia. `LapEnergy.simulated` è falso in quel caso e il coach non dovrà dire nulla.
+- 1429 test verdi.
+
 **Da fare**:
 
-1. Provare il coach dal vivo con `muretto run`, `save_recording = true`, voce e modello veri.
-2. Fase D dal passo D2, poi E (regolazioni dal volante).
-3. Fase C: verificare sulla registrazione di Filippo (almeno 10 giri con la stessa mescola, gentili e aggressivi) con `muretto coach tyres`; ritarare `TyreLimits` se serve.
+1. Fase D3: regole sugli usi poco redditizi e causa "meno energia" (vedi il piano della fase D). Poi D4 (scoperte `energy`, catalogo, CONTRACTS) e D5 (`muretto coach energy`).
+2. Provare il coach dal vivo con `muretto run`, `save_recording = true`, voce e modello veri.
+3. Fase E (regolazioni dal volante).
+4. Fase C: verificare sulla registrazione di Filippo (almeno 10 giri con la stessa mescola, gentili e aggressivi) con `muretto coach tyres`; ritarare `TyreLimits` se serve.
 
 **Dubbi aperti**:
 

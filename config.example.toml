@@ -27,6 +27,9 @@ publish_hz = 5
 ptt_action = 1
 # Folder for sessions saved by "muretto record", relative to where muretto is started.
 recordings_directory = "recordings"
+# Also save the raw packets to a recording there while "muretto run" is running, as
+# "muretto record" does (the two cannot run together: they listen on the same port).
+save_recording = false
 
 [logging]
 # DEBUG, INFO, WARNING or ERROR.

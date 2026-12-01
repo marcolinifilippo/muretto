@@ -23,7 +23,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
-from muretto.coach.compare import LIFT, CornerResult, LapComparison
+from muretto.coach.compare import LIFT, CornerResult, LapComparison, _lifting
 from muretto.core.types import LapTrace
 
 LEAD_M = 100.0  # a stretch opening this close before a corner belongs to that corner
@@ -65,14 +65,22 @@ def mistakes(comparison: LapComparison, limits: ChainLimits | None = None) -> li
     starts = {_index(r.corner.entry_m, lap): p for p, r in enumerate(comparison.corners)}
     settle = max(1, round(limits.settle_m / lap.step_m))
     lead = round(LEAD_M / lap.step_m)
+    first_entry = _index(comparison.corners[0].corner.entry_m, lap)
     found: list[Mistake] = []
     k, size, floor = 0, len(lap), 0
     while k < size:
         if not _slower(lap, comparison.reference.laps[owners[k]], k, limits):
             k += 1
             continue
-        # Slower just before a corner (braking early for it): that corner's mistake.
-        position = next((starts[e] for e in sorted(starts) if k <= e <= k + lead), owners[k])
+        # Slower just before a corner while braking or lifting for it (braking early):
+        # that corner's mistake. Still on full throttle, or before the apex of the
+        # corner the point belongs to, it is that corner's.
+        position = owners[k]
+        corner = comparison.corners[position].corner
+        # From the line to the first corner the last tract goes on, past its apex.
+        past_apex = k * lap.step_m > corner.apex_m or k < first_entry
+        if past_apex and _lifting(lap, k):
+            position = next((starts[e] for e in sorted(starts) if k <= e <= k + lead), position)
         reference = comparison.reference.laps[position]
         if not _slower(lap, reference, k, limits):
             k += 1

@@ -114,7 +114,7 @@ Versioni ridotte entrano nei dati di prova, come per l'area 1.
 
 ## Registro
 
-Aggiornato il 17 novembre 2026, ramo `area/09-coach`, worktree `../muretto-coach`. **Fase A finita e unita in `main` (PR #11)**. Fase B verificata a Spa e soglie tarate. F minima scritta, non provata dal vivo. Nulla spinto dopo la PR #11. Poi C, D, E.
+Aggiornato il 1 dicembre 2026, ramo `area/09-coach`, worktree `../muretto-coach`. **Fase A finita e unita in `main` (PR #11)**. Fase B verificata a Spa e soglie tarate. F minima scritta, non provata dal vivo. Nulla spinto dopo la PR #11. Poi C, D, E.
 
 **Decisioni di Filippo del 1/12/2026** (in quest'ordine; D2 ed E solo dopo):
 
@@ -270,9 +270,19 @@ PR in bozza marcolinifilippo/muretto#14 (fasi B e F minima, con `main` unito il 
 - I contatori del gioco a volte scendono di 1 kJ (arrotondamenti): trascurabile, chi li usa non deve contare su una salita perfetta.
 - Verifica: giro di qualifica di Leclerc nel campione, 4,00 MJ spesi e 4,71 recuperati; nella gara intera i valori di fine giro tornano con quelli del gioco. 1322 test verdi.
 
+**Fatto** (decisione 1 del 1/12, allineamento):
+
+- `main` unito (tool calling di `fix/strumenti`, storia dei giri): nei due conflitti (`conversation/module.py` e il suo test) tenuta la versione di `main`.
+- `conversation:` tolto `conversation/coaching.py` (con `topic()`, `LOSSES`, `DRIVING` e la risposta locale) e il suo test: la conversazione è di nuovo uguale a `main`. Tolte dal catalogo le frasi `coach.answer_*`, `coach.finding*` e `[terms.reference]`; restano `coach.lap_loss*` per il consiglio di fine giro, che non cambia.
+- `coach/tools.py`: due strumenti per il modello, registrati con `conversation.tools.register` all'import. `coach_lap_losses` (le tre perdite più care con causa, misure contro il riferimento e bloccaggi o pattinamenti; con chi è il confronto: tipo, pilota e giro) e `coach_corner_detail` (argomento `corner`: "15", "curva 13" trova "12-13", "2" a Spa trova il rilascio di Eau Rouge; misure del giro e del riferimento, tempo in ingresso e in uscita, gomme ruota per ruota). Leggono `coach.tools.latest`, che `CoachModule` aggiorna dopo ogni giro confrontato (`SessionCoach.last_comparison`). Nomi non `coach_corner`: lo usa già un test di `main` per l'aggancio.
+- `app.py`: il coach parte prima della conversazione (che costruisce il registro degli strumenti quando nasce).
+- `muretto ask eval`: scenario `coach` (un giro finto che frena 20 m prima alla 1 e blocca l'anteriore destra, `coach.tools.use_sample()`) e tre domande. Col modello vero (Groq, 1/12): tutte e tre passano e chiamano lo strumento giusto; il modello però arrotonda male i secondi ("un terzo di secondo" per 0,13) e una volta ha detto "posteriore" per l'anteriore, corretto mettendo i bloccaggi per esteso nel risultato. Il limite al minuto del piano gratuito si raggiunge facendo le domande di fila.
+- 1385 test verdi.
+
 **Da fare**:
 
-1. Quando il tool calling è in `main`: vedi la decisione del 17/11 qui sopra.
+1. Decisione 2 del 1/12 (causa principale), poi 3, 4, 5, poi D2 ed E.
+2. (vecchio) Quando il tool calling è in `main`: vedi la decisione del 17/11 qui sopra.
 2. Provare la F minima dal vivo con `muretto run` (voce e modello veri). `muretto run` non salva la registrazione grezza e non può girare insieme a `muretto record` (stessa porta): da decidere se aggiungere a `muretto run` il salvataggio della registrazione (tocca `telemetry/`).
 3. Fase C: verificare sulla registrazione di Filippo (almeno 10 giri con la stessa mescola, in prova libera o in gara, alternando giri gentili e aggressivi) con `muretto coach tyres`; ritarare `TyreLimits` se serve. Fase D dal passo D2; poi E (regolazioni dal volante), ognuna con le sue scoperte nel riassunto e nel consiglio di fine giro.
 

@@ -3,7 +3,8 @@
 The device is chosen by name from the configuration: an exact name wins, otherwise
 a unique case-insensitive part of a name is enough ("AirPods", "External").
 ``play`` writes in short blocks so ``stop`` from another thread cuts it off
-within about 50 ms.
+within about 50 ms. A ``stop`` that arrives before ``play`` starts cancels that
+clip: the request is kept until the next ``play`` consumes it.
 """
 
 from __future__ import annotations
@@ -82,7 +83,18 @@ class LocalOutput:
         self._stop = threading.Event()
 
     def play(self, audio: AudioClip) -> None:
-        self._stop.clear()
+        # A stop() that came before this call is for this clip: honour it. Clearing
+        # the flag here would lose a stop sent between "message announced" and
+        # "clip started", and the radio would talk over the driver.
+        if self._stop.is_set():
+            self._stop.clear()
+            return
+        try:
+            self._play(audio)
+        finally:
+            self._stop.clear()  # a request left over must not hit the next clip
+
+    def _play(self, audio: AudioClip) -> None:
         frame_bytes = 2 * audio.channels
         block = max(frame_bytes, int(audio.sample_rate_hz * BLOCK_S) * frame_bytes)
         try:

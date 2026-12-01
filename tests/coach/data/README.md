@@ -41,3 +41,14 @@ The driver name is replaced with "Player"; nothing else is changed. About 40 kB 
 
 Lap 3 is left out: the game cancelled it. Written from the recording with
 `write_lap` after building the traces with `traces_from_recording`.
+
+## monaco_time_trial.murec.gz
+
+Time trial at Monaco, 1 December 2026, cut from `recordings/20261201-193705.murec.gz`
+with `make_timetrial_sample.py` (135 s, 1.3 MB). It holds the end of lap 3, which the
+driver restarted twice (at 2855 m and at 270 m), and the start of lap 4.
+
+A restart in a time trial keeps the lap number. The lap timer goes to zero, the car
+is put on a run-up of 543 m before the line (lap distance 2780 to 3323, timer still
+zero) and the lap begins again at the line. The lap is 74.158 s, 665 points. Before
+the fix in `telemetry/laps.py` the run-up was kept and the lap itself dropped.

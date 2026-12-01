@@ -12,6 +12,7 @@ from muretto.telemetry import packets as p
 from muretto.telemetry.laps import LapTraceBuilder, traces_from_recording
 
 SAMPLE = Path(__file__).parents[1] / "coach" / "data" / "silverstone_laps.murec.gz"
+TIME_TRIAL_SAMPLE = Path(__file__).parents[1] / "coach" / "data" / "monaco_time_trial.murec.gz"
 FLYING_LAPS_MS = {19: 89_905, 3: 92_087, 18: 91_387}  # see tests/coach/data/README.md
 
 
@@ -405,3 +406,95 @@ def test_the_time_trial_rival_is_taken_from_the_time_trial_packet():
     assert found.traction_control is True and found.anti_lock_brakes is False
     assert builder._rival(0, SessionType.RACE) is None
     assert builder._rival(5, SessionType.TIME_TRIAL) is None  # only the player's laps
+
+
+# ------------------------------------------------------- restarts in a time trial
+
+
+def test_a_restarted_lap_of_the_real_time_trial_is_whole():
+    """Monaco, 1 December 2026. Lap 3 was restarted twice, once at 2855 m and once at
+    270 m: each time the timer went to zero with the same lap number and the car was
+    put on a run-up of 543 m before the line (distance 2780 to 3323, timer at zero)."""
+    laps = list(traces_from_recording(TIME_TRIAL_SAMPLE))
+    assert [(t.context.lap, t.context.lap_time_ms) for t in laps] == [(3, 74_158)]
+    trace = laps[0]
+    assert trace.context.session_type is SessionType.TIME_TRIAL
+    assert trace.complete and len(trace) == 665 and trace.distance_m[-1] == 3320.0
+    assert trace.time_s[0] == 0.0 and 74.0 < trace.time_s[-1] <= 74.158
+    # Time only goes forward: nothing of the run-up (timer at zero) is left at the end.
+    assert all(b > a for a, b in zip(trace.time_s, trace.time_s[1:], strict=False))
+    assert 25 < min(trace.speed_kph) < 60 and max(trace.speed_kph) > 250  # the hairpin
+
+
+def _restart(states, at, *, run_up_from, again_after=None):
+    """The states of ``Drive`` with a restart after the ``at``-th: the timer goes to
+    zero, the car sits on a run-up (distance ``run_up_from`` to the line, timer at
+    zero) and the lap begins again, with the same number. ``again_after`` is the
+    number of run-up samples after which the driver restarts a second time."""
+    before = states[:at]
+    first = states[0]
+    shift = before[-1]["session_time_s"] + 1 / HZ
+    run_up_samples = round((TRACK_M - run_up_from) / SPEED_MPS * HZ)
+
+    def run_up(n):
+        return [
+            {
+                **first,
+                "session_time_s": 0,
+                "distance_m": run_up_from + i * SPEED_MPS / HZ,
+                "lap_time_ms": 0,
+            }
+            for i in range(n)
+        ]
+
+    out = list(before)
+    if again_after is not None:
+        out += run_up(again_after)
+    out += run_up(run_up_samples)
+    out += [dict(state) for state in states]  # the lap again, from the line
+    time = shift
+    for state in out[len(before) :]:
+        state["session_time_s"] = time
+        time += 1 / HZ
+    return out
+
+
+def test_a_restart_gives_the_same_lap_as_a_clean_one():
+    clean = player(build(packets(Drive(laps=2).states()))[0])
+    states = list(Drive(laps=1).states())
+    redo = _restart(states, 240, run_up_from=800.0)  # restart at 600 m
+    traces, _ = build(packets(redo + _after(redo, states)))
+    _assert_same_drive(player(traces)[0], clean[0])
+
+
+def test_a_second_restart_on_the_run_up_changes_nothing():
+    clean = player(build(packets(Drive(laps=2).states()))[0])
+    states = list(Drive(laps=1).states())
+    redo = _restart(states, 240, run_up_from=800.0, again_after=15)
+    traces, _ = build(packets(redo + _after(redo, states)))
+    _assert_same_drive(player(traces)[0], clean[0])
+
+
+def _assert_same_drive(trace, clean):
+    assert trace.complete and trace.context.lap == 1 and trace.context.lap_time_ms == 20_000
+    assert trace.distance_m == clean.distance_m
+    assert trace.time_s == pytest.approx(clean.time_s)
+    assert trace.speed_kph == clean.speed_kph
+
+
+def _after(redo, states):
+    """The first seconds of lap 2, so that lap 1 is published."""
+    time = redo[-1]["session_time_s"]
+    nxt = []
+    for n in range(1, 21):
+        nxt.append(
+            {
+                **states[-1],
+                "session_time_s": time + n / HZ,
+                "lap": 2,
+                "distance_m": n * SPEED_MPS / HZ,
+                "lap_time_ms": round(n / HZ * 1000),
+                "last_lap_ms": round(LAP_S * 1000),
+            }
+        )
+    return nxt

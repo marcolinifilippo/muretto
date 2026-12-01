@@ -16,7 +16,11 @@ What the real data taught us (see tests/coach/data/README.md):
   aids and settings (ABS on, full traction control, differential at 90): those
   samples do not count for the lap's aids, setup or ``setup_changed``. The game
   keeps driving for a few hundred metres after the pit exit and no field says when
-  it hands back the car, so on a lap with ``pit_lane`` those may still be the game's.
+  it hands back the car, so on a lap with ``pit_lane`` those may still be the game's;
+- a restart in a time trial keeps the lap number: the lap timer goes back to zero,
+  the car is put on a run-up before the line (at Monaco 543 m, distance 2780 to 3323,
+  timer still zero) and the lap begins again at the line. What was driven before the
+  restart and the run-up are not part of the lap.
 
 Missing data stays missing: a grid point with no sample close enough on both sides
 is None, and a lap seen for less than ``min_coverage`` of its length is dropped.
@@ -79,6 +83,7 @@ MAX_GAP_M = 25.0
 MIN_COVERAGE = 0.5  # share of the grid that must be known to publish a lap
 _REWIND_S = 1.0  # as in state.py: the clock going back this much is a flashback
 _START_TIMER_S = 1.0  # a first sample later than this into the lap did not see the line
+_RESTART_S = 1.0  # the lap timer going back this much within a lap is a restart
 _EMPTY_SLOT = 0  # LapData.result_status
 _IN_GARAGE = 0  # LapData.driver_status
 _GEARBOX_AUTOMATIC = 3
@@ -158,6 +163,7 @@ class _Lap:
     settled: bool = False
     sector1_ms: int = 0  # the game's sector times, as last seen during the lap
     sector2_ms: int = 0
+    waiting_for_line: bool = False  # restarted: on the run-up, the timer has not started
 
 
 @dataclass(slots=True)
@@ -299,6 +305,13 @@ class LapTraceBuilder:
             current.sector1_ms = sector1
         if sector2 > 0:
             current.sector2_ms = sector2
+        timer_s = lap.current_lap_time_ms / 1000
+        if current.samples and timer_s < current.samples[-1].values[_TIME] - _RESTART_S:
+            self._restart(index, current)
+        if current.waiting_for_line:
+            if timer_s <= 0:
+                return trace
+            current.waiting_for_line = False
         sample = self._sample(index, lap)
         if not current.samples or sample.distance_m > current.samples[-1].distance_m:
             current.samples.append(sample)
@@ -306,6 +319,14 @@ class LapTraceBuilder:
                 current.context = self._context(index)
                 current.settled = True
         return trace
+
+    def _restart(self, index: int, lap: _Lap) -> None:
+        """The driver restarted the lap (time trial): forget it, and the run-up too."""
+        lap.samples.clear()
+        lap.settled = False
+        lap.sector1_ms = lap.sector2_ms = 0
+        lap.waiting_for_line = True
+        lap.context = self._context(index)
 
     def _rewind(self, session_time_s: float) -> None:
         """A flashback: forget what happened after the time the game went back to."""

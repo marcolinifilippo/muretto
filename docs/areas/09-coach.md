@@ -288,13 +288,21 @@ PR in bozza marcolinifilippo/muretto#14 (fasi B e F minima, con `main` unito il 
 - `muretto coach review` mostra gli errori (`--corners` per le perdite curva per curva come prima); `coach_lap_losses` li dà per primi, con dove comincia, dove si torna al passo e le curve attraversate.
 - 1390 test verdi. Un test della radio (`test_non_critical_waits_for_a_straight`) è fallito una volta su una suite lenta (110 s) e passa da solo e alla ripetizione: dipende dai tempi.
 
+**Fatto** (decisione 3 del 1/12, un solo errore per giro):
+
+- Errore del giro = il più costoso di `mistakes()`. Impatto: la velocità persa al massimo nel tratto e dove (`braking`, `apex`, `exit`, `straight`, misurato dall'apice della curva; `straight` per un rilascio).
+- Scoperta `mistake` in testa al `CoachSummary` (problema con la sua cifra, impatto, costo, curve attraversate) e prima riga del testo per il modello. CONTRACTS sezione 14 (`core:`).
+- Consiglio di fine giro: evento `coach.mistake.<causa>`, una frase per causa in tre passi, per esempio "Alla 5-6 blocchi la gomma anteriore destra in frenata: 16 all'ora in meno in uscita, 0.4 persi fino a due curve dopo." Tabelle `[terms.impact_at]` e `[terms.through]` (quante curve dopo: da "in quella curva" a "per quattro curve e oltre"); la gomma usa `[terms.wheel]` della strategia. Senza la cifra della causa: `coach.mistake.unknown`. `coach.lap_loss*` resta solo per un giro senza errore da seguire.
+- `coach_lap_losses` dà solo l'errore (problema, impatto, conseguenza) e quanti altri ce ne sono. Eval col modello vero: le tre domande passano e i numeri ora sono quelli giusti.
+- Spa dal vivo (SessionCoach giro per giro): giro 2 zitto (0,14 s, sotto 0,15), giro 3 "Curva 10, freni con 30 metri di anticipo...", giro 4 zitto, giro 5 "Alla 10 sei lento a centro curva: 49 all'ora in meno a centro curva, 0.7 persi fino a tre curve dopo." **Nel giro 5 la radio non dice più La Source né Eau Rouge**: il Pouhon trascinato per tre curve costa di più (0,73 contro 0,57 e 0,51).
+- 1413 test verdi.
+
 **Da fare**:
 
-1. Decisione 3: un solo errore per giro (il più costoso di `mistakes`), in tre passi (problema, impatto, conseguenza con i secondi), per il consiglio di fine giro e per `coach_lap_losses`.
-2. Decisione 4: riferimenti (il più veloce con dati completi tra IA, compagno e propri; progressivo; fantasma della prova a tempo come solo tempo per settore; giri senza traiettoria).
-3. Decisione 5: salvataggio della registrazione grezza in `muretto run`, attivabile da configurazione. Poi provare il coach dal vivo con voce e modello veri.
-4. Fase D dal passo D2, poi E (regolazioni dal volante).
-5. Fase C: verificare sulla registrazione di Filippo (almeno 10 giri con la stessa mescola, gentili e aggressivi) con `muretto coach tyres`; ritarare `TyreLimits` se serve.
+1. Decisione 4: riferimenti (il più veloce con dati completi tra IA, compagno e propri; progressivo; fantasma della prova a tempo come solo tempo per settore; giri senza traiettoria).
+2. Decisione 5: salvataggio della registrazione grezza in `muretto run`, attivabile da configurazione. Poi provare il coach dal vivo con voce e modello veri.
+3. Fase D dal passo D2, poi E (regolazioni dal volante).
+4. Fase C: verificare sulla registrazione di Filippo (almeno 10 giri con la stessa mescola, gentili e aggressivi) con `muretto coach tyres`; ritarare `TyreLimits` se serve.
 
 **Dubbi aperti**:
 

@@ -6,8 +6,7 @@ Flow for one question:
 2. The audio is transcribed (in a thread). Empty text: "didn't get that".
 3. A local answer from the race state if the question is a common one,
    otherwise the language model with the race brief. Each finished sentence
-   goes to the radio as soon as it is complete. Questions about the driving use
-   the coach's summary instead (see ``coaching.py``).
+   goes to the radio as soon as it is complete.
 
 Answers are CRITICAL without ``interrupts``: the driver asked, so they skip
 the quiet-stretch wait but never cut off a call in progress.
@@ -25,7 +24,6 @@ from collections.abc import Callable
 from typing import Any
 
 from muretto.core.bus import (
-    COACH_SUMMARY,
     PTT_PRESSED,
     PTT_RELEASED,
     RADIO_CONTROL,
@@ -36,17 +34,21 @@ from muretto.core.bus import (
 )
 from muretto.core.catalog import CatalogError
 from muretto.core.interfaces import AudioClip
-from muretto.core.types import CoachSummary, MessageSource, Priority, RaceState, RadioMessage
+from muretto.core.names import apply_names
+from muretto.core.types import MessageSource, Priority, RaceState, RadioMessage
 
-from . import coaching, hearing, lookup
+from . import hearing, lookup
 from .beeps import start_beep, stop_beep
 from .brief import build_brief
 from .config import ConversationConfig
 from .llm import ChainClient, LLMError, sentences
 from .local import RadioCommand, answer, named_car, normalize, render_answer
+from .lookup import LocalAnswer
 from .ptt import PushToTalk, Recording
 from .strategy_view import strategy_lines
 from .stt import STTError
+from .timing import with_best_lap_gaps
+from .tools import ToolRegistry, default_registry
 
 log = logging.getLogger(__name__)
 
@@ -67,7 +69,9 @@ SYSTEM_PROMPTS = {
         "con i suoi numeri; se la scelta chiesta non è nel piano, dillo e consiglia il piano. "
         "Se il piano non c'è ancora, dillo in parole semplici e di' perché. "
         "I secondi del piano sono stime del modello di gara, non misure: dilli come "
-        "stime, arrotondati (per esempio 'circa due secondi')."
+        "stime, arrotondati (per esempio 'circa due secondi'). "
+        "Per i dati che qui sotto non ci sono (altri piloti, giri passati, settori, passo, "
+        "danni, meteo) chiama gli strumenti: usa solo i loro risultati."
     ),
     "en": (
         "You are the race engineer of the driver in an F1 25 game race. Answer in English, "
@@ -79,7 +83,9 @@ SYSTEM_PROMPTS = {
         "computed by the rules and explain why with its numbers; if the choice asked is not "
         "the plan, say so and recommend the plan. If there is no plan yet, say so in simple "
         "words and say why. Plan seconds are estimates of the race model, not "
-        "measurements: give them as rounded estimates (for example 'about two seconds')."
+        "measurements: give them as rounded estimates (for example 'about two seconds'). "
+        "For data that is not below (other drivers, past laps, sectors, pace, damage, "
+        "weather) call the tools: use only their results."
     ),
 }
 
@@ -97,43 +103,6 @@ def clean_answer(text: str) -> str:
     text = _META.sub("", text)
     text = _STRATEGY_LINE.sub("il piano di soste", text)
     return text.strip()
-
-
-COACH_PROMPTS = {
-    "it": (
-        "Sei l'ingegnere di pista del pilota nel videogioco F1 25 e lo aiuti a guidare meglio. "
-        "Rispondi in italiano, come alla radio: al massimo due frasi brevi, senza elenchi né "
-        "simboli. Usa solo i dati del riassunto del coach qui sotto, misurati sull'ultimo giro: "
-        "non fare calcoli nuovi e non inventare numeri. Le misure sono 'questo giro meno il "
-        "riferimento': metri di frenata negativi vogliono dire che frena prima. Tempi in "
-        "decimi di secondo. Se il riassunto non risponde alla domanda, dillo."
-    ),
-    "en": (
-        "You are the driver's race engineer in the F1 25 game and you help them drive better. "
-        "Answer in English, like on the radio: two short sentences at most, no lists or "
-        "symbols. Use only the data of the coach summary below, measured on the last lap: do "
-        "not compute anything new or invent numbers. Measures are 'this lap minus the "
-        "reference': a negative braking point means braking earlier. Times in tenths of a "
-        "second. If the summary does not answer the question, say so."
-    ),
-}
-
-
-def build_coach_messages(
-    lang: str,
-    summary: CoachSummary | None,
-    history: list[tuple[str, str]],
-    question: str,
-) -> list[dict[str, str]]:
-    """System prompt with the coach's summary, past exchanges, then the question."""
-    prompt = COACH_PROMPTS.get(lang, COACH_PROMPTS["en"])
-    text = summary.text if summary is not None and summary.text else "No lap compared yet."
-    messages = [{"role": "system", "content": f"{prompt}\n\nCoach summary:\n{text}"}]
-    for asked, answered in history:
-        messages.append({"role": "user", "content": asked})
-        messages.append({"role": "assistant", "content": answered})
-    messages.append({"role": "user", "content": question})
-    return messages
 
 
 def build_messages(
@@ -175,14 +144,17 @@ class ConversationModule:
         output: Any = None,
         max_tokens: int = 120,
         clock: Callable[[], float] = time.monotonic,
+        tools: ToolRegistry | None = None,
     ) -> None:
         self._bus = ctx.bus
         self._catalog = ctx.catalog
         self._lang = ctx.config.driver.language
+        self._driver = ctx.config.driver
         self._config = config
         self._mic = mic
         self._stt = stt
         self._llm = llm
+        self._tools = tools if tools is not None else default_registry()
         self._output = output
         self._max_tokens = max_tokens
         self._clock = clock
@@ -191,7 +163,6 @@ class ConversationModule:
             self._on_start, self._on_stop,
         )  # fmt: skip
         self.state: RaceState | None = None
-        self.coach: CoachSummary | None = None
         self._radio: deque[str] = deque(maxlen=max(1, config.radio_context))
         self._history: deque[tuple[str, str]] = deque(maxlen=max(1, config.history_turns))
         self._unsubscribe: list[Callable[[], None]] = []
@@ -210,7 +181,6 @@ class ConversationModule:
             PTT_RELEASED: self._on_released,
             SESSION_ENDED: self._on_session_ended,
             RADIO_SPOKEN: self._on_spoken,
-            COACH_SUMMARY: self._on_coach,
         }
         self._unsubscribe = [self._bus.subscribe(t, h) for t, h in handlers.items()]
         self._ticker = asyncio.create_task(self._tick())
@@ -256,10 +226,7 @@ class ConversationModule:
     # --- bus handlers -----------------------------------------------------
 
     def _on_state(self, state: RaceState) -> None:
-        self.state = state
-
-    def _on_coach(self, summary: CoachSummary) -> None:
-        self.coach = summary
+        self.state = with_best_lap_gaps(apply_names(state, self._driver))
 
     def _on_spoken(self, message: RadioMessage) -> None:
         if message.source is not MessageSource.SYSTEM:
@@ -371,21 +338,20 @@ class ConversationModule:
 
     async def handle_question(self, question: str, started: float | None = None) -> None:
         started = self._clock() if started is None else started
-        about = coaching.topic(question)
-        if about == coaching.LOSSES_TOPIC:
-            self.last_timing["answer_source"] = 0.0
-            await self._answer_losses(question)
-            self.last_timing["first_sentence_s"] = self._clock() - started
-            return
-        if about == coaching.DRIVING_TOPIC:
-            await self._ask_model(question, started, coach=True)
-            return
         local = answer(question, self.state)
         if isinstance(local, RadioCommand):
             log.info("Radio command by voice: %s", local.name)
             await self._bus.publish(RADIO_CONTROL, local.name)
             self.last_timing["first_sentence_s"] = self._clock() - started
             return
+        # A lookup without its figure: the model may still know from the brief.
+        if (
+            isinstance(local, LocalAnswer)
+            and local.type == "conversation.no_data"
+            and self.state is not None
+        ):
+            log.info("No data for a local answer (%s): asked the model", local.data)
+            local = None
         if local is not None:
             self.last_timing["answer_source"] = 0.0
             text = await self._say_local(local)
@@ -395,27 +361,20 @@ class ConversationModule:
             return
         await self._ask_model(question, started)
 
-    async def _answer_losses(self, question: str) -> None:
-        """'Where am I losing time': the coach's costliest corners, said in one message."""
-        parts = []
-        for phrase, data in coaching.losses_answer(self.coach):
-            try:
-                parts.append(self._catalog.render(phrase, data, self._lang))
-            except CatalogError as exc:
-                log.warning("Answer not spoken: %s", exc)
-                return
-        text = " ".join(parts)
-        await self._say(text, MessageSource.SYSTEM)
-        self._history.append((question, text))
-
-    async def _ask_model(self, question: str, started: float, *, coach: bool = False) -> None:
-        messages = self._messages(question, coach=coach)
+    async def _ask_model(self, question: str, started: float) -> None:
+        messages = self._messages(question)
         loop = asyncio.get_running_loop()
         queue: asyncio.Queue[str | BaseException | None] = asyncio.Queue()
 
         def produce() -> None:
             try:
-                chunks = (c.text for c in self._llm.stream(messages, self._max_tokens))
+                stream = self._llm.stream(
+                    messages,
+                    self._max_tokens,
+                    self._tools.specs(),
+                    lambda name, args: self._tools.call(name, args, self.state),
+                )
+                chunks = (c.text for c in stream)
                 for sentence in sentences(chunks):
                     loop.call_soon_threadsafe(queue.put_nowait, sentence)
             except BaseException as exc:  # handed to the event loop below
@@ -449,14 +408,17 @@ class ConversationModule:
             await worker
         if spoken:
             self._history.append((question, " ".join(spoken)))
-            log.info("Answered by %s: %s", self._llm.last_provider, " ".join(spoken))
+            log.info(
+                "Answered by %s (tools: %s): %s",
+                self._llm.last_provider,
+                ", ".join(self._llm.last_tools) or "none",
+                " ".join(spoken),
+            )
 
-    def _messages(self, question: str, *, coach: bool = False) -> list[dict[str, str]]:
+    def _messages(self, question: str) -> list[dict[str, str]]:
         history = (
             list(self._history)[-self._config.history_turns :] if self._config.history_turns else []
         )
-        if coach:
-            return build_coach_messages(self._lang, self.coach, history, question)
         return build_messages(self._lang, self.state, list(self._radio), history, question)
 
     async def _say_local(self, local: Any) -> str | None:

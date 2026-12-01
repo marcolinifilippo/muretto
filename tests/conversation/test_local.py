@@ -155,3 +155,100 @@ def test_capital_names_are_written_normally():
     )
     state = dataclasses.replace(state, cars=cars)
     assert answer("chi ho davanti", state).data["driver"] == ahead.driver_name
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Quindi non mi fermo neanche se la ala è danneggiata?",
+        "Se mi fermo adesso cosa succede?",
+        "Perché le gomme sono così consumate?",
+        "E se piove tra cinque minuti?",
+        "What if I stay out?",
+    ],
+)
+def test_reasoning_goes_to_the_model(question):
+    assert answer(question, sample_race_state()) is None
+
+
+def test_words_that_contain_se_are_still_data_requests():
+    state = sample_race_state()
+    assert answer("posizione", state).type == "conversation.position"
+
+
+def _weather_state(forecast, now=Weather.LIGHT_CLOUD, compound=None):
+    state = sample_race_state()
+    session = dataclasses.replace(state.session, weather_now=now, forecast=tuple(forecast))
+    player = state.player
+    if compound is not None:
+        player = dataclasses.replace(player, compound_visual=compound)
+    cars = tuple(player if c.is_player else c for c in state.cars)
+    return dataclasses.replace(state, session=session, player=player, cars=cars)
+
+
+def test_the_weather_says_when_the_rain_first_arrives_not_the_last_sample(catalog):
+    from muretto.conversation.local import render_answer
+    from muretto.core.types import VisualCompound
+
+    forecast = [
+        ForecastSample(minutes_ahead=0, weather=Weather.LIGHT_CLOUD, rain_probability_pct=10),
+        ForecastSample(minutes_ahead=5, weather=Weather.OVERCAST, rain_probability_pct=40),
+        ForecastSample(minutes_ahead=10, weather=Weather.LIGHT_RAIN, rain_probability_pct=70),
+        ForecastSample(minutes_ahead=30, weather=Weather.STORM, rain_probability_pct=95),
+    ]
+    state = _weather_state(forecast, compound=VisualCompound.MEDIUM)
+    result = answer("previsioni meteo", state)
+    assert result.data["minutes"] == 10 and result.data["rain_pct"] == 70
+    text = render_answer(catalog, result, "it")
+    assert "10" in text and "30" not in text and "intermedie" in text
+
+
+def test_dry_forecast_and_wet_tyres_say_nothing_about_tyres(catalog):
+    from muretto.conversation.local import render_answer
+    from muretto.core.types import VisualCompound
+
+    forecast = [ForecastSample(minutes_ahead=m, rain_probability_pct=5) for m in (5, 15, 30)]
+    state = _weather_state(forecast, compound=VisualCompound.INTERMEDIATE)
+    result = answer("che tempo farà", state)
+    assert result.type == "conversation.weather_dry_ahead" and not result.then
+    assert "intermedie" not in render_answer(catalog, result, "it")
+
+
+def test_raining_now_on_slicks_suggests_intermediates(catalog):
+    from muretto.conversation.local import render_answer
+    from muretto.core.types import VisualCompound
+
+    state = _weather_state([], now=Weather.LIGHT_RAIN, compound=VisualCompound.SOFT)
+    text = render_answer(catalog, answer("com'è il meteo", state), "it")
+    assert "intermedie" in text
+
+
+def _with_team(team_name="Haas"):
+    state = sample_race_state()
+    cars = [dataclasses.replace(c, team="Ferrari") for c in state.cars]
+    picked = [i for i, c in enumerate(cars) if not c.is_player][:2]
+    for n, i in enumerate(picked):
+        cars[i] = dataclasses.replace(
+            cars[i], team=team_name, driver_name=("HULKENBERG", "BEARMAN")[n]
+        )
+    return dataclasses.replace(state, cars=tuple(cars))
+
+
+def test_a_question_for_a_team_lists_its_drivers(catalog):
+    from muretto.conversation.local import render_answer
+
+    state = _with_team()
+    text = render_answer(catalog, answer("posizioni dei piloti della Haas", state), "it")
+    assert "Hulkenberg" in text and "Bearman" in text
+
+
+def test_a_team_question_about_tyres(catalog):
+
+    state = _with_team()
+    result = answer("che gomme hanno quelli della Haas", state)
+    assert result.type.startswith("conversation.driver_tyres")
+    assert len(result.then) == 1
+
+
+def test_a_team_not_in_the_session_goes_to_the_model():
+    assert answer("posizioni dei piloti della Toyota", _with_team()) is None

@@ -39,6 +39,7 @@ Fotografia coerente della sessione, prodotta solo da `telemetry`.
 - identità: `index`, `driver_name`, `team`, `is_player`, `is_ai`
 - gara: `position`, `grid_position`, `current_lap`, `sector`, `lap_distance_m`, `result_status`
 - tempi: `last_lap_ms`, `best_lap_ms`, `current_lap_ms`, `sector_times_ms` (i settori già conclusi del giro in corso: zero, uno o due valori)
+- storia dei giri di ogni auto (dal pacchetto SessionHistory del gioco): `laps` (tupla di `CarLap`: `lap`, `lap_time_ms`, `sector_times_ms` a tre valori con `None` per un settore non cronometrato, `valid`, `sectors_valid`; solo i giri chiusi, dal più vecchio) e `best_sectors_ms` (il miglior tempo di ogni settore della sessione, `None` se sconosciuto). Vuoti se il gioco non dà la storia dell'auto (online un pilota può nascondere i dati). Non confondere con `RaceState.lap_history`, che è dei giri del solo pilota con usura e carburante
 - distacchi: `gap_to_leader_ms`, `gap_to_ahead_ms`
 - gomme: `compound_visual`, `compound_actual`, `tyre_age_laps`, `wear_pct`, `surface_temp_c`, `inner_temp_c` (gli ultimi tre sono `Wheels`), `tyre_damage_pct` (`Wheels`, 0 = integra), `tyre_sets` (solo `player`: i treni di gomme elencati dal gioco, un `TyreSet` ciascuno con mescola visiva e reale, `wear_pct`, `available`, `fitted`, `life_left_laps`, `usable_laps` (i giri di vita consigliati per la mescola), `lap_delta_ms`; `None` finché non è noto)
 - box: `pit_status` (none, pitting, in_pit_area), `pit_stops`, `stints` (per ogni tratto un `Stint`: mescola, `start_lap`, `end_lap`, che è `None` finché il tratto è in corso)
@@ -192,6 +193,10 @@ Elenco dei `type` che le regole di `strategy` producono oggi, con la priorità e
 
 | `type` | Priorità | Chiavi di `data` |
 |---|---|---|
+| `pit.plan_estimate` | NORMAL | `compound`, `lap` |
+| `pit.plan_estimate_none` | NORMAL | `finish_pct` |
+| `pit.plan_rain` | NORMAL | `minutes` |
+| `pit.plan_inters` | HIGH | (nessuna) |
 | `pit.plan_none` | NORMAL | `finish_pct` |
 | `pit.plan_one` | NORMAL | `compound`, `lap` |
 | `pit.plan_two` | NORMAL | `compound`, `lap`, `second_compound`, `second_lap` |
@@ -304,7 +309,8 @@ Assegnazione predefinita, modificabile da configurazione. L'azione 1 è `telemet
 Un solo file `config.toml` locale, escluso da git. Nella repo c'è `config.example.toml`. Sezioni previste: `[driver]`, `[telemetry]`, `[logging]`, `[strategy]`, `[radio]`, `[audio]`, `[conversation]`, `[llm]`, `[dashboard]`, `[report]`, `[discord]`, `[coach]`. Ogni area aggiunge e documenta le proprie chiavi in `config.example.toml`.
 
 - Il file si cerca in quest'ordine: opzione `--config`, variabile d'ambiente `MURETTO_CONFIG`, `./config.toml`. Se manca valgono i valori predefiniti.
-- `core` conosce solo le proprie sezioni: `config.driver` (`name`, `language`), `config.telemetry` (`host`, `port`, `publish_hz`, `ptt_action`, `recordings_directory`), `config.logging` (`level`, `directory`).
+- `core` conosce solo le proprie sezioni: `config.driver` (`name`, `language`, `teammate_name`), `config.telemetry` (`host`, `port`, `publish_hz`, `ptt_action`, `recordings_directory`), `config.logging` (`level`, `directory`).
+- `muretto.core.names.apply_names(state, config.driver)` dà lo stato con il nome del pilota da `[driver] name` (se diverso da "Driver") al posto del gamertag e `teammate_name` al posto di "Utente" per il compagno di squadra. Lo stato della telemetria resta quello del gioco: chi parla o risponde lo applica allo stato che riceve.
 - Ogni altra area dichiara una dataclass `frozen` nella propria cartella e la legge con `config.section("radio", RadioConfig)`. I valori predefiniti dei campi sono i predefiniti della configurazione, i tipi vengono controllati, una chiave sconosciuta è un errore (di solito è un refuso), e un `__post_init__` che solleva `ValueError` serve per i controlli sugli intervalli. Gli errori sono `ConfigError` con file, sezione e chiave nel messaggio.
 - **Segreti**: una chiave il cui nome contiene `key`, `token`, `secret` o `password` è un segreto. `config.secrets()` li raccoglie e il log li sostituisce con `[REDACTED]`. Chiamare le chiavi di conseguenza (`api_key`, `bot_token`). Resta vietato scriverli nel log di proposito.
 

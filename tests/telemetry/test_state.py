@@ -510,3 +510,20 @@ def test_tyre_sets_of_the_player(sample_packets):
     assert len(wet) == 3 and all(one.wear_pct == 0 for one in wet)
     # Only the player's own sets are published.
     assert state.cars[3].tyre_sets is None
+
+
+def test_every_car_has_its_lap_history(final):
+    """The history of any car (not only the player's) reaches the state: times, sectors,
+    validity and the best of each sector."""
+    mine = final.player
+    assert [lap.lap_time_ms for lap in mine.laps] == LAP_TIMES
+    first = mine.laps[0]
+    assert first.lap == 1 and first.sector_times_ms == (32245, 37853, 25378)
+    assert first.valid is not None and len(first.sectors_valid) == 3
+    assert len(mine.best_sectors_ms) == 3 and all(mine.best_sectors_ms)
+    # No sector of a lap is better than the session best.
+    for index, best in enumerate(mine.best_sectors_ms):
+        assert best <= min(t for lap in mine.laps if (t := lap.sector_times_ms[index]))
+    others = [car for car in final.cars if not car.is_player and car.laps]
+    assert others, "the other cars have a history too"
+    assert all(lap.lap_time_ms for car in others for lap in car.laps)

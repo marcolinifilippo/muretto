@@ -113,3 +113,17 @@ def test_no_plan_says_why_without_naming_the_brief(catalog):
     assert found.type == "conversation.no_plan"
     text = render_answer(catalog, found, "it")
     assert "riassunto" not in text and "riga" not in text and "Strategy" not in text
+
+
+def test_engine_and_gearbox_are_called_wear_not_damage(catalog):
+    state = with_player(
+        front_left_wing_damage_pct=97.0,
+        front_right_wing_damage_pct=0.0,
+        rear_wing_damage_pct=0.0,
+        floor_damage_pct=0.0,
+        engine_damage_pct=61.0,
+        gearbox_damage_pct=38.0,
+    )
+    text = render_answer(catalog, answer("ho danni?", state), "it")
+    assert "Usura del motore 61" in text and "cambio 38" in text
+    assert "motore 61, cambio 38" not in text

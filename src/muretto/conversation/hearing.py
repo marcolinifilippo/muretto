@@ -148,6 +148,7 @@ ONE_WORD_OK = frozenset(
 FIXES: tuple[tuple[str, str], ...] = (
     (r"\b(?:hers?|ers|e\.?r\.?s\.?|erse)\b", "ERS"),
     (r"\b(?:d\.?r\.?s\.?|drss)\b", "DRS"),
+    (r"\b(?:ass|aas|haz)\b", "Haas"),  # the team, as Whisper hears it
     (r"\bsafety (?:card|cart|carr|kar)\b", "safety car"),
     (r"\bvirtual safety (?:card|cart)\b", "virtual safety car"),
 )
@@ -174,6 +175,9 @@ def hint(state: RaceState | None, lang: str) -> str:
     """The prompt for Whisper: the vocabulary and the drivers of the session."""
     base = VOCABULARY.get(lang, VOCABULARY["en"])
     names = session_names(state)
+    teams = sorted({c.team for c in state.cars if c.team}) if state is not None else []
+    if teams:
+        base = f"{base} Squadre: {', '.join(teams)}."
     if not names:
         return base
     return f"{base} Piloti: {', '.join(names)}."

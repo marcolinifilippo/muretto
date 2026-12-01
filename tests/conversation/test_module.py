@@ -63,9 +63,17 @@ class FakeLLM:
         self.pieces, self.error = pieces, error
         self.calls = []
         self.last_provider = "groq"
+        self.last_tools = []
+        self.tool_calls = []  # (name, args) the fake model asks for before answering
+        self.tool_results = []
+        self.offered = None
 
-    def stream(self, messages, max_tokens):
+    def stream(self, messages, max_tokens, tools=None, run_tool=None):
         self.calls.append(messages)
+        self.offered = tools
+        for name, args in self.tool_calls:
+            self.tool_results.append(run_tool(name, args))
+            self.last_tools.append(name)
         yield from (Chunk(p, "groq") for p in self.pieces)
         if self.error:
             raise self.error
@@ -344,37 +352,48 @@ async def test_press_with_microphone_not_ready_does_not_block(catalog):
     await module.stop()
 
 
-async def test_where_am_i_losing_is_answered_by_the_coach_without_a_model(catalog):
-    from muretto.core.bus import COACH_SUMMARY
-    from muretto.core.testing import sample_coach_summary
+async def test_a_lookup_without_the_figure_goes_to_the_model(catalog):
+    import dataclasses
 
-    llm = FakeLLM()
-    module, bus, said, _ = make(catalog, llm=llm)
-    await module.start()
-    await module.handle_question("dove sto sbagliando?")  # no lap compared yet
-    await bus.publish(COACH_SUMMARY, sample_coach_summary())
-    await module.handle_question("dove sto sbagliando?")
-    await module.stop()
-    first, second = (m.text for m in said)
-    assert "pulito" in first  # either way of saying "no lap to compare yet"
-    assert second == (
-        "Rispetto al tuo giro ideale: curva 15, 0.3, freni troppo presto. curva 7, 0.2."
+    llm = FakeLLM(["Per ora non so il distacco."])
+    module, _, said, _ = make(catalog, llm=llm)
+    state = sample_race_state()
+    module.state = dataclasses.replace(
+        state, player=dataclasses.replace(state.player, gap_to_ahead_ms=None)
     )
-    assert llm.calls == []
+    await module.handle_question("distacco davanti")
+    assert llm.calls and said[0].source is MessageSource.LLM
 
 
-async def test_driving_questions_give_the_model_the_coach_summary(catalog):
-    from muretto.core.bus import COACH_SUMMARY
-    from muretto.core.testing import sample_coach_summary
+async def test_a_question_with_if_goes_to_the_model(catalog):
+    llm = FakeLLM(["Sì, conviene."])
+    module, _, said, _ = make(catalog, llm=llm)
+    module.state = sample_race_state()
+    await module.handle_question("Quindi non mi fermo neanche se ho l'ala danneggiata?")
+    assert llm.calls and said[0].source is MessageSource.LLM
 
-    llm = FakeLLM(["Frena più tardi alla 15."])
-    module, bus, said, _ = make(catalog, llm=llm)
+
+async def test_model_gets_the_tools_and_they_read_the_race_state(catalog):
+    llm = FakeLLM(["Ti dico subito."])
+    llm.tool_calls = [("race", {})]
+    module, bus, said, clock = make(
+        catalog, stt=FakeSTT("com'è andato il giro di Hamilton?"), llm=llm
+    )
     await module.start()
     await bus.publish(STATE_UPDATED, sample_race_state())
-    await bus.publish(COACH_SUMMARY, sample_coach_summary())
-    await module.handle_question("come faccio meglio la curva 15?")
+    await ask_by_voice(module, bus, clock)
     await module.stop()
-    system = llm.calls[0][0]["content"]
-    assert "Coach summary:" in system and "Turn 15: loses 0.34 s" in system
-    assert "Race brief" not in system
-    assert [m.text for m in said] == ["Frena più tardi alla 15."]
+    names = [spec["function"]["name"] for spec in llm.offered]
+    assert "race" in names
+    assert llm.tool_results and "error" not in llm.tool_results[0]
+    assert said and said[0].text == "Ti dico subito."
+
+
+async def test_radio_command_and_local_answer_never_reach_the_model(catalog):
+    llm = FakeLLM(["no"])
+    module, bus, _said, clock = make(catalog, stt=FakeSTT("chi ho davanti?"), llm=llm)
+    await module.start()
+    await bus.publish(STATE_UPDATED, sample_race_state())
+    await ask_by_voice(module, bus, clock)
+    await module.stop()
+    assert llm.calls == [] and llm.offered is None

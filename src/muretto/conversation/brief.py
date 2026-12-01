@@ -124,11 +124,16 @@ def _player(state: RaceState) -> list[str]:
         "front right wing": p.front_right_wing_damage_pct,
         "rear wing": p.rear_wing_damage_pct,
         "floor": p.floor_damage_pct,
-        "engine": p.engine_damage_pct,
-        "gearbox": p.gearbox_damage_pct,
     }
     hurt = [f"{name} {pct:.0f}%" for name, pct in damage.items() if pct]
-    lines.append("Damage: " + (", ".join(hurt) if hurt else "none reported"))
+    lines.append("Bodywork damage: " + (", ".join(hurt) if hurt else "none reported"))
+    if p.engine_damage_pct is not None or p.gearbox_damage_pct is not None:
+        # The game's engine and gearbox percentages grow with use and carry over between
+        # races: they are wear of the components, not damage from a crash.
+        lines.append(
+            f"Component wear (not crash damage): engine {_value(p.engine_damage_pct)}%, "
+            f"gearbox {_value(p.gearbox_damage_pct)}%"
+        )
     penalties = []
     if p.penalties_s:
         penalties.append(f"{p.penalties_s}s time penalty")

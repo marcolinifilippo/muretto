@@ -16,6 +16,8 @@ def test_the_real_session_gives_the_expected_calls():
         # The race, as Filippo drove it:
         # second on the grid, softs, clear sky
         (1, "race.start_dry", {"position": 2, "total_laps": 13, "compound": "soft"}),
+        # a guess in the first lap, from the wear so far: the stop on lap 8 (measured later: 7)
+        (1, "pit.plan_estimate", {"lap": 8, "compound": "medium"}),
         (2, "gap.behind_close", {"driver": "Piastri", "gap_s": 0.3}),
         # the game's margin was +2.45 laps of fuel
         (2, "fuel.plenty", {"margin_laps": 2.5}),
@@ -38,6 +40,8 @@ def test_the_real_session_gives_the_expected_calls():
         (5, "pace.slower", {"loss_s": 1.0, "sector": 1}),
         # (the game then reports a pass on Piastri seconds before the stop: a LOW event,
         # and the lap's LOW places are taken, so the limit keeps it out.)
+        # the new set of mediums, one lap in: only a guess again
+        (7, "pit.plan_estimate_none", {"finish_pct": 48}),
         # The pass on Piastri on track on fresh mediums, while he has not stopped yet.
         # The twenty moves through the pit stops are not said.
         (7, "overtake.made", {"driver": "Piastri", "position": 11}),

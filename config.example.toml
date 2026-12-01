@@ -7,8 +7,10 @@
 # or set the MURETTO_CONFIG environment variable.
 
 [driver]
-# How the engineer calls you.
+# How the engineer calls you. Left as "Driver", the game's own name is used.
 name = "Driver"
+# What to call your teammate when the game names him "Utente". Empty: keep the game's name.
+teammate_name = ""
 # Language the engineer speaks: "it" or "en".
 language = "it"
 

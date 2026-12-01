@@ -80,11 +80,29 @@ Lavoro nel worktree `../muretto-conversazione`, ramo `area/04-conversazione` (pa
   - Domande di Spa aggiunte a `muretto ask eval` (35 casi, tutti i locali passano senza rete; i casi per il modello sono da provare con la chiave).
   - **Non provato**: soglia `-46 dBFS` e `-1.0` di Whisper su voce e microfono veri; i casi per il modello; la riserva con la chiave. Nel `config.toml` di Filippo va aggiunto `fallback_model` (file fuori da git, non toccato).
 
+- **Correzioni dopo il collaudo del pomeriggio (16/11/2026, ramo `fix/collaudo-2`)**:
+  - Risposte locali solo per richieste di un dato: una domanda con "se", "quindi", "allora", "perché", "ipotesi", "nel caso", "e se", "neanche" va al modello (`local.asks_for_reasoning`). Eccezione: "mi fermo con la safety car?" ha un numero calcolato dalle regole e resta locale, tranne con "quindi" o "perché". Se la risposta locale non ha il dato (`conversation.no_data`) la domanda passa al modello invece di dire "non ho il dato" (se lo stato manca del tutto resta la frase locale).
+  - Qualifica e prove: `timing.with_best_lap_gaps` riempie i distacchi dai tempi migliori (primo, chi precede, chi segue) sullo stato che riceve il modulo; il riassunto e le risposte locali li usano.
+  - Meteo: la risposta dice il primo campione con pioggia o probabilità almeno al 50% (`RAIN_PCT`), non l'ultimo, e cosa vuol dire per le gomme (intermedie se si hanno le slick).
+  - Squadre: "i piloti della Haas" (`lookup.team_cars`, nomi alternativi per Red Bull, Racing Bulls, Aston Martin, Sauber/Audi); le squadre vanno anche nel suggerimento a Whisper e "ass" diventa "Haas". Una squadra non presente va al modello.
+  - Nomi: `[driver] name` (se diverso da "Driver") al posto del gamertag e `[driver] teammate_name` al posto di "Utente" per il compagno di squadra (`core.names.apply_names`, commit `core:`). Va applicato da chi parla: l'ho fatto in strategia e conversazione, le altre aree (report, coach, dashboard) no.
+  - Motore e cambio: i due valori del pacchetto CarDamage (`engineDamage`, `gearBoxDamage`) crescono con l'uso e in carriera si portano da una gara all'altra (nella registrazione di Silverstone 0-3% in sette giri, a Spa 61 e 38). Ora si dicono "usura", separati dai danni di carrozzeria (ali, fondo), nelle risposte, nel riassunto e nelle frasi di `damage.engine` e `damage.gearbox`. **Non verificato sulla specifica EA** (la pagina risponde 403): il nome si basa su quello che abbiamo registrato.
+  - "Ripeti": la radio (area 3, commit `radio:` a parte, una riga in `on_session_ended`) dimentica l'ultimo messaggio a fine sessione.
+  - `muretto ask eval`: 10 casi nuovi con gli scenari `qualifying`, `haas`, `rain_forecast` (42 casi, tutti i locali passano senza rete; i 3 per il modello non provati con la chiave).
+  - **Sprint: non fatto.** La specifica EA non si è potuta leggere (403 dal forum EA) e nessuna delle 8 sessioni di oggi è una sprint (`meta.json`: time_trial, qualifying, race, practice). `telemetry/gamedata.session_type` mette 5-14 in `QUALIFYING` e 15-17 in `RACE`. Per distinguere qualifica sprint e gara sprint servono i valori veri di `m_sessionType` (e, se c'è, un campo che separi la gara sprint dalla gara) e una sessione registrata: è lavoro dell'area 1, vedi Richieste.
+
+- **Strumenti per il modello (ramo `fix/strumenti`, 1/12/2026)**. Il modello non riceve più solo il riassunto: `ChainClient.stream` gli offre il registro di `conversation/tools.py` (nove strumenti: pilota, settori, giro più veloce, passo, gara, danni, piano soste, meteo, energia) e ne esegue le chiamate sullo stato corrente, al massimo 3 giri di chiamate. Prima servono comunque `core: CarLap` e la storia dei giri di ogni auto (area 1, SessionHistory). Ordine in `handle_question`: comando radio, risposta locale, modello con gli strumenti. Le risposte locali e i comandi radio restano davanti al modello (decisione di Filippo del 1/12: sono più veloci e senza token); le parole chiave non sono sparite, ma fanno solo questo. Una domanda locale senza dato, o una domanda di ragionamento, va al modello con gli strumenti. Il log dice quali strumenti ha usato (`tools: ...`).
+  - `muretto ask eval` ha `--pause <s>` (Groq: 8000 token al minuto, senza pausa le ultime domande prendono 429) e `--no-tools` (confronto sullo stesso codice). Il riepilogo di ogni caso mostra gli strumenti usati. Verifica: `uv run muretto ask eval --pause 25 [--no-tools]`.
+  - Prova con la chiave di Filippo, Qwen 3.8 27b, 53 casi, pausa 25 s: **53/53 sia senza strumenti sia con**. Il primo pezzo di risposta (mediana) passa da 0,27 s a 0,74 s (max 0,66 s → 1,92 s); sette risposte hanno chiamato strumenti (`pit_plan`, `energy`, `pace`, `race`, `driver`). Costo: 15.900 token per l'intera prova senza strumenti, circa 64.000 con (4 volte): con 8000 token al minuto servono pause, e in gara le domande ravvicinate possono prendere 429 (la riserva c'è solo se Gemini è configurato).
+  - Tempi tra fine della frase e primo suono, con la voce Alice sulla registrazione di prova (4 domande, 1 prova ciascuna, 22 s tra una e l'altra): trascrizione 0,31 s (max 0,37), modello con strumenti 0,84 s (max 1,39), senza 0,67 s (max 1,91). **La sintesi della voce non è inclusa**: nella prova del 15/11 il resto del tempo era la sintesi (1,3 s sul locale). Stima: circa 2,5 s con il modello e gli strumenti. **Non misurato con tasto e microfono veri.**
+  - Limite visto: nella prova di «Com'è il mio passo rispetto a Russell?» il modello ha chiamato `pace`, che non aveva i giri (lo stato di prova non ha la storia dei giri) e ha detto «non ho il dato». Ora `pace` dà anche `last_lap` e `best_lap`, ma una prova successiva con la chiave ha risposto lo stesso «non ho l'ultimo giro di Russell» anche con il dato presente. Con i dati veri di SessionHistory i giri ci sono, ma **va riprovato in gara**. Senza strumenti la stessa domanda riceveva la risposta giusta dal riassunto.
+
 **Da fare**
 
-1. Prova completa col simulatore e con una gara vera su Xbox: tasto del gioco, microfono, risposta a voce, tutto insieme. Annotare i tempi tra rilascio e primo suono (obiettivo 1 s locale, 3 s modello; nelle prove a pezzi 1,3–2,9 s).
-2. Quando Filippo vuole: Gemini come riserva (vedi Dubbi).
-3. Ridurre il tempo delle risposte locali (1,6 s contro 1 s), che oggi va quasi tutto nella sintesi della voce (area 3).
+1. Riprovare le domande sul passo degli altri piloti con dati veri (vedi sopra); se il modello ignora ancora i dati degli strumenti, rafforzare la descrizione di `pace` o rimettere `last_lap` del riassunto.
+2. Prova completa col simulatore e con una gara vera su Xbox: tasto del gioco, microfono, risposta a voce, tutto insieme. Annotare i tempi tra rilascio e primo suono (obiettivo 1 s locale, 3 s modello; nelle prove a pezzi 1,3–2,9 s).
+3. Quando Filippo vuole: Gemini come riserva (vedi Dubbi).
+4. Ridurre il tempo delle risposte locali (1,6 s contro 1 s), che oggi va quasi tutto nella sintesi della voce (area 3).
 
 **Dubbi aperti**
 
@@ -93,6 +111,9 @@ Lavoro nel worktree `../muretto-conversazione`, ramo `area/04-conversazione` (pa
 - `sample_race_state` riempie `fuel_remaining_laps` come giri di benzina, mentre nei dati veri è il margine (già segnalato dalle aree 2 e 5). Le risposte locali lo trattano come margine.
 
 **Richieste ad altre aree**
+
+- Area 1: sprint. Incollare qui o in `docs/formats` la tabella `m_sessionType` di F1 25 (la pagina EA non si apre da qui), registrare una qualifica sprint e una gara sprint, poi distinguere i due tipi in `SessionType` (commit `core:`). Dopo, strategia e conversazione le trattano come qualifica e gara.
+- Area 1: applicare `core.names.apply_names` una volta sola nello stato che pubblica, così nomi e compagno valgono per tutte le aree.
 
 - Area 3: l'uscita audio (`radio/output.py`) apre e chiude uno stream PortAudio per ogni messaggio. Sul Mac di Filippo la chiusura di uno stream PortAudio si blocca a volte dentro CoreAudio (vedi il blocco del microfono). Non l'ho visto capitare all'uscita, ma conviene provarlo con molti messaggi di fila e, se capita, usare la stessa difesa (stream aperto o chiusura con tempo massimo).
 

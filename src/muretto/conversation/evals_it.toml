@@ -2,7 +2,9 @@
 # Each case: the question, the race scenario, and what a right answer looks like.
 #
 # scenario: sample (P6 at Monza, lap 12 of 27, see core/testing.py), leader, last,
-#           fuel_short, no_tyre_data, no_state.
+#           fuel_short, no_tyre_data, no_state, damaged, intact, safety_car, no_plan,
+#           qualifying (gaps from the best laps), haas (two Haas cars), rain_forecast
+#           (rain at 10 minutes, storm at 30).
 # local:    the phrase type a local answer must have, or "radio.<command>" for a
 #           radio command (repeat, mute, unmute, less, more). Without it, the question
 #           must go to the model and its answer is checked with:
@@ -199,3 +201,56 @@ absent = ["riassunto", "riga", "strategy"]
 question = "Qual è la strategia?"
 scenario = "no_plan"
 local = "conversation.no_plan"
+
+# --- Collaudo del pomeriggio, 16/11/2026: Spa e Hungaroring -------------------------
+# Le domande come le ha trascritte Whisper, corrette; la risposta attesa dopo ognuna.
+
+[[case]]
+question = "Distacco dal primo?"
+scenario = "qualifying"
+local = "conversation.gap_leader"
+
+[[case]]
+question = "Chi ho davanti?"
+scenario = "qualifying"
+local = "conversation.gap_ahead"
+
+[[case]]
+question = "Pilota davanti."
+local = "conversation.gap_ahead"
+
+[[case]]
+question = "Posizioni dei piloti della Haas"
+scenario = "haas"
+local = "conversation.driver_position"
+
+[[case]]
+question = "Che gomme hanno i piloti della Haas?"
+scenario = "haas"
+local = "conversation.driver_tyres_wear"
+
+[[case]]
+question = "Previsioni meteo?"
+scenario = "rain_forecast"
+local = "conversation.weather_forecast"
+
+[[case]]
+question = "Ho danni al motore?"
+scenario = "damaged"
+local = "conversation.damage_report"
+
+# Reasoning, hypotheses and decisions: always the model.
+[[case]]
+question = "Quindi non mi fermo neanche se l'ala è danneggiata?"
+scenario = "damaged"
+contains = [["box", "fermar", "sosta", "rientr", "ala"]]
+absent = ["riassunto", "riga"]
+
+[[case]]
+question = "Se piove tra dieci minuti, quando monto le intermedie?"
+scenario = "rain_forecast"
+contains = [["intermedie"]]
+
+[[case]]
+question = "Come sono andate le qualifiche?"
+absent = ["riassunto", "riga"]

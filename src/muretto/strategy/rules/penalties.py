@@ -134,7 +134,7 @@ def _crossed(
     return top, thresholds[top]
 
 
-def _wing(car: CarState, wing: str) -> float | None:
+def wing_damage(car: CarState, wing: str) -> float | None:
     if wing == "rear":
         return car.rear_wing_damage_pct
     sides = [
@@ -155,11 +155,11 @@ def damage(ctx: RuleContext) -> Iterator[EngineerEvent]:
     stop = str(now.pit_stops or 0)
     left = laps_to_go(state.session, now)
     for wing in ("front", "rear"):
-        hit = _crossed(_wing(before, wing), _wing(now, wing), WING_FLOOR_THRESHOLDS)
+        hit = _crossed(wing_damage(before, wing), wing_damage(now, wing), WING_FLOOR_THRESHOLDS)
         if hit is None:
             continue
         threshold, priority = hit
-        value = _wing(now, wing)
+        value = wing_damage(now, wing)
         assert value is not None  # it crossed a threshold
         data = {"wing": wing, "damage_pct": round(value)}
         key = f"{wing}:{threshold}:{stop}"

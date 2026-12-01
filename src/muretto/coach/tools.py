@@ -1,8 +1,9 @@
 """The coach's tools for the language model (see ``muretto.conversation.tools``).
 
 The model picks a tool, the coach gives the measured figures, the model words the
-answer. Two tools:
+answer. Three tools:
 - ``coach_lap_losses``: where the last lap lost time, the costliest corners first;
+- ``coach_energy``: where the battery went, and where it was used badly;
 - ``coach_corner_detail``: everything measured in one corner of the last lap.
 
 They read the last comparison the coach made (``latest``), which ``CoachModule``
@@ -21,10 +22,13 @@ from muretto.coach.compare import LIFT, CornerResult, LapComparison
 from muretto.coach.rootcause import Mistake, mistakes
 from muretto.coach.summary import (
     CAUSE_TEXT,
+    ENERGY,
     IMPACT_TEXT,
+    ISSUE_TEXT,
     MIN_EVENT_M,
     REFERENCE_TEXT,
     WHEEL_TEXT,
+    energy_findings,
     rival_finding,
 )
 from muretto.coach.tyres import WHEELS
@@ -269,6 +273,56 @@ def use_sample() -> LapComparison:
     return comparison  # type: ignore[return-value]
 
 
+def lap_energy(_state: RaceState, _args: dict[str, Any]) -> dict[str, Any]:
+    """Where the battery went in the last lap, and what the coach's rules found."""
+    comparison = latest.comparison
+    if comparison is None:
+        return {"note": "no lap compared yet: the coach needs two clean laps of the session"}
+    energy = comparison.energy
+    if energy is None or not energy.simulated:
+        return {
+            **_head(comparison),
+            "note": "no energy data: the game does not simulate the battery in this session",
+        }
+    found = [f for f in energy_findings(comparison) if f.kind == ENERGY]
+    spending = sorted(energy.corners, key=lambda c: c.deployed_mj or 0.0, reverse=True)
+    return {
+        **_head(comparison),
+        "lap": dict(found[0].data) if found else None,
+        "issues": [
+            {
+                "corner": f.corner,
+                "issue": ISSUE_TEXT[f.cause].format(**f.data) if f.cause else None,
+                **f.data,
+            }
+            for f in found[1:]
+        ],
+        "most_deployed": [
+            {
+                "corner": c.corner.label,
+                "deployed_mj": _round(c.deployed_mj, 2),
+                "harvested_mj": _round(c.harvested_mj, 2),
+                "overtake_mode_m": c.mode_m.get("overtake", 0.0),
+            }
+            for c in spending[:MAX_ENERGY_CORNERS]
+        ],
+    }
+
+
+MAX_ENERGY_CORNERS = 3
+
+
+ENERGY_TOOL = Tool(
+    name="coach_energy",
+    description=(
+        "Driving coach: where the battery went in the player's last lap: energy deployed "
+        "and recovered, where it was used badly (flat out with it empty, overtake mode "
+        "off the throttle, left unspent), the corners that used most. For 'where do I "
+        "get the energy wrong'."
+    ),
+    parameters={"type": "object", "properties": {}},
+    run=lap_energy,
+)
 LAP_LOSSES = Tool(
     name="coach_lap_losses",
     description=(
@@ -296,3 +350,4 @@ CORNER = Tool(
 
 register(LAP_LOSSES)
 register(CORNER)
+register(ENERGY_TOOL)

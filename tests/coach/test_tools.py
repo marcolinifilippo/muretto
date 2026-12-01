@@ -100,3 +100,22 @@ def test_the_sample_spells_out_the_locked_wheel():
         )
     finally:
         coach_tools.latest.comparison = None
+
+
+def test_the_energy_of_the_last_lap():
+    assert "coach_energy" in default_registry().names()
+    coach_tools.use_sample()
+    try:
+        result = call("coach_energy")
+        assert result["lap"]["deployed_mj"] == 1.2 and result["lap"]["balance_pct"] == -20
+        # A time trial lap of the sample leaves 2.4 MJ unspent at the line.
+        [issue] = result["issues"]
+        assert issue["unspent_mj"] == 2.4 and "left unspent" in issue["issue"]
+        assert result["most_deployed"][0]["corner"] == "1"
+    finally:
+        coach_tools.latest.comparison = None
+
+
+def test_no_energy_where_the_game_does_not_simulate_it(spa):
+    # The Spa time trial: battery at 100% all lap, nothing spent.
+    assert "does not simulate" in call("coach_energy")["note"]

@@ -369,9 +369,11 @@ Il coach (area 9) confronta ogni giro del pilota con un riferimento e pubblica c
 - `findings`: tuple di `CoachFinding`, la più importante per prima
 - `text`: poche righe in inglese per il modello linguistico, entro circa 400 token. Non contiene mai la traccia del giro.
 
-**CoachFinding**: `kind` (`time` o `tyres`; poi energia e regolazioni), `corner` (etichetta della curva: il numero ufficiale come `7` o `16-17`, oppure l'ordine), `loss_s` (tempo perso), `cause` (chiave, vedi sotto, `None` se nessuna regola la spiega), `data` (le misure dietro la scoperta).
+**CoachFinding**: `kind` (`mistake`, `time` o `tyres`; poi energia e regolazioni), `corner` (etichetta della curva: il numero ufficiale come `7` o `16-17`, oppure l'ordine), `loss_s` (tempo perso), `cause` (chiave, vedi sotto, `None` se nessuna regola la spiega), `data` (le misure dietro la scoperta).
 
 Cause del tempo perso: `brakes_early`, `brakes_soft` (frena con molta meno pressione), `overshoots` (frena dopo ma arriva troppo veloce e passa più piano), `slow_apex`, `late_throttle`, `slow_exit`, `line`, e `lift`: alza il piede o frena dove il riferimento resta in pieno. Un `lift` è una scoperta a sé, col numero della curva ufficiale dove succede (a Spa Eau Rouge è la `2`) e il tempo perso da lì alla fine del tratto. Le traduce la tabella `[terms.cause]` del catalogo. Tra le cause c'è anche `lockup`: una ruota bloccata in frenata per almeno 10 m più che nel riferimento, in una curva che perde tempo in ingresso; `data` ha `lock_wheel` e `lock_m`.
+
+Scoperta `mistake` (al massimo una, la prima di `findings`): l'errore del giro, cioè il tratto più costoso in cui il giro è più lento del riferimento, seguito finché le velocità tornano uguali, anche attraverso le curve dopo. `corner` dove comincia, `cause` il problema, `loss_s` quanto costa. `data`: `cost_s`, `from_m`, `back_on_pace_m`, `through` (le curve successive attraversate), `impact_kph` e `impact_at` (la velocità persa al massimo e dove: `braking`, `apex`, `exit`, `straight`), e la cifra del problema secondo la causa: `brake_m` (`brakes_early`, `overshoots`), `pressure_pct` (`brakes_soft`), `wheel` e `lock_m` (`lockup`), `min_speed_kph` (`slow_apex`), `throttle_m` (`late_throttle`), `exit_speed_kph` (`slow_exit`), `line_m` (`line`), `lift_m` (`lift`).
 
 Scoperte `tyres` (fase C, solo per i giri del pilota), dopo quelle `time`. `loss_s` è sempre `None`. Le ruote si chiamano `front_left`, `front_right`, `rear_left`, `rear_right`.
 - La prima, con `corner` `None`, è il giro: `work_kj_<ruota>` (lavoro d'attrito laterale del giro in kJ, l'indice di quanto il giro consuma la gomma), `wear_pct_<ruota>` (usura misurata nel giro, solo se il gioco consuma le gomme e il giro non passa dai box), `reference_work_kj_<ruota>` (lo stesso per il riferimento, se ne ha i dati).
@@ -381,10 +383,12 @@ Scoperte `tyres` (fase C, solo per i giri del pilota), dopo quelle `time`. `loss
 
 | `type` | Priorità | Chiavi di `data` |
 |---|---|---|
+| `coach.mistake.<causa>` (una per causa) | NORMAL, in gara LOW | `corner`, `impact_kph`, `impact_at`, `cost_s`, `through` (da `"0"` a `"4"`: quante curve dopo si porta dietro, 4 vuol dire 4 o più), e la cifra della causa come nella scoperta `mistake` |
+| `coach.mistake.unknown` | NORMAL, in gara LOW | come sopra, senza la cifra della causa |
 | `coach.lap_loss` | NORMAL, in gara LOW | `cause`, `corner`, `loss_s` |
 | `coach.lap_loss_time` | NORMAL, in gara LOW | `corner`, `loss_s` |
 
-Al massimo uno a fine giro, per la curva che costa di più, e solo se vale almeno `[coach] min_loss_s`. In gara solo con `[coach] speak_in_race`.
+Al massimo uno a fine giro, e solo se vale almeno `[coach] min_loss_s`. In gara solo con `[coach] speak_in_race`. È l'errore del giro in tre passi (problema, impatto, quanto costa); `coach.lap_loss*` resta per un giro senza un errore da seguire. Le frasi traducono `impact_at` e `through` con le tabelle `[terms.impact_at]` e `[terms.through]`, `wheel` con `[terms.wheel]` della strategia.
 
 ## Registro delle modifiche ai contratti
 
@@ -404,3 +408,4 @@ Al massimo uno a fine giro, per la curva che costa di più, e solo se vale almen
 - 2026-11-17 (area 9, approvato da Filippo): sezione 13, `LapTrace` ha un canale nuovo, `wheel_lat_force_n` (solo pilota), per misurare il lavoro delle gomme nella fase C del coach. `None` nei giri salvati prima. Nessun campo esistente cambia significato.
 - 2026-11-17 (area 9, approvato da Filippo): sezione 14, scoperte `tyres` e causa `lockup` per la fase C del coach. Nessun tipo cambia; `kind` aveva già previsto le gomme.
 - 2026-11-17 (area 9, approvato da Filippo): sezione 13, `LapTrace` ha due canali nuovi, `ers_deployed_mj` e `ers_harvested_mj`, per la fase D del coach; `sample_lap_trace()` li ha. `None` nei giri salvati prima. Nessun campo esistente cambia significato.
+- 2026-12-01 (area 9, approvato da Filippo): sezione 14, scoperta `mistake` (l'errore del giro) ed eventi `coach.mistake.<causa>` per il consiglio di fine giro in tre passi. Nessun tipo cambia.

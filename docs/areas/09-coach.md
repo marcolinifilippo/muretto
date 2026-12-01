@@ -279,14 +279,22 @@ PR in bozza marcolinifilippo/muretto#14 (fasi B e F minima, con `main` unito il 
 - `muretto ask eval`: scenario `coach` (un giro finto che frena 20 m prima alla 1 e blocca l'anteriore destra, `coach.tools.use_sample()`) e tre domande. Col modello vero (Groq, 1/12): tutte e tre passano e chiamano lo strumento giusto; il modello però arrotonda male i secondi ("un terzo di secondo" per 0,13) e una volta ha detto "posteriore" per l'anteriore, corretto mettendo i bloccaggi per esteso nel risultato. Il limite al minuto del piano gratuito si raggiunge facendo le domande di fila.
 - 1385 test verdi.
 
+**Fatto** (decisione 2 del 1/12, causa principale):
+
+- `coach/rootcause.py`: `mistakes(confronto)`. Il giro si scorre lungo la distanza, non curva per curva: un errore si apre dove il giro è più lento del riferimento di oltre 3 km/h e si chiude dove le velocità restano entro 3 km/h per 50 m, oppure all'ingresso di una curva successiva in cui il giro arriva non più lento (lì comincia un errore nuovo). Così frenata, centro curva, uscita e rettilineo sono un solo errore, e un errore che arriva più lento alla curva dopo si porta dietro anche quella.
+- Costo = tempo perso sul tratto contro un solo giro di riferimento, quello della curva dove l'errore comincia: quanto si guadagnerebbe sostituendo quel tratto con quello del riferimento. Le velocità coincidono ai due estremi, quindi lo scambio è coerente.
+- A chi appartiene: alla curva del tratto in cui comincia; a quella successiva se comincia entro 100 m dal suo ingresso, frenando o alzando il piede, dopo l'apice della curva in corso (la frenata anticipata comincia prima del solito punto); a un rilascio se comincia lì. Due tratti della stessa curva a meno di 100 m sono uno.
+- Spa giro 5: Pouhon (10) 0,73 s, 44 km/h più piano, trascinato fino a 11, 12-13, 13b; La Source (1) 0,57 s, frena presto da 215 m; Eau Rouge (2) 0,51 s, rilascio. Giro 2: 5-6 bloccaggio 0,38 s trascinato fino a 7 e 8. La somma degli errori torna col distacco dal riferimento (giro 5: 2,92 contro 2,95); manca quello che si perde andando più piano di meno di 3 km/h su tratti lunghi (giro 1: 0,15 s su 1,43), e la somma supera il distacco quando il giro guadagna altrove.
+- `muretto coach review` mostra gli errori (`--corners` per le perdite curva per curva come prima); `coach_lap_losses` li dà per primi, con dove comincia, dove si torna al passo e le curve attraversate.
+- 1390 test verdi. Un test della radio (`test_non_critical_waits_for_a_straight`) è fallito una volta su una suite lenta (110 s) e passa da solo e alla ripetizione: dipende dai tempi.
+
 **Da fare**:
 
-1. Decisione 2 del 1/12: causa principale (catena frenata, velocità minima, uscita, anche tra curve consecutive; costo fino a dove le velocità tornano uguali).
-2. Decisione 3: un solo errore per giro, in tre passi (problema, impatto, conseguenza con i secondi), per il consiglio di fine giro e per `coach_lap_losses`.
-3. Decisione 4: riferimenti (il più veloce con dati completi tra IA, compagno e propri; progressivo; fantasma della prova a tempo come solo tempo per settore; giri senza traiettoria).
-4. Decisione 5: salvataggio della registrazione grezza in `muretto run`, attivabile da configurazione. Poi provare il coach dal vivo con voce e modello veri.
-5. Fase D dal passo D2, poi E (regolazioni dal volante).
-6. Fase C: verificare sulla registrazione di Filippo (almeno 10 giri con la stessa mescola, gentili e aggressivi) con `muretto coach tyres`; ritarare `TyreLimits` se serve.
+1. Decisione 3: un solo errore per giro (il più costoso di `mistakes`), in tre passi (problema, impatto, conseguenza con i secondi), per il consiglio di fine giro e per `coach_lap_losses`.
+2. Decisione 4: riferimenti (il più veloce con dati completi tra IA, compagno e propri; progressivo; fantasma della prova a tempo come solo tempo per settore; giri senza traiettoria).
+3. Decisione 5: salvataggio della registrazione grezza in `muretto run`, attivabile da configurazione. Poi provare il coach dal vivo con voce e modello veri.
+4. Fase D dal passo D2, poi E (regolazioni dal volante).
+5. Fase C: verificare sulla registrazione di Filippo (almeno 10 giri con la stessa mescola, gentili e aggressivi) con `muretto coach tyres`; ritarare `TyreLimits` se serve.
 
 **Dubbi aperti**:
 

@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from muretto.coach.compare import LIFT, CornerResult, LapComparison
+from muretto.coach.rootcause import Mistake, mistakes
 from muretto.coach.summary import (
     CAUSE_TEXT,
     MIN_EVENT_M,
@@ -49,6 +50,7 @@ def lap_losses(_state: RaceState, _args: dict[str, Any]) -> dict[str, Any]:
     items = comparison.items(MIN_FINDING_S)
     return {
         **_head(comparison),
+        "mistakes": [_mistake(m) for m in mistakes(comparison)[:MAX_CORNERS]],
         "costliest": [
             {
                 "corner": item.label,
@@ -60,6 +62,20 @@ def lap_losses(_state: RaceState, _args: dict[str, Any]) -> dict[str, Any]:
             for item in items[:MAX_CORNERS]
         ],
         "corners_losing_time": len(items),
+    }
+
+
+def _mistake(mistake: Mistake) -> dict[str, Any]:
+    """A mistake, followed until the lap was back on pace: the first is the root."""
+    return {
+        "corner": mistake.corner,
+        "cause": _cause_text(mistake.cause),
+        "cost_s": round(mistake.cost_s, 2),
+        "from_m": mistake.start_m,
+        "back_on_pace_at_m": mistake.end_m,
+        "slowest_speed_kph_vs_reference": _round(mistake.min_speed_kph, 0),
+        "exit_speed_kph_vs_reference": _round(mistake.exit_speed_kph, 0),
+        "carried_through_corners": list(mistake.corners[1:]),
     }
 
 
@@ -246,8 +262,9 @@ def use_sample() -> LapComparison:
 LAP_LOSSES = Tool(
     name="coach_lap_losses",
     description=(
-        "Driving coach: where the player's last lap lost time, costliest corners first, "
-        "with the probable cause, and what the lap is compared with. For 'where am I "
+        "Driving coach: where the player's last lap lost time: the mistakes (each followed "
+        "until the lap was back on pace, so a mistake can cost time in later corners), the "
+        "costliest corners, and what the lap is compared with. For 'where am I "
         "losing time', 'what am I doing wrong', 'who are you comparing me with'."
     ),
     parameters={"type": "object", "properties": {}},

@@ -7,7 +7,7 @@ muretto coach reference set LAP     make a lap the reference of its track
 muretto coach reference clear TRACK
 muretto coach export LAP [-o FILE]  copy a lap out, to give it to someone
 muretto coach import FILE           take in someone else's lap
-muretto coach review RECORDING      where each of your laps lost time
+muretto coach review RECORDING      the mistakes of each of your laps, costliest first
 muretto coach compare LAP [--with LAP|ideal|best]   one lap, corner by corner
 muretto coach tyres RECORDING       what each of your laps did to the tyres
 """
@@ -74,7 +74,12 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     review = commands.add_parser("review", help="Where each of your laps in a recording lost time")
     review.add_argument("recording", type=Path, help="a .murec or .murec.gz file")
     review.add_argument("--with", dest="against", default=None, help=WITH_HELP)
-    review.add_argument("--top", type=int, default=3, help="corners shown per lap (default: 3)")
+    review.add_argument("--top", type=int, default=3, help="mistakes shown per lap (default: 3)")
+    review.add_argument(
+        "--corners",
+        action="store_true",
+        help="the loss of each corner on its own, instead of the mistakes behind them",
+    )
     review.set_defaults(func=cmd_review)
 
     compare = commands.add_parser("compare", help="One saved lap against its reference")
@@ -249,6 +254,7 @@ def _reference_choice(library: LapLibrary, against: str | None, track: str):
 def cmd_review(args: argparse.Namespace) -> int:
     from muretto.coach.analysis import review, track_map
     from muretto.coach.library import track_folder
+    from muretto.coach.rootcause import mistakes
     from muretto.telemetry.laps import traces_from_recording
 
     try:
@@ -281,8 +287,12 @@ def cmd_review(args: argparse.Namespace) -> int:
             print(f"{head}  ({why})")
             continue
         print(f"{head}  {_against(result)}")
-        for item in result.items(0.0)[: args.top]:
-            print(f"    {_item_line(item)}")
+        if args.corners:
+            for item in result.items(0.0)[: args.top]:
+                print(f"    {_item_line(item)}")
+            continue
+        for mistake in mistakes(result)[: args.top]:
+            print(f"    {_mistake_line(mistake)}")
     return EXIT_OK
 
 
@@ -422,6 +432,19 @@ def _against(result) -> str:
     delta = "" if result.lap_delta_s is None else f" {result.lap_delta_s:+.3f} s"
     unlike = f"; differs in {', '.join(result.differences)}" if result.differences else ""
     return f"vs {kind}{delta}{unlike}"
+
+
+def _mistake_line(mistake) -> str:
+    """One mistake: where it started, what it cost until the lap was back on pace."""
+    cause = CAUSE_TEXT.get(mistake.cause, "-") if mistake.cause else "-"
+    detail = [f"{mistake.start_m:.0f}-{mistake.end_m:.0f} m"]
+    if mistake.min_speed_kph is not None:
+        detail.append(f"min {mistake.min_speed_kph:+.0f} km/h")
+    if mistake.exit_speed_kph is not None:
+        detail.append(f"exit {mistake.exit_speed_kph:+.0f} km/h")
+    if len(mistake.corners) > 1:
+        detail.append("carried through " + ", ".join(mistake.corners[1:]))
+    return f"turn {mistake.corner:<6}{mistake.cost_s:+7.3f} s  {cause:<34} ({', '.join(detail)})"
 
 
 def _item_line(item) -> str:

@@ -50,6 +50,10 @@ def test_where_the_lap_lost_time(spa):
     assert (second["corner"], second["cause"]) == ("1", "brakes early")
     assert second["braking_point_m_vs_reference"] == -15.0
     assert result["corners_losing_time"] >= 5
+    pouhon, la_source, eau_rouge = result["mistakes"]
+    assert pouhon["corner"] == "10" and pouhon["carried_through_corners"][:2] == ["11", "12-13"]
+    assert (la_source["corner"], la_source["cause"]) == ("1", "brakes early")
+    assert eau_rouge["corner"] == "2" and eau_rouge["cost_s"] > 0.45
 
 
 def test_one_corner_in_detail(spa):

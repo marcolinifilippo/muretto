@@ -16,6 +16,7 @@ from collections import deque
 from muretto.coach.analysis import review, track_map
 from muretto.coach.compare import LapComparison
 from muretto.coach.energy import energy_map
+from muretto.coach.fit import Unfit, mend, unfit
 from muretto.coach.lapfile import LapFileError
 from muretto.coach.library import LapLibrary, track_folder
 from muretto.coach.reference import ORDER, PROGRESSIVE, clean
@@ -40,9 +41,13 @@ class SessionCoach:
         self.last: CoachSummary | None = None
         self.last_comparison: LapComparison | None = None
         self.balances: list[float] = []  # battery balance of the clean laps, oldest first
+        self.why: str | None = None  # why the last lap of the player was not compared
+        self.dropped: dict[int, Unfit] = {}  # laps of the player not fit to compare with
 
     def add(self, trace: LapTrace) -> CoachSummary | None:
-        """Take in a lap. For a lap of the player, the summary, if it can be compared."""
+        """Take in a lap. For a lap of the player, the summary, if it can be compared.
+        Holes of up to 50 m are filled first; ``why`` says why a lap was not compared."""
+        trace = mend(trace)
         context = trace.context
         if context.session_uid != self.session_uid:
             self._start(trace)
@@ -64,17 +69,42 @@ class SessionCoach:
         result = review(
             trace, self.own, others, corners=corners, chosen=self.chosen, order=self.order
         )
+        self._note(trace, compared=result is not None)
         if result is None:
             return None
         self.last_comparison = result
         self.last = summarize(result, balances=before)
         return self.last
 
+    def _note(self, trace: LapTrace, *, compared: bool) -> None:
+        """Keep the reason a lap is not fit, and say why the last one was not compared."""
+        lap = trace.context.lap
+        reason = unfit(trace)
+        if reason is None:
+            self.dropped.pop(lap, None)
+        else:
+            self.dropped[lap] = reason
+        if compared:
+            self.why = None
+            return
+        if reason is not None:
+            self.why = f"lap {lap} cannot be used: {reason.text()}"
+        else:
+            self.why = (
+                f"lap {lap} is clean but the coach has no other clean lap to compare it with "
+                "(it needs two clean laps of the session, or a saved one for this track)"
+            )
+        earlier = [f"lap {n} ({r.text()})" for n, r in sorted(self.dropped.items()) if n != lap]
+        if earlier:
+            self.why += "; dropped before: " + ", ".join(earlier)
+
     def _start(self, trace: LapTrace) -> None:
         self.session_uid = trace.context.session_uid
         self.own, self.saved, self.chosen, self.last = [], [], None, None
         self.last_comparison = None
         self.balances = []
+        self.why = None
+        self.dropped = {}
         self.others.clear()
         if self.library is None:
             return

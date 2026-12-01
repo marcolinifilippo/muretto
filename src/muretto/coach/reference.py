@@ -26,6 +26,7 @@ from dataclasses import replace
 
 from muretto.coach.compare import Reference, tract_time
 from muretto.coach.corners import CornerMap
+from muretto.coach.fit import unfit
 from muretto.core.types import LapContext, LapTrace, SessionType, Weather
 
 CHOSEN, FASTEST, IDEAL, BEST = "chosen", "fastest", "ideal", "best"
@@ -47,9 +48,9 @@ FUEL_KG = 5.0  # a lap with this much more or less fuel is not alike
 
 
 def clean(trace: LapTrace) -> bool:
-    """Seen whole, valid, no pit lane: fit to compare with."""
-    context = trace.context
-    return trace.complete and context.valid is True and context.pit_lane is False
+    """Seen whole, valid, no pit lane: fit to compare with. Holes are filled before
+    (``fit.mend``); the reason a lap is not is ``fit.unfit``."""
+    return trace.complete and unfit(trace) is None
 
 
 def same_lap(a: LapContext, b: LapContext) -> bool:

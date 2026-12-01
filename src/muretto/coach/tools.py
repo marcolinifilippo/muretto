@@ -41,16 +41,24 @@ class Latest:
     """The comparison the tools answer from. One per process: the last lap compared."""
 
     comparison: LapComparison | None = None
+    why: str | None = None  # why the last lap was not compared, if it was not
 
 
 latest = Latest()
+
+
+def _no_lap_note() -> str:
+    """What the model is told when there is nothing to answer from: the real reason."""
+    if latest.why:
+        return f"no lap compared yet: {latest.why}"
+    return "no lap compared yet: the coach has not seen a lap of the driver end"
 
 
 def lap_losses(_state: RaceState, _args: dict[str, Any]) -> dict[str, Any]:
     """The one mistake of the last lap, in three steps: problem, impact, cost."""
     comparison = latest.comparison
     if comparison is None:
-        return {"note": "no lap compared yet: the coach needs two clean laps of the session"}
+        return {"note": _no_lap_note()}
     found = mistakes(comparison)
     if not found:
         return {**_head(comparison), "mistake": None, "note": "no mistake worth telling"}
@@ -95,7 +103,7 @@ def _item_events_at(comparison: LapComparison, result: CornerResult) -> dict[str
 def corner_detail(_state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
     comparison = latest.comparison
     if comparison is None:
-        return {"note": "no lap compared yet: the coach needs two clean laps of the session"}
+        return {"note": _no_lap_note()}
     asked = str(args.get("corner", "")).strip()
     labels = [r.corner.label for r in comparison.corners]
     found = _find(comparison, asked)
@@ -277,7 +285,7 @@ def lap_energy(_state: RaceState, _args: dict[str, Any]) -> dict[str, Any]:
     """Where the battery went in the last lap, and what the coach's rules found."""
     comparison = latest.comparison
     if comparison is None:
-        return {"note": "no lap compared yet: the coach needs two clean laps of the session"}
+        return {"note": _no_lap_note()}
     energy = comparison.energy
     if energy is None or not energy.simulated:
         return {

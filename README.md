@@ -17,10 +17,21 @@ uv run muretto doctor
 
 To change the defaults, copy `config.example.toml` to `config.toml` and edit it. `config.toml` is ignored by git and is the only place for API keys.
 
+## Windows (one PC for the game and muretto)
+
+For a non-technical player there is a double-click path, no git and no terminal:
+
+1. Download the release `.zip`, unblock it (Properties), extract it to a normal folder.
+2. Double-click **Installa Muretto.cmd**: it installs `uv`, the libraries, checks for an Italian system voice, creates a desktop shortcut and starts `muretto setup`, a guided first-run setup (driver name, Groq and Gemini keys checked online, headphones and microphone with a listening test, a check that the game's telemetry reaches 127.0.0.1).
+3. Play with the **Muretto** shortcut. **Aggiorna Muretto.cmd** updates from the latest GitHub release (or from a `.zip` dropped on it) and never touches `config.toml`, laps or sessions. **Configura Muretto.cmd** repeats the setup.
+
+On Windows muretto lowers its own process priority (`[system] low_priority`), does no speech recognition locally and does not use the graphics card. The step-by-step guide, in Italian, is [docs/guida-windows.md](docs/guida-windows.md); for an Xbox and a Mac see [docs/guida-mac.md](docs/guida-mac.md).
+
 ## Commands
 
 | Command | What it does |
 |---|---|
+| `muretto setup` | Guided first-run configuration (keys, audio devices, telemetry check) |
 | `muretto doctor` | Checks environment, configuration, UDP port and phrase catalog |
 | `muretto run` | Starts the engineer with every module that exists. For now it follows the race and logs what it sees and what the engineer would say |
 | `muretto record` | Saves the game's raw telemetry to a file in `recordings/` |

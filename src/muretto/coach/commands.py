@@ -20,6 +20,7 @@ import sys
 from pathlib import Path
 
 from muretto.coach.config import SAVE_OTHER_CARS, CoachConfig
+from muretto.coach.fit import mend, unfit
 from muretto.coach.lapfile import SUFFIX, LapFileError
 from muretto.coach.library import LapEntry, LapLibrary
 from muretto.core.config import ConfigError, load_config
@@ -273,7 +274,7 @@ def cmd_review(args: argparse.Namespace) -> int:
         _, library = _open(args)
         if not args.recording.is_file():
             return _fail(f"{args.recording}: no such file")
-        traces = list(traces_from_recording(args.recording))
+        traces = [mend(t) for t in traces_from_recording(args.recording)]
     except (ConfigError, RecordingError) as exc:
         return _fail(str(exc))
     mine = [t for t in traces if t.context.is_player]
@@ -296,7 +297,8 @@ def cmd_review(args: argparse.Namespace) -> int:
         if context.valid is False:
             head += " (invalid)"
         if result is None:
-            why = "pit lane" if context.pit_lane else "nothing to compare with"
+            reason = unfit(lap)
+            why = reason.text() if reason else "nothing to compare with"
             print(f"{head}  ({why})")
             continue
         print(f"{head}  {_against(result)}")
@@ -358,7 +360,7 @@ def cmd_tyres(args: argparse.Namespace) -> int:
         _, library = _open(args)
         if not args.recording.is_file():
             return _fail(f"{args.recording}: no such file")
-        traces = list(traces_from_recording(args.recording))
+        traces = [mend(t) for t in traces_from_recording(args.recording)]
     except (ConfigError, RecordingError) as exc:
         return _fail(str(exc))
     mine = [t for t in traces if t.context.is_player]
@@ -438,7 +440,7 @@ def cmd_energy(args: argparse.Namespace) -> int:
         _, library = _open(args)
         if not args.recording.is_file():
             return _fail(f"{args.recording}: no such file")
-        traces = list(traces_from_recording(args.recording))
+        traces = [mend(t) for t in traces_from_recording(args.recording)]
     except (ConfigError, RecordingError) as exc:
         return _fail(str(exc))
     mine = [t for t in traces if t.context.is_player]

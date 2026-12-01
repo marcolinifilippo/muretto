@@ -21,7 +21,9 @@ from typing import TYPE_CHECKING
 
 from muretto.coach import tools as coach_tools
 from muretto.coach.config import CoachConfig
+from muretto.coach.fit import mend
 from muretto.coach.library import LapLibrary
+from muretto.coach.reference import clean as trace_clean
 from muretto.coach.session import SessionCoach
 from muretto.coach.summary import advice, reference_event, reference_key
 from muretto.core.bus import COACH_SUMMARY, ENGINEER_EVENT, LAP_COMPLETED
@@ -39,13 +41,7 @@ STOP_TIMEOUT_S = 10.0
 
 def clean(trace: LapTrace) -> bool:
     """A lap fit to be a reference: seen whole, valid, no pit lane."""
-    context = trace.context
-    return (
-        trace.complete
-        and context.valid is True
-        and context.pit_lane is False
-        and context.lap_time_ms is not None
-    )
+    return trace_clean(trace) and trace.context.lap_time_ms is not None
 
 
 class LapKeeper:
@@ -77,7 +73,7 @@ class LapKeeper:
         context = trace.context
         if context.is_player or self.save_other_cars == "all":
             return self._save(trace)
-        if self.save_other_cars == "none" or not clean(trace):
+        if self.save_other_cars == "none" or not clean(mend(trace)):
             return None
         key = (context.session_uid, context.car_index)
         best = self._best.get(key)
@@ -159,7 +155,11 @@ class CoachModule:
                 logger.exception("Coach analysis failed (further failures not logged)")
             return
         if summary is None:
+            coach_tools.latest.why = self.coach.why
+            if self.coach.why:
+                logger.info("Coach: lap %d not compared: %s", trace.context.lap, self.coach.why)
             return
+        coach_tools.latest.why = None
         worst = next((f for f in summary.findings if f.kind == "time"), None)
         logger.info(
             "Coach: lap %d against the %s lap%s%s",

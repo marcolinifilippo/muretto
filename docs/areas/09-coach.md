@@ -127,6 +127,15 @@ Aggiornato il 1 dicembre 2026, ramo `area/09-coach`, worktree `../muretto-coach`
 
 Pull request solo a CI verde.
 
+**Fatto** (fix della prova a tempo, 1/12/2026, ramo `fix/prova-a-tempo`, worktree `../muretto-tt`):
+
+- **Causa**: in prova a tempo "riavvia giro" azzera il cronometro, mette l'auto su una rincorsa prima della linea (a Monaco 543 m: distanza 2780-3323, cronometro a 0) e **tiene lo stesso numero di giro**. Il filtro `distance_m > last` di `telemetry/laps.py` teneva la rincorsa e scartava il giro vero finché la distanza non la superava. Registrazione vera: `recordings/20261201-193705.murec.gz` (Monaco, giro 3 riavviato due volte). A Zandvoort (`laps/zandvoort/77e348f2589915cd-*`) i metri dopo 2835 hanno `time_s = 0`: sono la rincorsa.
+- `telemetry/laps.py`: se con lo stesso numero di giro il cronometro scende di oltre 1 s è un riavvio; si buttano i campioni del giro e si aspetta il cronometro che riparte (`waiting_for_line`). Monaco: da 2 giri completi a 4 (665 punti su 665).
+- `coach/fit.py`: `mend()` riempie per interpolazione i buchi fino a 50 m (`MAX_HOLE_M`), mai quelli più lunghi; `unfit()` dà il motivo per cui un giro non si confronta (`pit_lane`, `invalid`, `hole` con i metri, `time` se il tempo torna indietro). I file `.mulap` non cambiano: si ripara la copia letta da libreria, comandi e `SessionCoach`.
+- `SessionCoach.why` e `coach/tools.py`: gli strumenti non dicono più "servono due giri puliti" ma il motivo del giro scartato, con i giri scartati prima. Nel log: `Coach: lap N not compared: ...`. Il consiglio a voce di fine giro non annuncia lo scarto da solo (servirebbe un evento `coach.*` nuovo: da decidere).
+- Test: `tests/coach/data/monaco_time_trial.murec.gz` (1,3 MB, vedi README), `tests/telemetry/test_laps.py` (riavvio vero, riavvio inventato, riavvio doppio sulla rincorsa), `tests/coach/test_fit.py`. 1487 test verdi su macOS; non provato su Windows né dal vivo con la voce.
+- I giri già salvati a Zandvoort restano com'erano: quelli con la coda a zero non fanno da riferimento (`unfit`: `time`).
+
 **Decisioni prese con Filippo (16/11/2026)**:
 
 - L'area 9 tocca `src/muretto/telemetry/`, che è dell'area 1 (chiusa), solo per leggere i pacchetti nuovi, costruire le tracce (`telemetry/laps.py`) e pubblicare `lap.completed`, con commit `telemetry:`. Tutto il resto sta in `src/muretto/coach/`.

@@ -22,6 +22,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+from muretto.coach.fit import mend
 from muretto.coach.lapfile import SUFFIX, LapFile, LapFileError, read_lap, write_lap
 from muretto.core.types import LapContext, LapTrace
 
@@ -76,7 +77,7 @@ class LapLibrary:
         return path
 
     def load(self, path: Path | str) -> LapTrace:
-        return read_lap(self._inside(path)).trace
+        return mend(read_lap(self._inside(path)).trace)
 
     def delete(self, path: Path | str) -> bool:
         """Remove a lap, unless it is a reference. Returns True if it was removed."""
@@ -107,7 +108,7 @@ class LapLibrary:
                 size_bytes=size,
                 complete=lap.trace.complete,
             )
-            found.append((entry, lap.trace))
+            found.append((entry, mend(lap.trace)))
         found.sort(key=lambda item: (item[0].saved_at, item[0].path.name))
         return found
 

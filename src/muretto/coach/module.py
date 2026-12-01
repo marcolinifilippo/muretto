@@ -23,7 +23,7 @@ from muretto.coach import tools as coach_tools
 from muretto.coach.config import CoachConfig
 from muretto.coach.library import LapLibrary
 from muretto.coach.session import SessionCoach
-from muretto.coach.summary import advice
+from muretto.coach.summary import advice, reference_event, reference_key
 from muretto.core.bus import COACH_SUMMARY, ENGINEER_EVENT, LAP_COMPLETED
 from muretto.core.types import LapTrace, SessionType
 
@@ -112,6 +112,7 @@ class CoachModule:
         self.keeper = LapKeeper(self.library, self.config.save_other_cars)
         self.coach = SessionCoach(self.library)
         self._failures = 0
+        self._told_reference: tuple | None = None  # the reference last said on the radio
         self._queue: asyncio.Queue[LapTrace | None] = asyncio.Queue()  # None: stop
         self._task: asyncio.Task[None] | None = None
         self._unsubscribe: Callable[[], None] | None = None
@@ -171,6 +172,13 @@ class CoachModule:
         )
         coach_tools.latest.comparison = self.coach.last_comparison
         await self._bus.publish(COACH_SUMMARY, summary)
+        session_type = trace.context.session_type or SessionType.UNKNOWN
+        key = reference_key(summary)
+        if key != self._told_reference:
+            told = reference_event(summary, session_type, speak_in_race=self.config.speak_in_race)
+            if told is not None:
+                self._told_reference = key
+                await self._bus.publish(ENGINEER_EVENT, told)
         event = advice(
             summary,
             trace.context.session_type or SessionType.UNKNOWN,

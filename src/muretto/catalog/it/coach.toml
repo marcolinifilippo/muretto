@@ -15,6 +15,12 @@ brakes_soft = "freni troppo piano"
 lift = "alzi il piede dove si può stare in pieno"
 lockup = "blocchi in frenata"
 
+[terms.reference]
+chosen = "il riferimento scelto"
+fastest = "il tuo giro più veloce"
+ideal = "il tuo giro ideale"
+best = "il tuo giro migliore"
+
 [terms.impact_at]
 braking = "in frenata"
 apex = "a centro curva"
@@ -27,6 +33,16 @@ straight = "sul rettilineo"
 "2" = "fino a due curve dopo"
 "3" = "fino a tre curve dopo"
 "4" = "per quattro curve e oltre"
+
+# Con chi ti confronto: detto quando il riferimento cambia.
+[coach.reference_driver]
+variants = [
+    "Ti confronto con {driver}, giro da {lap_time}.",
+    "Riferimento: il giro di {driver}, {lap_time}.",
+]
+
+[coach.reference_own]
+variants = ["Ti confronto con {reference}."]
 
 # L'errore del giro in tre passi: problema, impatto, quanto costa (coach.mistake.<causa>).
 

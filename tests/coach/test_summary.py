@@ -115,3 +115,22 @@ def test_a_mistake_without_its_figure_is_told_without_it():
 
     finding = CoachFinding(kind="mistake", corner="3", loss_s=0.3, cause="brakes_early", data={})
     assert mistake_type(finding) == "coach.mistake.unknown"
+
+
+def test_the_summary_says_whose_lap_the_reference_is():
+    from muretto.coach.analysis import review
+    from muretto.coach.summary import reference_event, reference_key
+
+    mine = sample_lap_trace(brake_at_m=380.0, lap=4)
+    fast = sample_lap_trace(brake_at_m=420.0)
+    ai = replace(fast, context=replace(fast.context, car_index=7, is_player=False,
+                                       driver_name="Norris"))  # fmt: skip
+    summary = summarize(review(mine, [mine], [ai], corners=MAP), now=0.0)
+    assert (summary.reference, summary.reference_driver) == ("fastest", "Norris")
+    assert summary.reference_is_player is False and summary.reference_lap == 3
+    assert "(Norris lap 3, " in summary.text
+    event = reference_event(summary, SessionType.RACE, speak_in_race=True)
+    assert event.type == "coach.reference_driver" and event.priority is Priority.LOW
+    text = Catalog.load().render(event.type, dict(event.data), "it")
+    assert "Norris" in text and "0:" not in text
+    assert reference_key(summary) != reference_key(replace(summary, reference_driver="Piastri"))

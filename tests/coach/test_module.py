@@ -139,7 +139,10 @@ async def test_each_player_lap_gives_a_summary_and_maybe_advice(tmp_path):
     await bus.publish(LAP_COMPLETED, second)
     await module.stop()
     assert [s.lap for s in summaries] == [2]
-    [event] = events
+    # Who the lap is compared with (lap 1, braking later, is faster), then the mistake.
+    told, event = events
+    assert told.type == "coach.reference_own" and told.data == {"reference": "fastest"}
+    assert summaries[0].reference_lap == 1 and summaries[0].reference_is_player is True
     assert event.type == "coach.mistake.brakes_early" and event.data["brake_m"] == 30.0
     # The model's tools answer from the same comparison.
     from muretto.coach import tools as coach_tools
@@ -161,3 +164,21 @@ async def test_a_failing_analysis_does_not_stop_the_library(tmp_path, caplog):
     await module.stop()
     assert kept(module) == [(5, 1), (5, 2)]
     assert sum("Coach analysis failed" in r.message for r in caplog.records) == 1
+
+
+async def test_the_reference_is_told_once_while_it_stays_the_same(tmp_path):
+    from muretto.core.bus import ENGINEER_EVENT
+
+    module, bus = make_module(tmp_path)
+    events = []
+    bus.subscribe(ENGINEER_EVENT, events.append)
+    await module.start()
+    first = lap(1, player=True)
+    for number in (2, 3):
+        slower = replace(sample_lap_trace(lap=number, brake_at_m=370.0),
+                         context=replace(first.context, lap=number, lap_time_ms=None))  # fmt: skip
+        if number == 2:
+            await bus.publish(LAP_COMPLETED, first)
+        await bus.publish(LAP_COMPLETED, slower)
+    await module.stop()
+    assert [e.type for e in events].count("coach.reference_own") == 1

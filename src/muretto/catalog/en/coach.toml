@@ -15,6 +15,12 @@ brakes_soft = "you brake too softly"
 lift = "you lift where it can be taken flat out"
 lockup = "you lock up under braking"
 
+[terms.reference]
+chosen = "the chosen reference"
+fastest = "your fastest lap"
+ideal = "your ideal lap"
+best = "your best lap"
+
 [terms.impact_at]
 braking = "under braking"
 apex = "at the apex"
@@ -27,6 +33,16 @@ straight = "on the straight"
 "2" = "until two corners later"
 "3" = "until three corners later"
 "4" = "over four corners or more"
+
+# Who you are compared with: said when the reference changes.
+[coach.reference_driver]
+variants = [
+    "I'm comparing you with {driver}, a {lap_time} lap.",
+    "Reference: {driver}'s lap, {lap_time}.",
+]
+
+[coach.reference_own]
+variants = ["I'm comparing you with {reference}."]
 
 # The lap's mistake in three steps: problem, impact, what it cost (coach.mistake.<cause>).
 

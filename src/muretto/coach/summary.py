@@ -278,17 +278,30 @@ def _corner_tyres(
 def summarize(comparison: LapComparison, *, now: float | None = None) -> CoachSummary:
     context = comparison.lap.context
     found = findings(comparison)
+    whose = _whose(comparison)
     return CoachSummary(
         timestamp=time.time() if now is None else now,
         session_uid=context.session_uid,
         lap=context.lap,
         track_name=context.track_name,
         reference=comparison.reference.kind,
+        reference_driver=whose.driver_name if whose else None,
+        reference_is_player=whose.is_player if whose else None,
+        reference_lap=whose.lap if whose else None,
+        reference_lap_time_s=comparison.reference.lap_time_s if whose else None,
         lap_delta_s=comparison.lap_delta_s,
         differences=comparison.differences,
         findings=found,
         text=_text(comparison, found),
     )
+
+
+def _whose(comparison: LapComparison):
+    """The context of the reference lap, when the reference is one lap."""
+    laps = comparison.reference.laps
+    if comparison.reference.kind == "ideal" or not laps:
+        return None
+    return laps[0].context
 
 
 def _text(comparison: LapComparison, found: tuple[CoachFinding, ...]) -> str:
@@ -301,6 +314,13 @@ def _text(comparison: LapComparison, found: tuple[CoachFinding, ...]) -> str:
     if context.valid is False:
         head += " (cancelled by the game)"
     head += f". Compared with {REFERENCE_TEXT.get(comparison.reference.kind, 'another lap')}"
+    whose = _whose(comparison)
+    if whose is not None:
+        who = "the driver's own" if whose.is_player else (whose.driver_name or "another car")
+        head += f" ({who} lap {whose.lap}"
+        if comparison.reference.lap_time_s:
+            head += f", {comparison.reference.lap_time_s:.3f} s"
+        head += ")"
     if comparison.lap_delta_s is not None:
         head += f": {comparison.lap_delta_s:+.2f} s over the lap."
     else:
@@ -492,3 +512,53 @@ def mistake_data(finding: CoachFinding) -> dict[str, object]:
         if key in data:
             event[key] = data[key]
     return event
+
+
+REFERENCE_DRIVER_TYPE = "coach.reference_driver"
+REFERENCE_OWN_TYPE = "coach.reference_own"
+
+
+def reference_key(summary: CoachSummary) -> tuple:
+    """What identifies the reference: when it changes, the driver is told. The
+    driver's own laps (best, fastest, ideal) count as one: they take turns lap after
+    lap, and saying so every time would only be noise."""
+    if summary.reference_is_player is not False or not summary.reference_driver:
+        return (summary.session_uid, "own")
+    return (summary.session_uid, summary.reference_driver, summary.reference_lap)
+
+
+def reference_event(
+    summary: CoachSummary,
+    session_type: SessionType,
+    *,
+    speak_in_race: bool,
+    now: float | None = None,
+) -> EngineerEvent | None:
+    """Who the driver is compared with, said when the reference changes."""
+    racing = session_type is SessionType.RACE
+    if summary.reference is None or (racing and not speak_in_race):
+        return None
+    if summary.reference_driver and summary.reference_is_player is False:
+        event_type = REFERENCE_DRIVER_TYPE
+        data: dict[str, object] = {
+            "driver": summary.reference_driver,
+            "lap_time": _lap_time(summary.reference_lap_time_s),
+        }
+    else:
+        event_type, data = REFERENCE_OWN_TYPE, {"reference": summary.reference}
+    return EngineerEvent(
+        type=event_type,
+        priority=Priority.LOW if racing else Priority.NORMAL,
+        timestamp=time.time() if now is None else now,
+        valid_for_s=ADVICE_VALID_S,
+        dedupe_key=f"coach.reference.{summary.session_uid}.{summary.lap}",
+        data=data,
+        lap=summary.lap,
+    )
+
+
+def _lap_time(seconds: float | None) -> str:
+    if not seconds:
+        return "?"
+    minutes, rest = divmod(seconds, 60)
+    return f"{int(minutes)}:{rest:04.1f}" if minutes else f"{rest:.1f}"

@@ -281,10 +281,12 @@ PR in bozza marcolinifilippo/muretto#14 (fasi B e F minima, con `main` unito il 
 
 **Da fare**:
 
-1. Decisione 2 del 1/12 (causa principale), poi 3, 4, 5, poi D2 ed E.
-2. (vecchio) Quando il tool calling è in `main`: vedi la decisione del 17/11 qui sopra.
-2. Provare la F minima dal vivo con `muretto run` (voce e modello veri). `muretto run` non salva la registrazione grezza e non può girare insieme a `muretto record` (stessa porta): da decidere se aggiungere a `muretto run` il salvataggio della registrazione (tocca `telemetry/`).
-3. Fase C: verificare sulla registrazione di Filippo (almeno 10 giri con la stessa mescola, in prova libera o in gara, alternando giri gentili e aggressivi) con `muretto coach tyres`; ritarare `TyreLimits` se serve. Fase D dal passo D2; poi E (regolazioni dal volante), ognuna con le sue scoperte nel riassunto e nel consiglio di fine giro.
+1. Decisione 2 del 1/12: causa principale (catena frenata, velocità minima, uscita, anche tra curve consecutive; costo fino a dove le velocità tornano uguali).
+2. Decisione 3: un solo errore per giro, in tre passi (problema, impatto, conseguenza con i secondi), per il consiglio di fine giro e per `coach_lap_losses`.
+3. Decisione 4: riferimenti (il più veloce con dati completi tra IA, compagno e propri; progressivo; fantasma della prova a tempo come solo tempo per settore; giri senza traiettoria).
+4. Decisione 5: salvataggio della registrazione grezza in `muretto run`, attivabile da configurazione. Poi provare il coach dal vivo con voce e modello veri.
+5. Fase D dal passo D2, poi E (regolazioni dal volante).
+6. Fase C: verificare sulla registrazione di Filippo (almeno 10 giri con la stessa mescola, gentili e aggressivi) con `muretto coach tyres`; ritarare `TyreLimits` se serve.
 
 **Dubbi aperti**:
 

@@ -148,3 +148,12 @@ def test_tyres_of_a_recording(run):
 def test_tyres_without_the_file(run):
     code, _, err = run("coach", "tyres", "nothing.murec.gz")
     assert code == 1 and "no such file" in err
+
+
+def test_energy_of_a_recording(run):
+    code, out, _ = run("coach", "energy", str(SAMPLE))
+    assert code == 0
+    assert "qualifying lap  1 1:29.905" in out
+    assert "    spent 4.00 MJ, recovered 4.71 MJ, battery 94% -> 31%" in out
+    assert "    the 4 MJ allowance ran out at 57" in out
+    out.encode("ascii")

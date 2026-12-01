@@ -54,3 +54,15 @@ def test_the_reference_chosen_for_the_track_is_used(tmp_path):
     summary = coach.add(lap(1))
     assert summary is not None and summary.reference == "chosen"
     assert summary.lap_delta_s > 0
+
+
+def test_the_battery_trend_counts_clean_laps_in_a_row():
+    from dataclasses import replace
+
+    coach = SessionCoach()
+    for number in (1, 2, 3):
+        coach.add(lap(number))
+    assert coach.balances == [-20.0, -20.0, -20.0]  # the sample loses 20 points a lap
+    pitted = lap(4)
+    coach.add(replace(pitted, context=replace(pitted.context, pit_lane=True)))
+    assert coach.balances == []

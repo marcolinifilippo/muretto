@@ -37,6 +37,7 @@ To change the defaults, copy `config.example.toml` to `config.toml` and edit it.
 | `muretto coach review FILE` | For each of your laps in a recording, the mistakes that cost the most time and why. `--with fastest`, `ideal`, `best`, `progressive` or a saved lap picks what to compare with |
 | `muretto coach compare LAP` | One saved lap against its reference, corner by corner |
 | `muretto coach tyres FILE` | For each of your laps in a recording, the wear and work of each tyre, the corners that cost the most tyre, lockups and wheelspin |
+| `muretto coach energy FILE` | For each of your laps in a recording, the energy spent and recovered, the corners that use most, and where it is used badly (empty battery, overtake mode off the throttle, energy left unspent) |
 
 ## Game settings
 

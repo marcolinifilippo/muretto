@@ -10,6 +10,7 @@ muretto coach import FILE           take in someone else's lap
 muretto coach review RECORDING      the mistakes of each of your laps, costliest first
 muretto coach compare LAP [--with LAP|ideal|best]   one lap, corner by corner
 muretto coach tyres RECORDING       what each of your laps did to the tyres
+muretto coach energy RECORDING      where the battery went in each of your laps
 """
 
 from __future__ import annotations
@@ -93,6 +94,13 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     tyres.add_argument("recording", type=Path, help="a .murec or .murec.gz file")
     tyres.add_argument("--top", type=int, default=3, help="corners shown per lap (default: 3)")
     tyres.set_defaults(func=cmd_tyres)
+
+    energy = commands.add_parser(
+        "energy", help="Where the battery went in each of your laps in a recording"
+    )
+    energy.add_argument("recording", type=Path, help="a .murec or .murec.gz file")
+    energy.add_argument("--top", type=int, default=3, help="corners shown per lap (default: 3)")
+    energy.set_defaults(func=cmd_energy)
 
 
 WITH_HELP = (
@@ -412,6 +420,80 @@ def cmd_tyres(args: argparse.Namespace) -> int:
                     if metres is not None and metres >= MIN_EVENT_M:
                         print(f"    turn {corner.corner.label:<6} {WHEEL_SHORT[name]} {what} "
                               f"{metres:.0f} m (slip {peak:+.2f})")  # fmt: skip
+    return EXIT_OK
+
+
+def cmd_energy(args: argparse.Namespace) -> int:
+    """Per lap: energy spent and recovered, the battery, where the allowance ran out,
+    the corners that used most, and what the rules found. No reference needed."""
+    from muretto.coach.analysis import track_map
+    from muretto.coach.energy import energy_map, issues
+    from muretto.coach.library import track_folder
+    from muretto.coach.reference import clean
+    from muretto.coach.summary import ISSUE_TEXT
+    from muretto.core.types import SessionType
+    from muretto.telemetry.laps import traces_from_recording
+
+    try:
+        _, library = _open(args)
+        if not args.recording.is_file():
+            return _fail(f"{args.recording}: no such file")
+        traces = list(traces_from_recording(args.recording))
+    except (ConfigError, RecordingError) as exc:
+        return _fail(str(exc))
+    mine = [t for t in traces if t.context.is_player]
+    if not mine:
+        return _fail("no lap of yours in this recording")
+    track = track_folder(mine[0].context)
+    saved = [trace for _, trace in library.laps(track)]
+    corners = track_map(mine[0], [*traces, *saved])
+    name = mine[0].context.track_name or track
+    print(f"{name}: turns {', '.join(c.label for c in corners.corners)}")
+    balances: list[float] = []
+    session = None
+    for lap in mine:
+        context = lap.context
+        if context.session_uid != session:
+            session, balances = context.session_uid, []
+        head = f"{_session(context)} lap {context.lap:>2} {_lap_time(context.lap_time_ms)}"
+        if context.pit_lane:
+            head += " (pit lane)"
+        elif not lap.complete:
+            head += " (partial)"
+        energy = energy_map(lap, corners)
+        if energy is None:
+            print(f"{head}  (no battery data)")
+            continue
+        if not energy.simulated:
+            print(f"{head}  (the game does not simulate the energy here)")
+            continue
+        print(head)
+        line = []
+        if energy.deployed_mj is not None:
+            line.append(f"spent {energy.deployed_mj:.2f} MJ")
+        if energy.harvested_mj is not None:
+            line.append(f"recovered {energy.harvested_mj:.2f} MJ")
+        if energy.battery_start_pct is not None and energy.battery_end_pct is not None:
+            line.append(f"battery {energy.battery_start_pct:.0f}% -> {energy.battery_end_pct:.0f}%")
+        print(f"    {', '.join(line)}")
+        if energy.limit_reached_at_m is not None:
+            print(f"    the 4 MJ allowance ran out at {energy.limit_reached_at_m:.0f} m")
+        spending = sorted(energy.corners, key=lambda c: c.deployed_mj or 0.0, reverse=True)
+        for corner in spending[: args.top]:
+            text = f"    turn {corner.corner.label:<6} spent {corner.deployed_mj or 0.0:.2f} MJ"
+            text += f", recovered {corner.harvested_mj or 0.0:.2f} MJ"
+            overtake = corner.mode_m.get("overtake", 0.0)
+            if overtake:
+                text += f", overtake mode {overtake:.0f} m"
+            print(text)
+        flying = context.session_type in (SessionType.QUALIFYING, SessionType.TIME_TRIAL)
+        for issue in issues(energy, flying=flying, balances=tuple(balances)):
+            where = f"turn {issue.corner:<6} " if issue.corner else ""
+            print(f"    ! {where}{ISSUE_TEXT[issue.kind].format(**issue.data)}")
+        if clean(lap) and energy.balance_pct is not None:
+            balances.append(energy.balance_pct)
+        else:
+            balances = []  # the trend counts laps in a row
     return EXIT_OK
 
 

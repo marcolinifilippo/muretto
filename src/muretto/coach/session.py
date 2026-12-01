@@ -15,6 +15,7 @@ from collections import deque
 
 from muretto.coach.analysis import review, track_map
 from muretto.coach.compare import LapComparison
+from muretto.coach.energy import energy_map
 from muretto.coach.lapfile import LapFileError
 from muretto.coach.library import LapLibrary, track_folder
 from muretto.coach.reference import ORDER, PROGRESSIVE, clean
@@ -53,16 +54,20 @@ class SessionCoach:
         self.own.append(trace)
         corners = track_map(trace, [*self.own, *self.others, *self.saved])
         others = [*self.others, *self.saved]
+        # The battery trend counts every clean lap in a row, compared or not.
+        before = tuple(self.balances)
+        energy = energy_map(trace, corners)
+        if clean(trace) and energy is not None and energy.balance_pct is not None:
+            self.balances.append(energy.balance_pct)
+        else:
+            self.balances = []
         result = review(
             trace, self.own, others, corners=corners, chosen=self.chosen, order=self.order
         )
         if result is None:
             return None
         self.last_comparison = result
-        self.last = summarize(result, balances=tuple(self.balances))
-        energy = result.energy
-        if clean(trace) and energy is not None and energy.balance_pct is not None:
-            self.balances.append(energy.balance_pct)
+        self.last = summarize(result, balances=before)
         return self.last
 
     def _start(self, trace: LapTrace) -> None:

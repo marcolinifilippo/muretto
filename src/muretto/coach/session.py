@@ -17,7 +17,7 @@ from muretto.coach.analysis import review, track_map
 from muretto.coach.compare import LapComparison
 from muretto.coach.lapfile import LapFileError
 from muretto.coach.library import LapLibrary, track_folder
-from muretto.coach.reference import clean
+from muretto.coach.reference import ORDER, PROGRESSIVE, clean
 from muretto.coach.summary import summarize
 from muretto.core.types import CoachSummary, LapTrace
 
@@ -28,8 +28,9 @@ MAX_SAVED_LAPS = 40  # laps of the track taken from the library at the start
 
 
 class SessionCoach:
-    def __init__(self, library: LapLibrary | None = None) -> None:
+    def __init__(self, library: LapLibrary | None = None, *, progressive: bool = False) -> None:
         self.library = library
+        self.order = (PROGRESSIVE, *ORDER) if progressive else ORDER
         self.session_uid: int | None = None
         self.own: list[LapTrace] = []
         self.others: deque[LapTrace] = deque(maxlen=MAX_OTHER_LAPS)
@@ -51,7 +52,9 @@ class SessionCoach:
         self.own.append(trace)
         corners = track_map(trace, [*self.own, *self.others, *self.saved])
         others = [*self.others, *self.saved]
-        result = review(trace, self.own, others, corners=corners, chosen=self.chosen)
+        result = review(
+            trace, self.own, others, corners=corners, chosen=self.chosen, order=self.order
+        )
         if result is None:
             return None
         self.last_comparison = result

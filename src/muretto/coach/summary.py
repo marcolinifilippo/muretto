@@ -80,6 +80,7 @@ CAUSE_TEXT = {
 REFERENCE_TEXT = {
     "chosen": "the reference lap chosen for this track",
     "fastest": "the fastest lap of the session with full data",
+    "progressive": "a lap halfway between the driver's best and a faster lap",
     "ideal": "the driver's ideal lap of the session (best pass through each corner)",
     "best": "the driver's best lap of the session",
 }
@@ -516,12 +517,15 @@ def mistake_data(finding: CoachFinding) -> dict[str, object]:
 
 REFERENCE_DRIVER_TYPE = "coach.reference_driver"
 REFERENCE_OWN_TYPE = "coach.reference_own"
+REFERENCE_PROGRESSIVE_TYPE = "coach.reference_progressive"
 
 
 def reference_key(summary: CoachSummary) -> tuple:
     """What identifies the reference: when it changes, the driver is told. The
     driver's own laps (best, fastest, ideal) count as one: they take turns lap after
     lap, and saying so every time would only be noise."""
+    if summary.reference == "progressive":
+        return (summary.session_uid, "progressive", summary.reference_driver)
     if summary.reference_is_player is not False or not summary.reference_driver:
         return (summary.session_uid, "own")
     return (summary.session_uid, summary.reference_driver, summary.reference_lap)
@@ -538,9 +542,15 @@ def reference_event(
     racing = session_type is SessionType.RACE
     if summary.reference is None or (racing and not speak_in_race):
         return None
-    if summary.reference_driver and summary.reference_is_player is False:
-        event_type = REFERENCE_DRIVER_TYPE
+    if summary.reference == "progressive":
+        event_type = REFERENCE_PROGRESSIVE_TYPE
         data: dict[str, object] = {
+            "driver": summary.reference_driver or "?",
+            "lap_time": _lap_time(summary.reference_lap_time_s),
+        }
+    elif summary.reference_driver and summary.reference_is_player is False:
+        event_type = REFERENCE_DRIVER_TYPE
+        data = {
             "driver": summary.reference_driver,
             "lap_time": _lap_time(summary.reference_lap_time_s),
         }

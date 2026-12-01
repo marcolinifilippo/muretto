@@ -11,6 +11,10 @@ In order, unless the configuration says otherwise:
    already in their hands;
 4. the driver's best lap of the same session.
 
+With ``progressive``, a reference lap of someone else (chosen or fastest) becomes a
+lap halfway between it and the driver's best: a nearer target, to close the gap a
+step at a time (see ``progressive``).
+
 Only clean laps count: complete, valid, no pit lane. A lap from other conditions
 can still be the reference, but what differs is said (``differences``).
 """
@@ -18,12 +22,14 @@ can still be the reference, but what differs is said (``differences``).
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
+from dataclasses import replace
 
 from muretto.coach.compare import Reference, tract_time
 from muretto.coach.corners import CornerMap
 from muretto.core.types import LapContext, LapTrace, SessionType, Weather
 
 CHOSEN, FASTEST, IDEAL, BEST = "chosen", "fastest", "ideal", "best"
+PROGRESSIVE = "progressive"
 ORDER = (CHOSEN, FASTEST, IDEAL, BEST)
 WET = {Weather.LIGHT_RAIN, Weather.HEAVY_RAIN, Weather.STORM}
 
@@ -117,6 +123,7 @@ def choose(
     chosen: LapTrace | None = None,
     order: Sequence[str] = ORDER,
     others: Iterable[LapTrace] = (),
+    progressive: bool = False,
 ) -> Reference | None:
     """The first reference of ``order`` that can be made, or None.
 
@@ -124,13 +131,17 @@ def choose(
     ``others``: laps of the other cars (and saved laps), for the fastest lap.
     """
     own = [other for other in own_laps if clean(other) and _comparable_own(lap, other)]
+    progressive = progressive or PROGRESSIVE in order  # "progressive" in the order: a flag
     for kind in order:
         if kind == CHOSEN and chosen is not None and not same_lap(chosen.context, lap.context):
-            return Reference.of(chosen, corner_map, CHOSEN)
+            return _maybe_halfway(
+                Reference.of(chosen, corner_map, CHOSEN), lap, own, corner_map, progressive
+            )
         if kind == FASTEST:
             fastest = _fastest(lap, [*own, *others])
             if fastest is not None:
-                return Reference.of(fastest, corner_map, FASTEST)
+                found = Reference.of(fastest, corner_map, FASTEST)
+                return _maybe_halfway(found, lap, own, corner_map, progressive)
         if kind == IDEAL:
             found = ideal(
                 [lap, *[o for o in own if not same_lap(o.context, lap.context)]], corner_map
@@ -142,6 +153,55 @@ def choose(
             if others:
                 return Reference.of(min(others, key=lambda o: o.time_s[-1]), corner_map, BEST)
     return None
+
+
+def _maybe_halfway(
+    found: Reference,
+    lap: LapTrace,
+    own: Sequence[LapTrace],
+    corner_map: CornerMap,
+    wanted: bool,
+) -> Reference:
+    """The progressive reference, when wanted and the driver's best is slower."""
+    target = found.laps[0]
+    if not wanted or target.context.is_player:
+        return found
+    mine = [o for o in [lap, *own] if clean(o) and o.time_s[-1] is not None]
+    if not mine:
+        return found
+    best = min(mine, key=lambda o: o.time_s[-1])  # type: ignore[arg-type,return-value]
+    if best.time_s[-1] <= target.time_s[-1]:  # type: ignore[operator]
+        return found  # already as fast: nothing to close
+    return Reference.of(progressive(best, target), corner_map, PROGRESSIVE)
+
+
+def progressive(best: LapTrace, target: LapTrace) -> LapTrace:
+    """A lap halfway between the driver's best and a faster lap: at every point of the
+    track its time is the mean of the two, its speed follows from that time. Braking,
+    throttle, gears and line are the faster lap's: the causes are measured against
+    something a driver did. Its context is the faster lap's, with the halfway time."""
+    times: list[float | None] = []
+    for a, b in zip(best.time_s, target.time_s, strict=True):
+        times.append(None if a is None or b is None else (a + b) / 2)
+    speeds: list[float | None] = []
+    for k, now in enumerate(times):
+        before = times[k - 1] if k > 0 else None
+        after = times[k + 1] if k + 1 < len(times) else None
+        if now is not None and after is not None and after > now:
+            speeds.append(target.step_m / (after - now) * 3.6)
+        elif now is not None and before is not None and now > before:
+            speeds.append(target.step_m / (now - before) * 3.6)
+        else:
+            speeds.append(None)
+    lap_ms = None
+    if best.context.lap_time_ms and target.context.lap_time_ms:
+        lap_ms = round((best.context.lap_time_ms + target.context.lap_time_ms) / 2)
+    return replace(
+        target,
+        time_s=tuple(times),
+        speed_kph=tuple(speeds),
+        context=replace(target.context, lap_time_ms=lap_ms),
+    )
 
 
 def full_data(trace: LapTrace) -> bool:

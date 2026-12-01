@@ -1,5 +1,7 @@
 from dataclasses import replace
 
+import pytest
+
 from muretto.coach import reference as r
 from muretto.coach.analysis import review
 from muretto.coach.corners import corner_map
@@ -93,3 +95,24 @@ def test_the_fastest_lap_of_any_car_with_full_data():
         ai, context=replace(ai.context, session_uid=99, session_type=SessionType.RACE)
     )
     assert r.choose(race, [race], MAP, others=[elsewhere]) is None
+
+
+def test_the_progressive_reference_is_halfway():
+    mine = lap(2, brake_at_m=380.0)  # slower: brakes 20 m early
+    fast = lap(1, brake_at_m=420.0)
+    ai = replace(fast, context=replace(fast.context, car_index=7, is_player=False,
+                                       driver_name="Norris"))  # fmt: skip
+    found = r.choose(mine, [mine], MAP, others=[ai], order=(r.PROGRESSIVE, *r.ORDER))
+    assert found.kind == r.PROGRESSIVE
+    halfway = found.laps[0]
+    assert halfway.time_s[-1] == pytest.approx((mine.time_s[-1] + ai.time_s[-1]) / 2)
+    for k in (100, 150):
+        assert halfway.time_s[k] == pytest.approx((mine.time_s[k] + ai.time_s[k]) / 2)
+    # Braking and line are the faster lap's; the speed follows from the halfway time.
+    assert halfway.brake == ai.brake and halfway.x_m == ai.x_m
+    assert halfway.context.driver_name == "Norris"
+    assert min(ai.speed_kph[60:80]) <= halfway.speed_kph[70] <= 300.01
+    # The driver's best already as fast as the target: the target itself.
+    quick = lap(3, brake_at_m=430.0)  # brakes later than Norris: faster
+    found = r.choose(quick, [quick], MAP, chosen=ai, progressive=True)
+    assert found.kind == r.CHOSEN and found.laps[0] is ai

@@ -144,7 +144,7 @@ def _head(comparison: LapComparison) -> dict[str, Any]:
     context = comparison.lap.context
     reference = comparison.reference
     driver = reference_lap = None
-    if reference.kind in ("chosen", "fastest", "best", "lap") and reference.laps:
+    if reference.kind in ("chosen", "fastest", "progressive", "best", "lap") and reference.laps:
         driver = reference.laps[0].context.driver_name
         reference_lap = reference.laps[0].context.lap
     return {

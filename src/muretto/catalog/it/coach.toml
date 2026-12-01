@@ -20,6 +20,7 @@ chosen = "il riferimento scelto"
 fastest = "il tuo giro più veloce"
 ideal = "il tuo giro ideale"
 best = "il tuo giro migliore"
+progressive = "un giro a metà strada verso il riferimento"
 
 [terms.impact_at]
 braking = "in frenata"
@@ -40,6 +41,9 @@ variants = [
     "Ti confronto con {driver}, giro da {lap_time}.",
     "Riferimento: il giro di {driver}, {lap_time}.",
 ]
+
+[coach.reference_progressive]
+variants = ["Obiettivo a metà strada verso {driver}: un giro da {lap_time}."]
 
 [coach.reference_own]
 variants = ["Ti confronto con {reference}."]

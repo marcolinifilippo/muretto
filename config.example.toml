@@ -189,3 +189,6 @@ save_other_cars = "best"
 # time, if it is worth at least min_loss_s seconds. In races at low priority.
 speak_in_race = true
 min_loss_s = 0.15
+# Compare with a lap halfway between your best and the reference (or the
+# session's fastest lap): a nearer target, to close the gap a step at a time.
+progressive = false

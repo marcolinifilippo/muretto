@@ -21,6 +21,9 @@ class CoachConfig:
     speak_in_race: bool = True
     # Say nothing at the end of a lap unless the costliest corner is worth this much.
     min_loss_s: float = 0.15
+    # Compare with a lap halfway between your best and the reference (or the session's
+    # fastest lap): a nearer target, to close the gap a step at a time.
+    progressive: bool = False
 
     def __post_init__(self) -> None:
         if not self.library_directory.strip():

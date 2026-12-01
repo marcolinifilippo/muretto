@@ -20,6 +20,7 @@ chosen = "the chosen reference"
 fastest = "your fastest lap"
 ideal = "your ideal lap"
 best = "your best lap"
+progressive = "a lap halfway to the reference"
 
 [terms.impact_at]
 braking = "under braking"
@@ -40,6 +41,9 @@ variants = [
     "I'm comparing you with {driver}, a {lap_time} lap.",
     "Reference: {driver}'s lap, {lap_time}.",
 ]
+
+[coach.reference_progressive]
+variants = ["Target halfway to {driver}: a {lap_time} lap."]
 
 [coach.reference_own]
 variants = ["I'm comparing you with {reference}."]

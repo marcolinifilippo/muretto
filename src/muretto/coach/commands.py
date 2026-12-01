@@ -96,8 +96,9 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 
 
 WITH_HELP = (
-    "what to compare with: a saved lap, 'fastest', 'ideal' or 'best' (default: the "
-    "track's reference, else the fastest lap with full data, else your ideal, else your best)"
+    "what to compare with: a saved lap, 'fastest', 'ideal', 'best', or 'progressive' "
+    "(halfway between your best and the reference or the fastest lap). Default: the "
+    "track's reference, else the fastest lap with full data, else your ideal, else your best"
 )
 
 
@@ -241,8 +242,11 @@ def cmd_import(args: argparse.Namespace) -> int:
 
 def _reference_choice(library: LapLibrary, against: str | None, track: str):
     """(order, chosen lap) for the reference choice, from --with."""
-    from muretto.coach.reference import BEST, CHOSEN, FASTEST, IDEAL, ORDER
+    from muretto.coach.reference import BEST, CHOSEN, FASTEST, IDEAL, ORDER, PROGRESSIVE
 
+    if against == PROGRESSIVE:
+        path = library.reference(track)
+        return (PROGRESSIVE, CHOSEN, FASTEST), library.load(path) if path else None
     if against is None:
         path = library.reference(track)
         return ORDER, library.load(path) if path else None
@@ -425,6 +429,7 @@ CAUSE_TEXT = {
 REFERENCE_TEXT = {
     "chosen": "the reference",
     "fastest": "the fastest lap",
+    "progressive": "halfway to",
     "ideal": "your ideal lap",
     "best": "your best lap",
 }
@@ -433,7 +438,7 @@ REFERENCE_TEXT = {
 def _against(result) -> str:
     reference = result.reference
     kind = REFERENCE_TEXT.get(reference.kind, "the lap given")
-    if reference.kind in ("chosen", "fastest", "best", "lap"):
+    if reference.kind in ("chosen", "fastest", "progressive", "best", "lap"):
         kind += f" ({_describe(reference.laps[0].context, True)})"
     delta = "" if result.lap_delta_s is None else f" {result.lap_delta_s:+.3f} s"
     unlike = f"; differs in {', '.join(result.differences)}" if result.differences else ""

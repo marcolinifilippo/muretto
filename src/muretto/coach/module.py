@@ -110,7 +110,7 @@ class CoachModule:
         self.config = ctx.config.section("coach", CoachConfig)
         self.library = library_from(self.config)
         self.keeper = LapKeeper(self.library, self.config.save_other_cars)
-        self.coach = SessionCoach(self.library)
+        self.coach = SessionCoach(self.library, progressive=self.config.progressive)
         self._failures = 0
         self._told_reference: tuple | None = None  # the reference last said on the radio
         self._queue: asyncio.Queue[LapTrace | None] = asyncio.Queue()  # None: stop

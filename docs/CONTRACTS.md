@@ -363,7 +363,7 @@ Il coach (area 9) confronta ogni giro del pilota con un riferimento e pubblica c
 
 **CoachSummary** (su `coach.summary`, dopo ogni giro del pilota che si è potuto confrontare)
 - `timestamp`, `session_uid`, `lap`, `track_name`
-- `reference`: `chosen` (scelto con `muretto coach reference set`), `fastest` (il giro più veloce della sessione con dati completi, di qualunque auto), `ideal` (il miglior passaggio in ogni curva tra i giri puliti della sessione), `best` (il giro migliore della sessione)
+- `reference`: `chosen` (scelto con `muretto coach reference set`), `fastest` (il giro più veloce della sessione con dati completi, di qualunque auto), `progressive` (un giro a metà tra il migliore del pilota e il riferimento o il più veloce, con `[coach] progressive`), `ideal` (il miglior passaggio in ogni curva tra i giri puliti della sessione), `best` (il giro migliore della sessione)
 - `reference_driver`, `reference_is_player`, `reference_lap`, `reference_lap_time_s`: di chi è il giro di riferimento, quando è un giro solo (non per l'ideale); `None` se non si sa
 - `lap_delta_s`: differenza sul giro intero, sopra 0 più lento; `None` per un giro visto in parte
 - `differences`: cosa rende diversi giro e riferimento, tra `track`, `weather`, `compound`, `assists`, `car`, `wings`, `fuel`
@@ -388,7 +388,8 @@ Scoperte `tyres` (fase C, solo per i giri del pilota), dopo quelle `time`. `loss
 | `coach.mistake.unknown` | NORMAL, in gara LOW | come sopra, senza la cifra della causa |
 | `coach.lap_loss` | NORMAL, in gara LOW | `cause`, `corner`, `loss_s` |
 | `coach.reference_driver` | NORMAL, in gara LOW | `driver`, `lap_time` (testo, come `1:31.5`) |
-| `coach.reference_own` | NORMAL, in gara LOW | `reference` (`chosen`, `fastest`, `ideal`, `best`) |
+| `coach.reference_own` | NORMAL, in gara LOW | `reference` (`chosen`, `fastest`, `ideal`, `best`, `progressive`) |
+| `coach.reference_progressive` | NORMAL, in gara LOW | `driver` (verso chi), `lap_time` (il tempo a metà, testo) |
 | `coach.lap_loss_time` | NORMAL, in gara LOW | `corner`, `loss_s` |
 
 `coach.reference_*` arriva quando il riferimento cambia (il primo della sessione compreso), prima del consiglio: `_driver` per il giro di un altro pilota, `_own` per un giro proprio o per l'ideale. Il consiglio: al massimo uno a fine giro, e solo se vale almeno `[coach] min_loss_s`. In gara solo con `[coach] speak_in_race`. È l'errore del giro in tre passi (problema, impatto, quanto costa); `coach.lap_loss*` resta per un giro senza un errore da seguire. Le frasi traducono `impact_at` e `through` con le tabelle `[terms.impact_at]` e `[terms.through]`, `wheel` con `[terms.wheel]` della strategia.
@@ -413,3 +414,4 @@ Scoperte `tyres` (fase C, solo per i giri del pilota), dopo quelle `time`. `loss
 - 2026-11-17 (area 9, approvato da Filippo): sezione 13, `LapTrace` ha due canali nuovi, `ers_deployed_mj` e `ers_harvested_mj`, per la fase D del coach; `sample_lap_trace()` li ha. `None` nei giri salvati prima. Nessun campo esistente cambia significato.
 - 2026-12-01 (area 9, approvato da Filippo): sezione 14, scoperta `mistake` (l'errore del giro) ed eventi `coach.mistake.<causa>` per il consiglio di fine giro in tre passi. Nessun tipo cambia.
 - 2026-12-01 (area 9, approvato da Filippo): sezione 14, riferimento `fastest`, quattro campi nuovi in `CoachSummary` per dire di chi è il riferimento, ed eventi `coach.reference_driver` e `coach.reference_own`. Nessun campo esistente cambia significato.
+- 2026-12-01 (area 9, approvato da Filippo): sezione 14, riferimento `progressive` ed evento `coach.reference_progressive`. Nessun campo esistente cambia significato.

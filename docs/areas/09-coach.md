@@ -297,16 +297,24 @@ PR in bozza marcolinifilippo/muretto#14 (fasi B e F minima, con `main` unito il 
 - Spa dal vivo (SessionCoach giro per giro): giro 2 zitto (0,14 s, sotto 0,15), giro 3 "Curva 10, freni con 30 metri di anticipo...", giro 4 zitto, giro 5 "Alla 10 sei lento a centro curva: 49 all'ora in meno a centro curva, 0.7 persi fino a tre curve dopo." **Nel giro 5 la radio non dice più La Source né Eau Rouge**: il Pouhon trascinato per tre curve costa di più (0,73 contro 0,57 e 0,51).
 - 1413 test verdi.
 
+**Fatto** (decisione 4 del 1/12, riferimenti):
+
+- Ordine nuovo: scelto, poi `fastest` (il giro più veloce della sessione con dati completi, cioè tempo, velocità, gas e freno in ogni punto, di qualunque auto: IA, compagno, propri; un'auto online con telemetria privata non conta), poi ideale, poi migliore. Quando il più veloce è il giro stesso si passa all'ideale. Gara di Silverstone: riferimento il giro 2 di Norris (IA, 1:31.534), con le differenze dette (aiuti, auto, ali). Spa: il proprio giro 4.
+- Con chi: `CoachSummary.reference_driver`, `reference_is_player`, `reference_lap`, `reference_lap_time_s` (`core:`); il testo per il modello e `coach_lap_losses` lo dicono. Alla radio `coach.reference_driver` ("Riferimento: il giro di NORRIS, 1:31.5."), `coach.reference_own` o `coach.reference_progressive` quando il riferimento cambia, prima del consiglio. I propri giri (migliore, più veloce, ideale) contano come uno: si alternano giro dopo giro e ripeterlo sarebbe rumore.
+- Progressivo (`[coach] progressive = true`, `--with progressive`): un giro finto col tempo, in ogni punto, a metà tra il proprio migliore e il riferimento (o il più veloce); velocità ricavata da quel tempo; frenate, gas, marce e traiettoria del giro vero, così le cause si misurano su un giro guidato. Solo se il proprio migliore è più lento del riferimento.
+- Fantasma della prova a tempo: `LapContext.sector_times_ms` e `time_trial_rival` (tipo `TimeTrialLap`, dal pacchetto TimeTrial) (`core:` e `telemetry:`). Scoperta `rival` (solo tempi): distacco sul giro e per settore, e come ha guidato il fantasma. Spa giro 5: Williams 1:45.337 con TC, ABS, cambio automatico e auto uguali, +3,20 s, settori +1,31, +1,59, +0,30. Il gioco cambia rivale quando lo batti (McLaren 1:46.432 fino al giro 4).
+- Giri senza traiettoria: `.mulap` con `x_m`, `y_m`, `z_m` `null` si legge con tutti i punti mancanti; il confronto non dice nulla sulla traiettoria e il resto funziona.
+- 1421 test verdi.
+
 **Da fare**:
 
-1. Decisione 4: riferimenti (il più veloce con dati completi tra IA, compagno e propri; progressivo; fantasma della prova a tempo come solo tempo per settore; giri senza traiettoria).
-2. Decisione 5: salvataggio della registrazione grezza in `muretto run`, attivabile da configurazione. Poi provare il coach dal vivo con voce e modello veri.
-3. Fase D dal passo D2, poi E (regolazioni dal volante).
-4. Fase C: verificare sulla registrazione di Filippo (almeno 10 giri con la stessa mescola, gentili e aggressivi) con `muretto coach tyres`; ritarare `TyreLimits` se serve.
+1. Decisione 5: salvataggio della registrazione grezza in `muretto run`, attivabile da configurazione. Poi provare il coach dal vivo con voce e modello veri.
+2. Fase D dal passo D2, poi E (regolazioni dal volante).
+3. Fase C: verificare sulla registrazione di Filippo (almeno 10 giri con la stessa mescola, gentili e aggressivi) con `muretto coach tyres`; ritarare `TyreLimits` se serve.
 
 **Dubbi aperti**:
 
-- Fantasma della prova a tempo (dati della registrazione di Spa, 1/12): il pacchetto TimeTrial dà il rivale (auto 11, 1:45.337, settori 31.190, 45.279, 28.866, con i suoi aiuti) e il proprio record; LapData arriva solo per l'auto del pilota, quindi il fantasma non ha distanza sul giro. CarTelemetry manda velocità per le auto 3 e 11 a tratti. Con i soli settori il confronto è per settore, non per curva.
+- (Risolto per i tempi, decisione 4) Fantasma della prova a tempo (dati della registrazione di Spa, 1/12): il pacchetto TimeTrial dà il rivale (auto 11, 1:45.337, settori 31.190, 45.279, 28.866, con i suoi aiuti) e il proprio record; LapData arriva solo per l'auto del pilota, quindi il fantasma non ha distanza sul giro. CarTelemetry manda velocità per le auto 3 e 11 a tratti. Con i soli settori il confronto è per settore, non per curva.
 
 - Col tool calling: oltre a "dove perdo tempo" e "dettaglio curva N", proporre a Filippo uno strumento "dove consumo le gomme" che legge le scoperte `tyres` (è una delle tre domande del criterio della fase F).
 

@@ -79,6 +79,7 @@ CAUSE_TEXT = {
 }
 REFERENCE_TEXT = {
     "chosen": "the reference lap chosen for this track",
+    "fastest": "the fastest lap of the session with full data",
     "ideal": "the driver's ideal lap of the session (best pass through each corner)",
     "best": "the driver's best lap of the session",
 }

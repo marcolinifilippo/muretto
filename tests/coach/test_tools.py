@@ -17,7 +17,8 @@ DATA = Path(__file__).parent / "data" / "spa"
 def spa():
     laps = {n: read_lap(DATA / f"spa_lap{n}.mulap").trace for n in (1, 2, 4, 5)}
     others = [laps[n] for n in (1, 2, 4)]
-    comparison = review(laps[5], others, corners=track_map(laps[5], list(laps.values())))
+    corners = track_map(laps[5], list(laps.values()))
+    comparison = review(laps[5], others, corners=corners, order=("ideal",))
     coach_tools.latest.comparison = comparison
     yield comparison
     coach_tools.latest.comparison = None

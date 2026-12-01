@@ -18,7 +18,8 @@ def laps():
 
 def against_the_others(laps, n):
     others = [lap for k, lap in laps.items() if k != n]
-    return review(laps[n], others, corners=track_map(laps[n], list(laps.values())))
+    corners = track_map(laps[n], list(laps.values()))
+    return review(laps[n], others, corners=corners, order=("ideal",))
 
 
 def test_the_map_has_the_official_numbers(laps):

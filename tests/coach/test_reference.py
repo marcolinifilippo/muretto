@@ -44,7 +44,10 @@ def test_the_chosen_reference_comes_first():
     friend = lap(1, session=99, brake_at_m=430.0)
     found = r.choose(mine, [mine, other], MAP, chosen=friend)
     assert found.kind == r.CHOSEN and found.laps[0] is friend
-    assert r.choose(mine, [mine, other], MAP).kind == r.IDEAL
+    # Then the fastest lap with full data (braking later, the other is faster); when
+    # it is the lap itself, the ideal.
+    assert r.choose(mine, [mine, other], MAP).kind == r.FASTEST
+    assert r.choose(other, [mine, other], MAP).kind == r.IDEAL
     assert r.choose(mine, [mine, other], MAP, order=(r.BEST,)).laps[0] is other
 
 
@@ -68,4 +71,25 @@ def test_review_skips_laps_through_the_pits_but_not_cancelled_ones():
     assert review(pitted, [pitted, other]) is None
     cancelled = replace(mine, context=replace(mine.context, valid=False))
     result = review(cancelled, [cancelled, other])
-    assert result is not None and result.reference.kind == r.BEST  # a cancelled lap is no ideal
+    # A cancelled lap is no reference itself: the fastest clean lap is the other one.
+    assert result is not None and result.reference.kind == r.FASTEST
+    assert result.reference.laps[0] is other
+
+
+def test_the_fastest_lap_of_any_car_with_full_data():
+    mine = lap(2, brake_at_m=380.0)
+    fast = lap(1, brake_at_m=420.0)
+    ai = replace(
+        fast, context=replace(fast.context, car_index=7, is_player=False, driver_name="Norris")
+    )
+    found = r.choose(mine, [mine], MAP, others=[ai])
+    assert found.kind == r.FASTEST and found.laps[0] is ai
+    # An online car with its telemetry kept private has no throttle or brake.
+    hidden = replace(ai, throttle=tuple(None for _ in ai.throttle))
+    assert r.choose(mine, [mine], MAP, others=[hidden]) is None
+    # A lap of another session (not a time trial) is not the session's fastest.
+    race = replace(mine, context=replace(mine.context, session_type=SessionType.RACE))
+    elsewhere = replace(
+        ai, context=replace(ai.context, session_uid=99, session_type=SessionType.RACE)
+    )
+    assert r.choose(race, [race], MAP, others=[elsewhere]) is None

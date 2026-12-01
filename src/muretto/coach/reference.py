@@ -3,10 +3,13 @@
 In order, unless the configuration says otherwise:
 1. the reference chosen for the track (``muretto coach reference set``): someone
    faster, an AI lap, a friend's lap;
-2. the driver's ideal lap: their best pass through each corner, from their clean
+2. the fastest lap of the session with full data (time, speed, throttle and brake
+   all along), of any car: the AI, the teammate, the driver. Not when it is the lap
+   being compared;
+3. the driver's ideal lap: their best pass through each corner, from their clean
    laps of the same session (of any time trial), put together. It shows the time
    already in their hands;
-3. the driver's best lap of the same session.
+4. the driver's best lap of the same session.
 
 Only clean laps count: complete, valid, no pit lane. A lap from other conditions
 can still be the reference, but what differs is said (``differences``).
@@ -20,8 +23,8 @@ from muretto.coach.compare import Reference, tract_time
 from muretto.coach.corners import CornerMap
 from muretto.core.types import LapContext, LapTrace, SessionType, Weather
 
-CHOSEN, IDEAL, BEST = "chosen", "ideal", "best"
-ORDER = (CHOSEN, IDEAL, BEST)
+CHOSEN, FASTEST, IDEAL, BEST = "chosen", "fastest", "ideal", "best"
+ORDER = (CHOSEN, FASTEST, IDEAL, BEST)
 WET = {Weather.LIGHT_RAIN, Weather.HEAVY_RAIN, Weather.STORM}
 
 # Keys of what can differ between two laps, for the phrases and the summary.
@@ -113,15 +116,21 @@ def choose(
     *,
     chosen: LapTrace | None = None,
     order: Sequence[str] = ORDER,
+    others: Iterable[LapTrace] = (),
 ) -> Reference | None:
     """The first reference of ``order`` that can be made, or None.
 
     ``own_laps`` are the driver's laps of the track; ``lap`` may be among them.
+    ``others``: laps of the other cars (and saved laps), for the fastest lap.
     """
     own = [other for other in own_laps if clean(other) and _comparable_own(lap, other)]
     for kind in order:
         if kind == CHOSEN and chosen is not None and not same_lap(chosen.context, lap.context):
             return Reference.of(chosen, corner_map, CHOSEN)
+        if kind == FASTEST:
+            fastest = _fastest(lap, [*own, *others])
+            if fastest is not None:
+                return Reference.of(fastest, corner_map, FASTEST)
         if kind == IDEAL:
             found = ideal(
                 [lap, *[o for o in own if not same_lap(o.context, lap.context)]], corner_map
@@ -135,8 +144,25 @@ def choose(
     return None
 
 
+def full_data(trace: LapTrace) -> bool:
+    """Clean, with throttle and brake at every point: an AI lap or the player's. Not an
+    online car with its telemetry kept private (position and speed only)."""
+    return clean(trace) and None not in trace.throttle and None not in trace.brake
+
+
+def _fastest(lap: LapTrace, candidates: Sequence[LapTrace]) -> LapTrace | None:
+    """The fastest of the session's laps with full data, or None when it is ``lap``."""
+    usable = [lap] if full_data(lap) else []
+    usable += [c for c in candidates if full_data(c) and _comparable_own(lap, c)]
+    timed = [c for c in usable if c.time_s[-1] is not None]
+    if not timed:
+        return None
+    fastest = min(timed, key=lambda c: c.time_s[-1])  # type: ignore[arg-type,return-value]
+    return None if same_lap(fastest.context, lap.context) else fastest
+
+
 def _comparable_own(lap: LapTrace, other: LapTrace) -> bool:
-    """The driver's own laps used for the ideal and the best: same grid, same session
+    """Laps used for the fastest, the ideal and the best: same grid, same session
     (fuel and track change from one to the next; time trials are alike, so any time
     trial will do), same weather. Tyres may differ: the ideal shows what is possible."""
     if len(other) != len(lap) or other.step_m != lap.step_m:

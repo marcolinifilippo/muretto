@@ -96,8 +96,8 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 
 
 WITH_HELP = (
-    "what to compare with: a saved lap, 'ideal' or 'best' "
-    "(default: the track's reference, else your ideal lap, else your best)"
+    "what to compare with: a saved lap, 'fastest', 'ideal' or 'best' (default: the "
+    "track's reference, else the fastest lap with full data, else your ideal, else your best)"
 )
 
 
@@ -241,12 +241,12 @@ def cmd_import(args: argparse.Namespace) -> int:
 
 def _reference_choice(library: LapLibrary, against: str | None, track: str):
     """(order, chosen lap) for the reference choice, from --with."""
-    from muretto.coach.reference import BEST, CHOSEN, IDEAL, ORDER
+    from muretto.coach.reference import BEST, CHOSEN, FASTEST, IDEAL, ORDER
 
     if against is None:
         path = library.reference(track)
         return ORDER, library.load(path) if path else None
-    if against in (IDEAL, BEST):
+    if against in (FASTEST, IDEAL, BEST):
         return (against,), None
     return (CHOSEN,), library.load(library.find(against))
 
@@ -277,7 +277,8 @@ def cmd_review(args: argparse.Namespace) -> int:
     name = mine[0].context.track_name or track
     print(f"{name}: turns {', '.join(c.label for c in corners.corners)}")
     for lap in mine:
-        result = review(lap, mine, corners=corners, chosen=chosen, order=order)
+        others = [t for t in traces if not t.context.is_player]
+        result = review(lap, mine, others, corners=corners, chosen=chosen, order=order)
         context = lap.context
         head = f"{_session(context)} lap {context.lap:>2} {_lap_time(context.lap_time_ms)}"
         if context.valid is False:
@@ -421,13 +422,18 @@ CAUSE_TEXT = {
     "lift": "lifts where the reference is flat out",
     "lockup": "locks a wheel under braking",
 }
-REFERENCE_TEXT = {"chosen": "the reference", "ideal": "your ideal lap", "best": "your best lap"}
+REFERENCE_TEXT = {
+    "chosen": "the reference",
+    "fastest": "the fastest lap",
+    "ideal": "your ideal lap",
+    "best": "your best lap",
+}
 
 
 def _against(result) -> str:
     reference = result.reference
     kind = REFERENCE_TEXT.get(reference.kind, "the lap given")
-    if reference.kind in ("chosen", "best", "lap"):
+    if reference.kind in ("chosen", "fastest", "best", "lap"):
         kind += f" ({_describe(reference.laps[0].context, True)})"
     delta = "" if result.lap_delta_s is None else f" {result.lap_delta_s:+.3f} s"
     unlike = f"; differs in {', '.join(result.differences)}" if result.differences else ""

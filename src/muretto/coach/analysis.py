@@ -58,7 +58,9 @@ def review(
     corners = corners or track_map(lap, [*own_laps, *track_laps, *([chosen] if chosen else [])])
     if not corners.corners:
         return None
-    reference = reference or choose(lap, own_laps, corners, chosen=chosen, order=order)
+    reference = reference or choose(
+        lap, own_laps, corners, chosen=chosen, order=order, others=track_laps
+    )
     if reference is None:
         return None
     unlike = sorted(

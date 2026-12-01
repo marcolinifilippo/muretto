@@ -50,7 +50,8 @@ class SessionCoach:
         self.own = [lap for lap in self.own if lap.context.lap != context.lap]  # flashback
         self.own.append(trace)
         corners = track_map(trace, [*self.own, *self.others, *self.saved])
-        result = review(trace, self.own, corners=corners, chosen=self.chosen)
+        others = [*self.others, *self.saved]
+        result = review(trace, self.own, others, corners=corners, chosen=self.chosen)
         if result is None:
             return None
         self.last_comparison = result

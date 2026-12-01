@@ -40,7 +40,7 @@ def spa():
     results = {}
     for n, lap in laps.items():
         others = [other for k, other in laps.items() if k != n]
-        results[n] = review(lap, others, corners=corners)
+        results[n] = review(lap, others, corners=corners, order=("ideal",))
     return results
 
 

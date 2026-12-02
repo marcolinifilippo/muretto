@@ -39,7 +39,7 @@ Riscrivere un'idea va bene. Tradurre un file riga per riga no.
 | edge-tts | da verificare | Gratis ma richiede internet e usa un servizio non pensato per questo |
 | faster-whisper (riconoscimento vocale) | MIT, **escluso** | Importa sempre PyAV, che carica FFmpeg collegato a x264 e x265 (GPL). Comunque la trascrizione locale è stata tolta: si usa Groq Whisper via API (Filippo, 15/11/2026) |
 | sounddevice (audio) | MIT (verificata il 15/11/2026, 0.5.6; dipende da cffi MIT-0 e pycparser BSD-3-Clause; include PortAudio, licenza in stile MIT) | Ingresso e uscita audio multipiattaforma |
-| @discordjs/voice + @snazzah/davey | da verificare | Unica combinazione segnalata come funzionante con la cifratura delle chiamate Discord a fine ottobre 2026 |
+| discord.py 2.7 + davey (area 8) | MIT (verificate il 2/12/2026: discord.py 2.7.1, davey 0.2.0; dipendenze pynacl Apache-2.0, aiohttp) | Scelte il 2/12/2026 al posto di @discordjs/voice: la cifratura DAVE regge, ma discord.py 2.7.1 non segnala le transizioni a davey, correzione in `muretto/discord/dave.py` (codice nostro, niente copie). libopus (BSD-3-Clause) è una libreria di sistema, installata con `brew install opus` |
 
 I modelli vocali hanno licenze proprie: si scaricano con uno script, non si caricano nella repo.
 

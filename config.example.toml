@@ -103,7 +103,9 @@ radio_effect = true
 radio_beeps = true
 
 [audio]
-# Where the engineer's voice comes out: "local" (this computer). Discord comes later.
+# Where the engineer's voice comes out: "local" (this computer) or "discord" (a bot speaks
+# in your voice channel, see docs/guida-discord.md). With "discord", the local output is
+# the fallback when Discord does not answer.
 output = "local"
 # Output device by name, or a unique part of it (for example "AirPods").
 # "muretto audio devices" lists them; "muretto audio test" tries the one set here.
@@ -171,7 +173,14 @@ daily_requests = 0
 # [llm.ollama]
 # model = "llama3.2"
 # base_url = "http://localhost:11434/v1"
-# [discord]
+[discord]
+# Used only when [audio] output = "discord". Setup: docs/guida-discord.md.
+# The token is a secret: it stays in config.toml, which git ignores. Never share it.
+token = ""
+# Server the bot was invited to, and your own user ID (Discord: Settings > Advanced >
+# Developer Mode, then right click the server icon / your name > Copy ID).
+guild_id = 0
+user_id = 0
 
 [report]
 # Folder for recorded sessions, relative to where muretto is started.

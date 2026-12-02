@@ -1,0 +1,324 @@
+"""``AudioOutput`` that speaks in a Discord voice channel, with the local output as fallback.
+
+``DiscordOutput`` runs its own event loop in a thread, so the radio can keep calling the
+blocking ``play`` from its worker thread. Everything that needs ``discord.py`` is behind the
+small ``Backend``/``Voice`` interfaces (see ``backend.py``), so the logic here (follow the user,
+reconnect, fall back) is tested with a fake client.
+
+When Discord cannot be used right now (not connected, user not in a voice channel, encryption
+not ready) the clip goes to the fallback output and the log says so once.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+import threading
+import time
+from collections.abc import Awaitable, Callable
+from typing import Protocol
+
+from muretto.core.interfaces import AudioClip, AudioOutput
+from muretto.discord.audio import to_discord_pcm
+
+logger = logging.getLogger(__name__)
+
+
+class DiscordUnavailable(Exception):
+    """Discord cannot play this clip right now. The fallback output takes it."""
+
+
+class DiscordFatal(Exception):
+    """Retrying will not help (wrong token, bot not in the server, missing library)."""
+
+
+class Voice(Protocol):
+    """A connection to one voice channel."""
+
+    @property
+    def channel_id(self) -> int: ...
+
+    def is_connected(self) -> bool: ...
+
+    def is_ready(self) -> bool:
+        """Connected, and what is sent now can be heard (encryption negotiated)."""
+        ...
+
+    async def play(self, pcm: bytes) -> None:
+        """Send 48 kHz stereo PCM. Returns when it has finished or ``cut`` was called."""
+        ...
+
+    def cut(self) -> None:
+        """End the clip being played (called on the event loop)."""
+        ...
+
+    async def move_to(self, channel_id: int) -> None: ...
+
+    async def disconnect(self) -> None: ...
+
+
+class Backend(Protocol):
+    async def start(self, on_user_channel: Callable[[int | None], Awaitable[None]]) -> None:
+        """Log in and return once ready. ``on_user_channel`` is called with the channel the
+        user is in now, and again at every change (``None``: not in a channel of the server).
+        """
+        ...
+
+    def alive(self) -> bool:
+        """False once the connection to Discord is gone for good and must be rebuilt."""
+        ...
+
+    async def join(self, channel_id: int) -> Voice: ...
+
+    async def close(self) -> None: ...
+
+
+class DiscordOutput:
+    def __init__(
+        self,
+        backend_factory: Callable[[], Backend],
+        fallback: AudioOutput,
+        *,
+        watch_s: float = 2.0,
+        retry_s: float = 5.0,
+        max_retry_s: float = 60.0,
+        ready_timeout_s: float = 10.0,
+        play_margin_s: float = 15.0,
+    ) -> None:
+        self._backend_factory = backend_factory
+        self._fallback = fallback
+        self._watch_s = watch_s
+        self._retry_s = retry_s
+        self._max_retry_s = max_retry_s
+        self._ready_timeout_s = ready_timeout_s
+        self._play_margin_s = play_margin_s
+
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._thread: threading.Thread | None = None
+        self._closing: asyncio.Event | None = None
+        self._lock: asyncio.Lock | None = None
+        self._backend: Backend | None = None
+        self._voice: Voice | None = None
+        self._target: int | None = None  # channel the user is in, None: nowhere
+        self._stop = threading.Event()
+        self._state = threading.Lock()
+        self._playing_on: str | None = None  # "discord", "fallback" or None
+        self._degraded = False  # the last clip went to the fallback
+
+    # --- lifecycle ----------------------------------------------------------------
+
+    def start(self) -> None:
+        """Start connecting in the background. Returns at once."""
+        if self._thread is not None:
+            return
+        self._loop = asyncio.new_event_loop()
+        self._thread = threading.Thread(target=self._thread_main, name="discord", daemon=True)
+        self._thread.start()
+
+    def close(self) -> None:
+        """Leave the channel and stop the background loop."""
+        loop, thread = self._loop, self._thread
+        if loop is None or thread is None:
+            return
+        with contextlib.suppress(RuntimeError):  # loop already closed
+            loop.call_soon_threadsafe(self._request_close)
+        thread.join(timeout=10)
+        self._thread = None
+        self._loop = None
+
+    def _request_close(self) -> None:
+        if self._closing is not None:
+            self._closing.set()
+
+    def _thread_main(self) -> None:
+        assert self._loop is not None
+        asyncio.set_event_loop(self._loop)
+        try:
+            self._loop.run_until_complete(self._main())
+        finally:
+            self._loop.close()
+
+    # --- the background loop --------------------------------------------------------
+
+    async def _main(self) -> None:
+        self._closing = asyncio.Event()
+        self._lock = asyncio.Lock()
+        delay = self._retry_s
+        try:
+            while not self._closing.is_set():
+                try:
+                    self._backend = self._backend_factory()
+                    await self._backend.start(self._on_user_channel)
+                    delay = self._retry_s
+                    await self._watch()
+                    if self._closing.is_set():
+                        break
+                    logger.warning("Discord connection lost: reconnecting")
+                except DiscordFatal as exc:
+                    logger.error("Discord output disabled: %s", exc)
+                    await self._closing.wait()
+                    break
+                except Exception as exc:
+                    logger.warning("Cannot reach Discord (%s): retrying in %.0f s", exc, delay)
+                await self._discard_backend()
+                await self._sleep(delay)
+                delay = min(delay * 2, self._max_retry_s)
+        finally:
+            await self._discard_backend()
+
+    async def _sleep(self, seconds: float) -> None:
+        assert self._closing is not None
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(self._closing.wait(), seconds)
+
+    async def _discard_backend(self) -> None:
+        voice, backend = self._voice, self._backend
+        self._voice = None
+        self._backend = None
+        if voice is not None:
+            with contextlib.suppress(Exception):
+                await voice.disconnect()
+        if backend is not None:
+            with contextlib.suppress(Exception):
+                await backend.close()
+
+    async def _watch(self) -> None:
+        """Keep the voice connection alive until closing or the backend dies."""
+        assert self._closing is not None and self._backend is not None
+        while not self._closing.is_set() and self._backend.alive():
+            voice = self._voice
+            if self._target is not None and (voice is None or not voice.is_connected()):
+                await self._sync()
+            await self._sleep(self._watch_s)
+
+    async def _on_user_channel(self, channel_id: int | None) -> None:
+        self._target = channel_id
+        await self._sync()
+
+    async def _sync(self) -> None:
+        """Make the bot's voice connection match the channel the user is in."""
+        assert self._lock is not None and self._backend is not None
+        async with self._lock:
+            target, voice = self._target, self._voice
+            try:
+                if target is None:
+                    if voice is not None:
+                        self._voice = None
+                        await voice.disconnect()
+                        logger.info("Discord: you left the voice channel, so did the engineer")
+                    return
+                if voice is not None and voice.is_connected():
+                    if voice.channel_id != target:
+                        await voice.move_to(target)
+                        logger.info("Discord: following you to another voice channel")
+                    return
+                if voice is not None:
+                    self._voice = None
+                    with contextlib.suppress(Exception):
+                        await voice.disconnect()
+                self._voice = await self._backend.join(target)
+                logger.info("Discord: the engineer joined your voice channel")
+                await self._wait_ready(self._voice, self._ready_timeout_s)
+            except DiscordFatal:
+                raise
+            except Exception as exc:
+                self._voice = None
+                if not self._degraded:
+                    logger.warning("Discord: cannot join your voice channel (%s)", exc)
+                else:
+                    logger.debug("Discord: join failed again (%s)", exc)
+
+    async def _wait_ready(self, voice: Voice, timeout_s: float) -> bool:
+        deadline = time.monotonic() + timeout_s
+        while not voice.is_ready():
+            if time.monotonic() >= deadline or not voice.is_connected():
+                logger.warning("Discord: voice encryption not ready after %.0f s", timeout_s)
+                return False
+            await asyncio.sleep(0.05)
+        return True
+
+    # --- AudioOutput ----------------------------------------------------------------
+
+    def play(self, audio: AudioClip) -> None:
+        # A stop() that came before this call is for this clip: honour it, like LocalOutput.
+        if self._stop.is_set():
+            self._stop.clear()
+            return
+        try:
+            self._play(audio)
+        finally:
+            self._stop.clear()
+
+    def _play(self, audio: AudioClip) -> None:
+        loop = self._loop
+        if loop is None or self._voice is None:
+            self._play_fallback(audio, "not in a voice channel")
+            return
+        try:
+            pcm = to_discord_pcm(audio.pcm, audio.sample_rate_hz, audio.channels)
+        except ValueError as exc:
+            self._play_fallback(audio, str(exc))
+            return
+        future = asyncio.run_coroutine_threadsafe(self._play_on_discord(pcm), loop)
+        try:
+            future.result(timeout=audio.duration_s + self._play_margin_s)
+        except DiscordUnavailable as exc:
+            self._play_fallback(audio, str(exc))
+        except Exception as exc:  # timeout or an error while sound was already going out
+            future.cancel()
+            logger.warning("Discord playback failed (%s)", exc)
+        else:
+            self._note_available()
+        finally:
+            self._set_playing(None)
+
+    async def _play_on_discord(self, pcm: bytes) -> None:
+        voice = self._voice
+        if voice is None or not voice.is_connected():
+            raise DiscordUnavailable("not connected to the voice channel")
+        if not voice.is_ready() and not await self._wait_ready_quietly(voice, 3.0):
+            raise DiscordUnavailable("voice encryption not ready")
+        if self._stop.is_set():
+            return
+        self._set_playing("discord")
+        await voice.play(pcm)
+
+    async def _wait_ready_quietly(self, voice: Voice, timeout_s: float) -> bool:
+        deadline = time.monotonic() + timeout_s
+        while not voice.is_ready():
+            if time.monotonic() >= deadline or not voice.is_connected():
+                return False
+            await asyncio.sleep(0.05)
+        return True
+
+    def _play_fallback(self, audio: AudioClip, reason: str) -> None:
+        if not self._degraded:
+            logger.warning("Discord not available (%s): speaking on the local output", reason)
+            self._degraded = True
+        self._set_playing("fallback")
+        try:
+            self._fallback.play(audio)
+        finally:
+            self._set_playing(None)
+
+    def _note_available(self) -> None:
+        if self._degraded:
+            self._degraded = False
+            logger.info("Discord is back: the engineer speaks there again")
+
+    def _set_playing(self, where: str | None) -> None:
+        with self._state:
+            self._playing_on = where
+
+    def stop(self) -> None:
+        self._stop.set()
+        with self._state:
+            where = self._playing_on
+        if where == "fallback":
+            self._fallback.stop()
+        elif where == "discord" and self._loop is not None:
+            voice = self._voice
+            if voice is not None:
+                with contextlib.suppress(RuntimeError):
+                    self._loop.call_soon_threadsafe(voice.cut)

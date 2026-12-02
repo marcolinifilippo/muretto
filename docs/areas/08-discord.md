@@ -44,14 +44,63 @@ Ascolto delle voci attraverso Discord: non è una funzione documentata ufficialm
 
 ## Decisioni aperte
 
-- Python o programma Node di appoggio (esito della prova tecnica).
+- Nessuna: deciso Python con `discord.py` (2/12/2026, esito della prova tecnica nel Registro).
 
 ## Registro
 
-**Fatto**: niente ancora.
+**Decisioni di Filippo (2/12/2026)**: solo per lui (Xbox + Mac); extra opzionale `discord` in
+pyproject, la guida Windows non cambia. Python con `discord.py >= 2.7` (DAVE via `davey`), niente
+Node. Il bot parla soltanto. `AudioOutput` `discord` selezionabile in `[audio] output`; `[discord]`
+con `token`, `guild_id`, `user_id`: il bot entra nel canale dove si trova `user_id`, lo segue,
+esce quando esce lui, si riconnette; se Discord non risponde ripiega su `local` con un avviso nel
+log. Audio PCM 48 kHz stereo verso `discord.PCMAudio`, niente ffmpeg; Opus con `brew install opus`
+(errore chiaro se manca). Il token solo in `config.toml`, mai nei log.
 
-**Da fare**: prova tecnica.
+**Esito della prova tecnica (2/12/2026): funziona.** Filippo ha sentito il bot in cuffia dalla
+Xbox con `uv run --extra discord --extra radio python -m muretto.discord.probe --dave-fix`.
+- Libreria: `discord.py 2.7.1` + `davey 0.2.0` + `pynacl`, libopus da brew. Python, niente Node.
+- Senza correzione non si sente: `discord.py` 2.7.1 non chiama `prepare_transition` e
+  `execute_transition` di `davey`, la sessione DAVE resta `ready=False` e i frame partono in chiaro
+  (Discord li scarta, l'anello "sta parlando" si accende lo stesso). Il bot è in canale, l'handshake
+  MLS arriva in fondo, ma non c'è cifratura.
+- Correzione provata (`patch_dave_transitions` in `probe.py`): avvolgere il metodo privato
+  `VoiceConnectionState._execute_transition` e chiamare le due funzioni di `davey`. Fragile: tocca
+  un metodo privato. Va isolata, con un limite di versione e un controllo.
+- Tempi misurati lato Mac: connessione vocale 0,5-1,1 s; da `play()` al primo frame 1-3 ms;
+  sovraccarico del bot ~20-25 ms sulla durata della frase (uscita locale: ~258 ms); giro del
+  websocket vocale 20-60 ms. Il ritardo percepito fino alle cuffie della Xbox non è misurabile dal Mac.
+- Nota: la sessione DAVE impiega un po' a nascere dopo l'entrata nel canale: prima di parlare
+  si aspetta `can_encrypt`.
 
-**Dubbi aperti**: nessuno.
+**Fatto** (ramo `area/08-discord-2`, worktree `../muretto-discord2`; il vecchio `area/08-discord` è scartato):
+- Implementazione in `src/muretto/discord/`: `output.py` (`DiscordOutput`: segue l'utente, esce con lui,
+  riconnessione con attese crescenti, ripiego sull'uscita locale con un solo avviso nel log e un
+  avviso quando torna), `backend.py` (l'unico file che importa `discord.py`), `dave.py` (la
+  correzione DAVE, solo per `discord.py` 2.7), `audio.py` (PCM a 48 kHz stereo, con cache),
+  `config.py` (`[discord]`: `token`, `guild_id`, `user_id`), `probe.py` (diagnostica a mano).
+- Cablaggio, tre modifiche minime nell'area 3: `AudioConfig` accetta `output = "discord"`,
+  `radio/__init__.py` costruisce l'uscita Discord con ripiego, `RadioModule` chiama `start()` e
+  `close()` dell'uscita se li ha.
+- Extra `discord = ["discord.py[voice]>=2.7,<2.8"]`; nessun intent privilegiato. Config esempio con
+  il campo vuoto, `docs/guida-discord.md`, `docs/SOURCES.md`.
+- Verifica: `uv run pytest tests/discord tests/radio` (31 test con un client finto, senza Discord) e
+  la suite intera (1574 test) più `ruff check` e `ruff format --check`. A mano su Discord vero:
+  `uv run --extra discord --extra radio python -m muretto.discord.probe --skip-local`.
+- Un problema di setup (chiavi mancanti, libreria o Opus assenti) non ferma la radio: errore chiaro
+  nel log e uscita locale.
 
-**Richieste ad altre aree**: nessuna.
+**Da fare**:
+1. Provare `muretto run` con `output = "discord"` in una gara vera (o una registrazione) dalla
+   Xbox: l'amico con il bot silenziato non deve sentirlo. Il "Fatto quando" della scheda si chiude
+   solo dopo.
+2. Aggiornare `config.toml` di Filippo: le chiavi del vecchio ramo (`bot_token`, `channel_id`) ora
+   sono `token`, `guild_id`, `user_id` (le vecchie sono rifiutate con un errore che elenca quelle valide).
+3. Segnalare a `discord.py` il difetto delle transizioni DAVE (issue su GitHub, a nome di Filippo);
+   quando lo correggono, togliere `dave.py` e il limite `<2.8`.
+4. La parte `backend.py` non ha test automatici (servirebbe Discord): se si rompe, la prova a mano
+   dice dove.
+
+**Dubbi aperti**: nessuno. Il ritardo percepito fino alle cuffie della Xbox non è misurabile dal Mac:
+lato invio il bot aggiunge circa 20-25 ms (uscita locale: circa 258 ms).
+
+**Richieste ad altre aree**: nessuna. Area 3: segnalate le tre modifiche sopra, da rivedere.

@@ -413,6 +413,9 @@ def create_app(panel: Panel) -> web.Application:
             web.get("/api/lan", lan_info),
         ]
     )
+    from muretto.panel import routes_data
+
+    routes_data.add_routes(app)
     return app
 
 

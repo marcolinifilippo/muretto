@@ -127,3 +127,16 @@ def test_panel_only_listens_on_the_network_with_a_pin():
     assert PanelConfig(pin_secret="1234").host == "127.0.0.1"
     with pytest.raises(ValueError):
         PanelConfig(pin_secret="12")
+
+
+def test_discord_ids_survive_the_browser(tmp_path):
+    """Discord ids do not fit in a JavaScript number: they travel as text."""
+    store = SettingsStore(tmp_path / "config.toml")
+    big = 1234567890123456789
+    store.save({"discord": {"guild_id": str(big), "user_id": "42", "token": "tok_secret_value"}})
+    saved = tomllib.loads((tmp_path / "config.toml").read_text("utf-8"))
+    assert saved["discord"]["guild_id"] == big
+    values = store.values()["discord"]
+    assert values["guild_id"] == str(big) and values["token"] == {"set": True}
+    with pytest.raises(SettingsError):
+        store.save({"discord": {"user_id": "abc"}})

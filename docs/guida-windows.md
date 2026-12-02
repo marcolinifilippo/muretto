@@ -44,6 +44,8 @@ Le chiavi sono come una password che dice al servizio che sei tu: ti servono per
 
 Non dare mai le chiavi a nessuno e non scriverle in chat o in foto. Restano solo nel file `config.toml` del tuo PC.
 
+**Dove si mettono**: la configurazione guidata (punto 6) te le chiede la prima volta. Dopo, o se le hai perse, si cambiano dal **pannello** di Muretto: scheda **Impostazioni**, sezione **Groq** (o **Gemini**), campo `api_key`. Il pannello non mostra mai la chiave già salvata: dice solo se è impostata, e puoi sostituirla o cancellarla.
+
 ## 4. Impostazioni di telemetria nel gioco
 
 In F1 25 apri **Impostazioni > Impostazioni di telemetria** (Telemetry Settings) e metti:
@@ -88,11 +90,14 @@ Se un passo non funziona il programma ti dice cosa controllare: puoi ripetere tu
 
 ## 7. Uso in gara
 
-- Apri **Muretto** dal desktop (si apre una finestra nera: lasciala aperta, puoi metterla in secondo piano). Poi avvia il gioco.
+- Apri **Muretto** dal desktop. Si apre una finestra nera (lasciala aperta, puoi metterla in secondo piano) e il **pannello** nel browser, e l'ingegnere parte da solo. Poi avvia il gioco.
+- Il **pannello** ha cinque schede: **Stato** (acceso o spento, arrivano i dati del gioco, errori, pulsante **Controlla**), **In pista** (la dashboard dal vivo), **Giri** (i riferimenti e i giri salvati, con importa ed esporta lo zip per passarli a un amico), **Sessioni** (report, domande fatte e quanto hai usato oggi dei limiti gratuiti) e **Impostazioni** (tutte le opzioni, con la spiegazione di ognuna e la prova della voce).
+- Dal pannello puoi **fermare** e **riavviare** l'ingegnere senza chiudere la finestra nera. Dopo aver cambiato un'impostazione il pannello dice se serve riavviarlo.
+- Dal telefono: **Impostazioni** > sezione **Pannello**, scrivi un PIN di 4-12 cifre in `pin_secret`, spunta `lan_access`, salva e chiudi e riapri Muretto. Sul telefono (stessa rete Wi-Fi) apri l'indirizzo che compare in fondo alle Impostazioni (c'è anche il codice QR) e scrivi il PIN. Senza PIN il pannello resta solo su questo PC.
 - Se usi il gioco a schermo intero puoi non vedere la finestra: non importa, l'ingegnere parla nelle cuffie.
 - **Domanda a voce**: tieni premuto UDP Action 1, parla, rilascia. Due bip: ascolta / ha finito.
 - Frasi utili: "distacco da chi mi precede", "come stanno le gomme", "quanto carburante ho", "posso mettere le hard?", "ripeti", "silenzio radio", "parla di meno".
-- **Per chiudere**: fai Ctrl+C nella finestra nera, oppure chiudila. A fine sessione viene scritto da solo un resoconto.
+- **Per chiudere**: fai Ctrl+C nella finestra nera, oppure chiudila: l'ingegnere si ferma con il pannello. A fine sessione viene scritto da solo un resoconto.
 - Windows può chiedere se consentire Muretto nel firewall: scegli **Consenti** (solo "Reti private").
 
 ## 8. Problemi comuni
@@ -105,7 +110,9 @@ Se un passo non funziona il programma ti dice cosa controllare: puoi ripetere tu
 | Voce robotica o in inglese | Manca la voce italiana: vedi punto 2. |
 | "Nessun dato ricevuto" nella prova | Nel gioco controlla IP `127.0.0.1`, porta `20777`, UDP **On**, formato **2025**. Prova a riavviare la sessione. |
 | "La porta 20777 è già occupata" | Muretto è già aperto, oppure un'altra app di telemetria usa la porta: chiudila. |
-| Chiave rifiutata | Ricopiala dal sito senza spazi. Se l'hai persa crea una chiave nuova e rifai **Configura Muretto**. |
+| Chiave rifiutata | Ricopiala dal sito senza spazi. Se l'hai persa crea una chiave nuova e mettila dal pannello (Impostazioni > Groq > `api_key`), oppure rifai **Configura Muretto**. |
+| Il pannello dice "Porta 20777 occupata" | Il pannello scrive anche il nome del programma che la usa: chiudilo. Se è un altro Muretto, chiudi la finestra nera più vecchia. |
+| Il pannello non si apre nel browser | Apri a mano l'indirizzo `http://localhost:8780`. |
 | L'ingegnere dice "non riesco a collegarmi" | Non c'è internet. Gli avvisi automatici continuano, le domande no. |
 | Non risponde alle domande | Controlla che il tasto sia assegnato a **UDP Action 1** e che il microfono sia quello giusto (**Configura Muretto**). |
 | Il gioco va a scatti | Dovrebbe non succedere. Apri **Gestione attività** (Ctrl+Maiusc+Esc) e guarda se `python` usa molto processore; poi dillo a Filippo. |

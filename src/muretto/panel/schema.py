@@ -25,6 +25,7 @@ SECTION_TITLES = {
     "telemetry": "Telemetria",
     "radio": "Radio",
     "audio": "Uscita audio",
+    "discord": "Bot Discord",
     "conversation": "Domande a voce",
     "llm": "Modello linguistico",
     "llm.groq": "Groq",
@@ -42,7 +43,7 @@ CHOICES: dict[tuple[str, str], list[str]] = {
     ("driver", "language"): ["it", "en"],
     ("logging", "level"): ["DEBUG", "INFO", "WARNING", "ERROR"],
     ("radio", "verbosity"): ["essential", "normal", "full"],
-    ("audio", "output"): ["local"],
+    ("audio", "output"): ["local", "discord"],
     ("conversation", "ptt_mode"): ["hold", "toggle"],
     ("coach", "save_other_cars"): ["best", "all", "none"],
     ("llm.groq", "reasoning_effort"): ["", "low", "medium", "high"],
@@ -91,6 +92,8 @@ def _kind(section: str, key: str, value: Any) -> str:
         return "choice"
     if isinstance(value, bool):
         return "bool"
+    if key.endswith("_id") and isinstance(value, int):
+        return "id"  # Discord ids are bigger than a browser can hold as a number
     if isinstance(value, int):
         return "int"
     if isinstance(value, float):
@@ -146,7 +149,7 @@ def build_schema(text: str | None = None) -> list[Section]:
                 Field(
                     key=name,
                     kind=kind,
-                    default="" if kind == "secret" else value,
+                    default="" if kind == "secret" else (str(value) if kind == "id" else value),
                     help=last_help,
                     choices=list(
                         CHOICES.get(

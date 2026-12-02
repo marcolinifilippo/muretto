@@ -41,6 +41,7 @@ def _section_classes() -> dict[str, type]:
     from muretto.coach.config import CoachConfig
     from muretto.conversation.config import ConversationConfig, LLMConfig
     from muretto.dashboard.config import DashboardConfig
+    from muretto.discord.config import DiscordConfig
     from muretto.panel.config import PanelConfig
     from muretto.radio.config import AudioConfig, RadioConfig
     from muretto.report.config import ReportConfig
@@ -56,6 +57,7 @@ def _section_classes() -> dict[str, type]:
         "coach": CoachConfig,
         "report": ReportConfig,
         "dashboard": DashboardConfig,
+        "discord": DiscordConfig,
         "system": SystemConfig,
         "panel": PanelConfig,
     }
@@ -123,6 +125,8 @@ class SettingsStore:
                 value = table.get(field.key, field.default)
                 if field.kind == "secret":
                     values[field.key] = {"set": bool(value)}
+                elif field.kind == "id":
+                    values[field.key] = str(value)
                 else:
                     values[field.key] = value
             out[section.name] = values
@@ -139,6 +143,11 @@ class SettingsStore:
         elif kind == "int":
             if isinstance(value, float) and value.is_integer():
                 return int(value)
+            if isinstance(value, int) and not isinstance(value, bool):
+                return value
+        elif kind == "id":
+            if isinstance(value, str) and value.strip().isdigit():
+                return int(value.strip())
             if isinstance(value, int) and not isinstance(value, bool):
                 return value
         elif kind == "float":
@@ -187,6 +196,8 @@ class SettingsStore:
                 else:
                     value = self._coerce(section, field, value)
                 before = self._lookup(current, section).get(key, field.default)
+                if field.kind == "id":
+                    before = int(before)
                 if value == before:
                     continue
                 self._set(doc, section, key, value)

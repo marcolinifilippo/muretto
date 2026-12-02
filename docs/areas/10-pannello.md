@@ -67,30 +67,35 @@ App nativa. Accesso da fuori casa. Più utenti. Modificare la gara dal pannello.
 
 ## Registro
 
-**Fatto** (2 dicembre 2026, ramo `area/10-pannello`): sezioni 1 e 2, pronte da provare. Sezioni 3 e 4 e la scheda "In pista" non ci sono ancora.
+**Fatto** (2 dicembre 2026, ramo `area/10-pannello`): tutte e quattro le sezioni, la scheda "In pista", Discord nelle Impostazioni e la parte Windows. Le sezioni 1 e 2 le ha già provate Filippo.
 
-- `uv sync --extra panel`, poi `uv run muretto panel` (apre `http://localhost:8780`; `--no-browser`, `--start` per avviare subito `run`).
-- Stato: avvia, ferma, riavvia; telemetria sì/no con l'ultimo pacchetto e sessione/pista; porta 20777 occupata con il nome del programma (provato su Mac con `lsof`; la parte Windows con `netstat` e `tasklist` è provata solo sugli esempi di testo); errori recenti; ultime righe del log; "Controlla" esegue `muretto doctor`.
-- Impostazioni: 15 moduli (uno per sezione di `config.toml`, anche `llm.groq` e `llm.gemini`), con le spiegazioni dei commenti di `config.example.toml` (in inglese, come nel file); tomlkit conserva i commenti; si scrivono solo i valori cambiati; validazione con gli stessi caricatori di `run` prima di toccare il disco; backup in `config.toml.bak`; dice se serve riavviare `run` o il pannello. Elenco dispositivi audio e "Prova voce". Se `config.toml` non esiste parte dal file di esempio.
-- Sicurezza: ascolta su `127.0.0.1`; con `lan_access` e `pin_secret` ascolta sulla rete e chiede il PIN (blocco di 60 s dopo 5 errori); controllo di `Host`, `Origin` e intestazione `X-Muretto`; nessuna chiave né PIN nelle risposte (test), né nel log (il figlio oscura già i segreti, il pannello lo fa di nuovo sull'output). Indirizzo e QR code in fondo alle Impostazioni.
-- `run` come processo figlio: si ferma scrivendo `stop` sullo stdin (provato: 0,2 s, codice 0, anche se il pannello è stato avviato in background con SIGINT ignorato). Se il pannello muore, `run` si ferma.
-- Prove fatte: `uv run pytest` (1582 test), `uv run ruff check .`, `uv run ruff format --check .`; il pannello nel browser del Mac con `muretto sim` (stato "Riceve dal gioco", salvataggio di una impostazione, chiave mai nella pagina). **Non provato**: Windows, telefono sulla rete, audio vero ("Prova voce" solo con un finto nei test).
+- `uv sync --all-extras` (attenzione: `uv sync --extra panel` da solo **toglie** gli altri extra e la radio smette di partire), poi `uv run muretto panel` (apre `http://localhost:8780`; `--no-browser`, `--start` per avviare subito `run`).
+- **Stato**: avvia, ferma, riavvia; telemetria sì/no con l'ultimo pacchetto e sessione/pista; porta 20777 occupata con il nome del programma (`lsof` su Mac; `netstat` e `tasklist` su Windows, provati solo sugli esempi di testo); errori recenti; ultime righe del log; "Controlla" esegue `muretto doctor`.
+- **Impostazioni**: 16 moduli, uno per sezione di `config.toml` (anche `llm.groq`, `llm.gemini`, `discord`), con le spiegazioni dei commenti di `config.example.toml`. tomlkit conserva i commenti, si scrivono solo i valori cambiati, validazione con gli stessi caricatori di `run`, backup `config.toml.bak`, avviso se serve riavviare `run` o il pannello. Elenco dispositivi audio e "Prova voce". Gli ID Discord viaggiano come testo (superano 2^53, il browser li arrotonderebbe). Indirizzo e QR code per la rete di casa in fondo.
+- **Giri**: per pista il riferimento attuale (fonte: tuo, fantasma, importato, altra auto; pilota; tempo; aiuti), le proposte del fantasma da accettare o rifiutare, tutti i giri con imposta, esporta e cancella (il riferimento non si cancella), togli il riferimento, esporta lo zip (tutto o una pista), importa uno zip o un singolo `.mulap`. La logica è in `LapLibrary` (`set_reference`, `accept`, `decline`, `clear_reference`, `export`, `import_lap`), la stessa che usano i comandi `muretto coach`: `coach/commands.py` ne è solo il guscio, quindi il pannello chiama la libreria e non duplica nulla. Lo zip e il nome dei giri non diventano mai percorsi (nessun zip-slip), ogni giro importato è controllato prima di essere tenuto.
+- **Sessioni**: elenco (`report.library`), "Apri il report" (servito con `Content-Security-Policy: sandbox allow-scripts`, non può raggiungere il pannello), "Crea il report" se manca, domande e risposte, consumo di oggi per fornitore (`sessions/llm_usage.json`) contro il limite di `daily_requests` o quello che Groq comunica.
+- **In pista**: la dashboard dell'area 5 in un riquadro. Il pannello serve la pagina e fa da proxy a `/ws` e `/api/state`: così il PIN copre anche la dashboard e `[dashboard] host` può restare `127.0.0.1`. Se la dashboard è spenta un pulsante la accende (serve riavviare `run`).
+- **Sicurezza**: ascolta su `127.0.0.1`; con `lan_access` e `pin_secret` anche sulla rete, con il PIN (blocco 60 s dopo 5 errori). Controlli su `Host`, `Origin`, intestazione `X-Muretto`. Nessuna chiave né PIN nelle risposte (test), né nel log.
+- **Processo figlio**: `run` si ferma con "stop" sullo stdin (0,2 s, codice 0, anche se SIGINT è ignorato), e se il pannello muore si ferma anche lui.
+- **Windows**: `Avvia Muretto.cmd` lancia `muretto panel --start` (il pannello si apre nel browser e l'ingegnere parte), `windows/common.ps1` installa anche l'extra `panel`, `docs/guida-windows.md` aggiornata (chiave Groq dal pannello, schede, telefono con PIN). README e `docs/guida-mac.md` con una riga.
 - Un `core:` minimo: `app.py` (vedi CONTRACTS).
+- **Prove**: `uv run pytest` (tutto), `uv run ruff check .`, `uv run ruff format --check .`. Nel browser del Mac: stato con `muretto sim`, impostazioni, "In pista" con la dashboard vera, giri estratti da una registrazione di Silverstone, creazione e apertura di un report. **Non provato**: Windows (script, `netstat`, il doppio clic), telefono sulla rete, audio vero, Discord dal pannello, importazione di uno zip arrivato da un altro computer.
 
 **Da fare**:
 
-1. **Filippo prova le sezioni 1 e 2.**
-2. Sezione 3 (riferimenti e giri), poi sezione 4 (sessioni e report).
-3. Scheda "In pista" con la dashboard dell'area 5.
-4. Windows: `Avvia Muretto.cmd` lancia il pannello e apre il browser, `install.ps1` installa l'extra `panel` (oggi `common.ps1` ha `radio`, `conversation`, `dashboard`), `docs/guida-windows.md` (la chiave Groq dal pannello). CI su macOS e Windows: va guardata a PR aperta.
-5. README: una riga su `muretto panel`.
+1. Filippo prova le schede nuove (Giri, Sessioni, In pista).
+2. A PR aperta: guardare la CI su macOS e Windows.
+3. Prova su Windows con l'amico.
 
 **Dubbi aperti**:
 
-- Le spiegazioni dei campi sono in inglese (vengono dai commenti di `config.example.toml`). Tradurle tutte nel file di esempio, o tenere un file di traduzioni nel pannello?
-- Dopo aver cambiato porta o accesso dalla rete il pannello va chiuso e riaperto a mano (nessun riavvio da dentro).
-- `muretto panel` non avvia `run` da solo (serve `--start`). Per l'amico su Windows conviene che `Avvia Muretto.cmd` lo faccia?
+- Le spiegazioni dei campi sono in inglese (vengono dai commenti di `config.example.toml`). Tradurle nel file di esempio, o tenere un file di traduzioni nel pannello?
+- Dopo aver cambiato porta o accesso dalla rete il pannello va chiuso e riaperto a mano.
 - "Riceve telemetria" si basa su `state.updated`: non distingue pacchetti persi da una partita in pausa.
+- Le domande fatte non sono nelle sessioni registrate: il pannello le legge dal log (`Driver asked:`) e le abbina alle risposte per orario. Se il log ruota più di 3 volte le domande vecchie spariscono. Soluzione pulita: che il recorder (area 6) scriva anche le domande; richiesta sotto.
 - Il PIN viaggia in chiaro sulla rete di casa (HTTP). Accettabile in casa; HTTPS è fuori scopo.
+- I percorsi relativi di `[coach]`, `[report]`, `[logging]` valgono dalla cartella da cui parte `muretto panel`: va lanciato dalla stessa cartella di sempre (`Avvia Muretto.cmd` lo fa).
 
-**Richieste ad altre aree**: nessuna.
+**Richieste ad altre aree**:
+
+- Area 6 (report): registrare nella sessione anche le domande del pilota (oggi solo le risposte, in `radio.jsonl` con `source` `llm`), così il pannello non deve leggere il log.

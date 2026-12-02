@@ -21,6 +21,7 @@ chosen = "the chosen reference"
 fastest = "your fastest lap"
 ideal = "your ideal lap"
 best = "your best lap"
+session = "the fastest of the session, corner by corner"
 progressive = "a lap halfway to the reference"
 
 [terms.impact_at]
@@ -124,3 +125,7 @@ variants = [
 variants = [
     "The ghost of {driver} does {lap_time}, faster than your reference. Want it as the reference? Say so from the terminal.",
 ]
+
+# Con chi è misurata la curva dell'errore (un riferimento per curva cambia auto).
+[coach.reference_corner]
+variants = ["At {corner} I compare you with {driver}, lap {reference_lap}."]

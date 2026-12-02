@@ -141,8 +141,8 @@ async def test_each_player_lap_gives_a_summary_and_maybe_advice(tmp_path):
     assert [s.lap for s in summaries] == [2]
     # Who the lap is compared with (lap 1, braking later, is faster), then the mistake.
     told, event = events
-    assert told.type == "coach.reference_own" and told.data == {"reference": "fastest"}
-    assert summaries[0].reference_lap == 1 and summaries[0].reference_is_player is True
+    assert told.type == "coach.reference_own" and told.data == {"reference": "ideal"}
+    assert summaries[0].reference == "ideal"
     assert event.type == "coach.mistake.brakes_early" and event.data["brake_m"] == 30.0
     # The model's tools answer from the same comparison.
     from muretto.coach import tools as coach_tools

@@ -15,7 +15,7 @@ def test_the_first_lap_has_nothing_to_compare_with_the_second_has():
     coach = SessionCoach()
     assert coach.add(lap(1)) is None
     summary = coach.add(lap(2, brake_at_m=380.0))
-    assert summary.reference == "fastest" and summary.lap == 2  # lap 1 was faster
+    assert summary.reference == "ideal" and summary.lap == 2  # lap 1 braked later
     assert summary.findings[0].cause == "brakes_early"
     assert coach.last is summary
 

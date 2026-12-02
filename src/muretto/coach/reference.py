@@ -26,12 +26,23 @@ from dataclasses import replace
 
 from muretto.coach.compare import Reference, tract_time
 from muretto.coach.corners import CornerMap
+from muretto.coach.disturbance import (
+    MIN_DISTURBED_M,
+    corner_reasons,
+    drs_metres,
+    undisturbed_corners,
+)
 from muretto.coach.fit import unfit
+from muretto.coach.peers import TIERS, tier
 from muretto.core.types import LapContext, LapTrace, SessionType, Weather
 
 CHOSEN, FASTEST, IDEAL, BEST = "chosen", "fastest", "ideal", "best"
+# For each corner, the best pass of the other cars of the session (see ``session_reference``).
+SESSION = "session"
 PROGRESSIVE = "progressive"
-ORDER = (CHOSEN, FASTEST, IDEAL, BEST)
+ORDER = (CHOSEN, SESSION, IDEAL, BEST)
+RACE_WINDOW_LAPS = 5  # in a race, laps of the last five (this one included)
+TYRE_AGE_LAPS = 3  # in a race, tyres this many laps apart in age are alike
 WET = {Weather.LIGHT_RAIN, Weather.HEAVY_RAIN, Weather.STORM}
 
 # Keys of what can differ between two laps, for the phrases and the summary.
@@ -116,6 +127,86 @@ def ideal(laps: Sequence[LapTrace], corner_map: CornerMap) -> Reference | None:
     return Reference(IDEAL, tuple(best), total)
 
 
+def eligible(lap: LapTrace, other: LapTrace) -> bool:
+    """Whether ``other`` can be a reference for ``lap``: another car's clean lap with
+    full data, same track, weather and session, the same compound (unknown is not a
+    difference) and, in a race, one of the last laps on tyres of a similar age."""
+    if other.context.car_index == lap.context.car_index or not full_data(other):
+        return False
+    if not _comparable_own(lap, other):
+        return False
+    a, b = lap.context, other.context
+    if _differ(a.compound_visual, b.compound_visual):
+        return False
+    if a.session_type is SessionType.RACE:
+        if not lap.context.lap - RACE_WINDOW_LAPS < b.lap <= lap.context.lap:
+            return False
+        ages = (a.tyre_age_laps, b.tyre_age_laps)
+        if None not in ages and abs(ages[0] - ages[1]) > TYRE_AGE_LAPS:  # type: ignore[operator]
+            return False
+    return True
+
+
+def session_reference(
+    lap: LapTrace, candidates: Iterable[LapTrace], corner_map: CornerMap
+) -> Reference | None:
+    """For each corner, the fastest pass of another car, or None if no other car did
+    better anywhere.
+
+    Only laps that ``eligible`` accepts, and only their corners driven alone (no
+    traffic, slipstream, DRS or safety car). The order of preference is the
+    teammate, then a car of similar pace, then the others (``peers``): the first of
+    them that was faster than the driver in that corner. Where nobody was, the
+    reference is the driver's own lap, so there is nothing to lose. The same where
+    the driver's own pass was not alone. Not for time trials (the ghost, or a lap
+    brought in, is the reference there)."""
+    if lap.context.session_type is SessionType.TIME_TRIAL:
+        return None
+    pool = [c for c in candidates if eligible(lap, c)]
+    if not pool:
+        return None
+    ranks = {id(c): tier(lap, c) for c in pool}
+    free = {id(c): undisturbed_corners(c, corner_map, drs=False) for c in pool}
+    mine_disturbed = corner_reasons(lap, corner_map, drs=False)
+    picks: list[LapTrace] = []
+    left_out: list[tuple[str, tuple[str, ...]]] = []
+    total: float | None = 0.0
+    found = False
+    for position, corner in enumerate(corner_map.corners):
+        own = tract_time(lap, corner_map, position)
+        chosen: tuple[float | None, LapTrace] = (own, lap)
+        if corner.index in mine_disturbed:
+            left_out.append((corner.label, mine_disturbed[corner.index]))
+        else:
+            for rank in TIERS:
+                timed = [
+                    (time, c)
+                    for c in pool
+                    if ranks[id(c)] == rank
+                    and corner.index in free[id(c)]
+                    and _same_drs(lap, c, corner_map, position)
+                    for time in [tract_time(c, corner_map, position)]
+                    if time is not None and (own is None or time < own)
+                ]
+                if timed:
+                    chosen = min(timed, key=lambda item: item[0])  # type: ignore[arg-type,return-value]
+                    found = True
+                    break
+        picks.append(chosen[1])
+        total = None if total is None or chosen[0] is None else total + chosen[0]
+    if not found:
+        return None
+    return Reference(SESSION, tuple(picks), total, left_out=tuple(left_out))
+
+
+def _same_drs(lap: LapTrace, other: LapTrace, corner_map: CornerMap, position: int) -> bool:
+    """The DRS open for about as long in the tract of the corner in both laps."""
+    parts = corner_map.tract_parts(position)
+    mine = sum(drs_metres(lap, start, end) for start, end in parts)
+    theirs = sum(drs_metres(other, start, end) for start, end in parts)
+    return abs(mine - theirs) < MIN_DISTURBED_M
+
+
 def choose(
     lap: LapTrace,
     own_laps: Iterable[LapTrace],
@@ -138,6 +229,10 @@ def choose(
             return _maybe_halfway(
                 Reference.of(chosen, corner_map, CHOSEN), lap, own, corner_map, progressive
             )
+        if kind == SESSION:
+            found = session_reference(lap, others, corner_map)
+            if found is not None:
+                return found
         if kind == FASTEST:
             fastest = _fastest(lap, [*own, *others])
             if fastest is not None:

@@ -27,7 +27,12 @@ from muretto.coach.lapfile import LapFileError
 from muretto.coach.library import LapLibrary
 from muretto.coach.reference import clean as trace_clean
 from muretto.coach.session import SessionCoach
-from muretto.coach.summary import advice, reference_event, reference_key
+from muretto.coach.summary import (
+    advice,
+    corner_reference_event,
+    reference_event,
+    reference_key,
+)
 from muretto.core.bus import COACH_SUMMARY, ENGINEER_EVENT, LAP_COMPLETED
 from muretto.core.types import LapTrace, SessionType
 
@@ -193,6 +198,8 @@ class CoachModule:
         )
         coach_tools.latest.comparison = self.coach.last_comparison
         await self._bus.publish(COACH_SUMMARY, summary)
+        if self.coach.one_shot:
+            return  # one-shot qualifying: the summary is there to be asked for, nothing is said
         session_type = trace.context.session_type or SessionType.UNKNOWN
         key = reference_key(summary)
         if key != self._told_reference:
@@ -207,4 +214,7 @@ class CoachModule:
             min_loss_s=self.config.min_loss_s,
         )
         if event is not None:
+            with_whom = corner_reference_event(summary, event)
+            if with_whom is not None:
+                await self._bus.publish(ENGINEER_EVENT, with_whom)
             await self._bus.publish(ENGINEER_EVENT, event)

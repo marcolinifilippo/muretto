@@ -24,6 +24,20 @@ Un riferimento esterno si confronta solo dove ha senso. Vanno registrati con ogn
 
 Verificato il 2 dicembre 2026 su due registrazioni (Monaco e Spa): nelle prove a tempo il gioco manda **tutta la telemetria dell'auto fantasma** (LapData con distanza e tempo sul giro, CarTelemetry con velocità, gas, freno, sterzo e marce, Motion con la posizione). Il fantasma è quindi un riferimento esterno completo: il suo giro si salva come `.mulap` e si confronta curva per curva. Il pacchetto TimeTrial dà pilota (car_index), tempo, settori e aiuti.
 
+**Riferimenti per tipo di sessione (decisioni di Filippo del 2/12/2026, sostituiscono l'ordine sopra dove diverge)**:
+
+| Sessione | Riferimento |
+|---|---|
+| Prova a tempo | Il fantasma, oppure un riferimento importato. |
+| Qualifica (non a tentativo unico) e prove libere | Per ogni curva, l'auto più veloce della stessa sessione. |
+| Gara (e sprint) | Per ogni curva, l'auto più veloce negli ultimi 3-5 giri con la stessa mescola e un'età delle gomme simile. In più il confronto con i propri giri dello stesso tratto di gomme. |
+| Qualifica a tentativo unico | Nessun confronto durante la sessione: solo un riepilogo dopo il giro. |
+
+- **Solo giri validi e puliti**: niente giro di lancio, rientro, box, traffico, scia o DRS, safety car. Stessa mescola.
+- **Precedenza** tra le auto candidate: il compagno di squadra, poi le auto con prestazioni simili (velocità massima e tempi sul giro), poi le altre.
+- **Dire sempre con chi ci si confronta e in quale curva.** Con un riferimento composto per curva, l'auto può cambiare da una curva all'altra: ogni scoperta nomina la sua.
+- **Verifica online**: cosa arriva davvero delle auto con telemetria Restricted (si controlla su una registrazione online, vedi Registro).
+
 ## Cosa costruire
 
 Sei fasi, ognuna consegnabile e utile da sola.
@@ -115,6 +129,10 @@ Versioni ridotte entrano nei dati di prova, come per l'area 1.
 ## Registro
 
 Aggiornato il 2 dicembre 2026. Il fantasma della prova a tempo è nel ramo `area/09-fantasma` (worktree `../muretto-fantasma`, vedi la voce "Fatto (fantasma)"); il resto su `area/09-coach`, worktree `../muretto-coach`. **Fase A unita in `main` (PR #11)**. Fasi B, C, D e F minima finite nel codice, nella PR #14 con le decisioni del 1/12 (strumenti, causa principale, un errore per giro, riferimenti, registrazione in `muretto run`). Da verificare su hardware: C (gomme) e D (energia) con una registrazione nuova, tutto il coach dal vivo. **Prossima sessione: fase E su un ramo nuovo `area/09-coach-2`, insieme alla confrontabilità dei riferimenti.**
+
+**Decisioni di Filippo del 2/12/2026** ("coach parte 2", ramo `area/09-coach-2`, worktree `../muretto-coach2`, da `origin/main` all'8806909, con la PR #14 già dentro). Il testo completo sta nella tabella "Riferimenti per tipo di sessione" sopra. Ordine: 1-4 riferimenti per sessione, puliti, con precedenza e nome di chi è il riferimento; 5 verifica online; 6 fase E. **Si scrive codice solo quando Filippo dice che il fantasma (ramo `area/09-fantasma`, un'altra chat: salvataggio del fantasma della prova a tempo come riferimento) è unito in `main`.** Fino ad allora solo piano e scheda. Pull request a CI verde, in bozza finché non lo è.
+
+**Piano della parte 2** (proposto il 2/12, in attesa del via di Filippo): vedi "Da fare".
 
 **Decisioni di Filippo del 1/12/2026** (in quest'ordine; D2 ed E solo dopo):
 
@@ -354,11 +372,26 @@ PR in bozza marcolinifilippo/muretto#14 (fasi B e F minima, con `main` unito il 
 
 0. Provare il fantasma dal vivo (`muretto run` con `save_recording = true`, prova a tempo): proposta alla radio, `reference accept`, confronto col riferimento scelto.
 
-1. **Sessione dopo, ramo nuovo `area/09-coach-2`** (da `main` dopo l'unione della PR #14, o dal ramo `area/09-coach` se non è ancora unita): fase E (regolazioni dal volante: ripartizione di frenata e differenziale in accelerazione; verificare cosa permette F1 25; regole dichiarate; misura dell'effetto prima e dopo un cambio) insieme alla **confrontabilità dei riferimenti** (quando un riferimento di un'altra auto, con altri aiuti o assetto, o importato, è davvero confrontabile e cosa dire quando non lo è; oggi le differenze si elencano soltanto).
+1. **Ramo `area/09-coach-2`** (creato il 2/12 da `origin/main`; PR #14 già unita). Parte 2, in questi passi (via di Filippo il 2/12, fantasma unito con la PR #19):
+   - **P1 Verifica online** (decisione 5): leggere cosa arriva delle auto Restricted su una registrazione online; se non c'è, chiederla a Filippo (sessione online con almeno un'auto a telemetria privata). Decide cosa si può usare come riferimento online. Nessun codice.
+   - **P1, esito (2/12)**: nelle quattro registrazioni che abbiamo **nessuna auto di un altro è Restricted**. Il solo `your_telemetry` a 0 è il pilota stesso (offline il gioco lo segna così; il costruttore dei giri lo esenta). Le 19 auto IA sono pubbliche. Quindi la regola della specifica (Restricted: niente telemetria, stato, danni, assetto; restano posizione e tempi) **non è verificata**, e non si sa se il gioco mandi comunque la velocità. Oggi il codice per un'auto Restricted tiene Motion e LapData e mette `speed_kph = None`: il suo giro ha tempo e traiettoria, non velocità, gas né freno, quindi non può fare da riferimento (richiede dati completi). Possibile miglioramento da provare solo con una registrazione vera: velocità ricavata dal vettore velocità di Motion. **Serve a Filippo: una sessione online (o con l'amico) con almeno un'auto con Your Telemetry = Restricted.**
+   - **P2 Giri puliti per curva** (decisione 2): oggi `clean()` scarta solo giri incompleti, non validi o con corsia box. Servono: giro di lancio, rientro, traffico, scia, DRS, safety car. Proposta: due canali nuovi in `LapTrace` (`gap_ahead_s`, da `gap_to_ahead_ms` di LapData, e lo stato della safety car) e un criterio **per curva**, non per giro: traffico o DRS in una curva non butta il giro intero. `core:` + `telemetry:`, CONTRACTS aggiornato. DRS c'è già (`drs_open`).
+   - **P3 Compagno e auto simili** (decisione 3): `coach/peers.py`, ordine compagno, poi simili (velocità massima e tempi), poi le altre. Il compagno si riconosce dalla squadra (`LapContext.team`).
+   - **P4 Riferimento per curva** (decisione 1): `reference.py` compone il riferimento curva per curva secondo la tabella: libere e qualifica = auto più veloce della sessione per curva; gara = ultimi 3-5 giri, stessa mescola, età simile. Qualifica a tentativo unico: serve riconoscerla (`SessionType` non la distingue: aggiunta in `core:`), e il coach non parla durante, solo riepilogo dopo.
+   - **P5 Dire con chi e dove** (decisione 3): ogni scoperta porta pilota e giro del riferimento della sua curva (`CoachFinding.data`), frasi e strumenti lo dicono. `core:` se serve un campo.
+   - **P6 Gara: i propri giri dello stesso tratto di gomme** (decisione 4): secondo confronto accanto al primo, stessa mescola e stint.
+   - **P7 Prova a tempo**: il fantasma è già in `main` (PR #19, `coach/ghost.py`); resta da verificare che il riferimento importato e il fantasma seguano la tabella.
+   - **P8 Fase E** (decisione 6): cosa permette davvero F1 25 in pista; regole dichiarate; misura dell'effetto prima e dopo un cambio (`setup_changed` esiste già). Serve la registrazione con il cambio di ripartizione a metà.
+   Una PR per gruppo (P1-P2, P3-P6, P7, P8), ognuna a CI verde.
 2. Provare il coach dal vivo con `muretto run`, `save_recording = true`, voce e modello veri.
 3. Verificare la fase C (almeno 10 giri con la stessa mescola, gentili e aggressivi) con `muretto coach tyres`, e la fase D (annotando dove si preme il tasto della modalità sorpasso) con `muretto coach energy`; ritarare `TyreLimits` e le soglie di `energy.py` se serve.
 
 **Dubbi aperti**:
+
+- (2/12) Soglie da decidere, con proposta: traffico = auto davanti o dietro entro 1,0 s; scia = auto davanti entro 1,0 s sul rettilineo; età gomme "simile" = entro 3 giri; "prestazioni simili" = velocità massima entro 3 km/h e miglior giro entro 1%. Si tarano su una registrazione.
+- (2/12) Riferimento composto per curva: i pezzi di auto diverse sono coerenti solo se le velocità coincidono ai bordi del tratto (come per il riferimento ideale). Proposta: stesso metodo dell'ideale, con i tratti scelti tra i giri puliti di quella curva.
+- (2/12) Il consiglio di fine giro con un riferimento che cambia per curva: nomina solo l'auto della curva dell'errore.
+- (2/12) Qualifica a tentativo unico: il gioco la dà con un tipo di sessione suo, da leggere dal pacchetto Session; da controllare su una registrazione (non ne abbiamo una).
 
 - (Risolto il 2/12, vedi "Fatto (fantasma)") Fantasma della prova a tempo: la nota del 1/12 ("LapData arriva solo per l'auto del pilota, il fantasma non ha distanza sul giro") era sbagliata. LapData, CarTelemetry e Motion arrivano per l'auto del rivale; il costruttore dei giri scartava quell'auto perché il suo LapData dice `result_status` 0 (come uno slot vuoto) e `driver_status` 0 o 1.
 

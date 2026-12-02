@@ -527,3 +527,39 @@ def test_every_car_has_its_lap_history(final):
     others = [car for car in final.cars if not car.is_player and car.laps]
     assert others, "the other cars have a history too"
     assert all(lap.lap_time_ms for car in others for lap in car.laps)
+
+
+def _session_info_after(packets, packet):
+    builder = StateBuilder()
+    builder.feed(packet, 1000.0)
+    return builder.session_info()
+
+
+def test_the_game_pit_window_reaches_the_session(sample_packets):
+    # In the Session packets of the real race the window is 0 (none) until the race is on.
+    sessions = [pk for pk in sample_packets if isinstance(pk, p.PacketSession)]
+    some = sessions[-1]
+    windowed = replace(
+        some, pit_window_ideal_lap=6, pit_window_latest_lap=12, pit_rejoin_position=9
+    )
+    info = _session_info_after(sample_packets, windowed)
+    assert (info.pit_window_ideal_lap, info.pit_window_latest_lap) == (6, 12)
+    assert info.pit_rejoin_position == 9
+    none = replace(some, pit_window_ideal_lap=0, pit_window_latest_lap=0, pit_rejoin_position=0)
+    info = _session_info_after(sample_packets, none)
+    assert info.pit_window_ideal_lap is None and info.pit_rejoin_position is None
+
+
+def test_sets_recommended_by_the_game_for_this_session_are_marked(sample_packets):
+    real = [pk for pk in sample_packets if isinstance(pk, p.PacketTyreSets)][-1]
+    race_code = [pk for pk in sample_packets if isinstance(pk, p.PacketSession)][-1].session_type
+    marked = tuple(replace(one, recommended_session=race_code) for one in real.sets[:2]) + tuple(
+        replace(one, recommended_session=0) for one in real.sets[2:]
+    )
+    mine = replace(real, car_index=PLAYER, sets=marked)
+    builder = StateBuilder()
+    for number, packet in enumerate([*sample_packets, mine]):
+        builder.feed(packet, 1000.0 + number)
+    sets = builder.snapshot().player.tyre_sets
+    assert [one.recommended for one in sets][:2] == [True, True]
+    assert not any(one.recommended for one in sets[2:])

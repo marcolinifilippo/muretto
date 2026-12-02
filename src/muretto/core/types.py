@@ -200,6 +200,11 @@ class SessionInfo:
     safety_car: SafetyCarStatus | None = None
     flag: Flag | None = None
     pit_speed_limit_kph: float | None = None
+    # The game's own pit window (race laps) and where it says the player rejoins. None when
+    # the game sends 0: no window, which is also what it sends while the player is in the pits.
+    pit_window_ideal_lap: int | None = None
+    pit_window_latest_lap: int | None = None
+    pit_rejoin_position: int | None = None
     is_online: bool | None = None
     packet_format: int | None = None
 
@@ -216,6 +221,8 @@ class TyreSet:
     life_left_laps: int | None = None  # laps the game says the set can still do
     usable_laps: int | None = None  # laps the game recommends for this compound
     lap_delta_ms: int | None = None  # lap time against the fitted set, as the game estimates
+    # The game marks the set as recommended for this kind of session: its own strategy.
+    recommended: bool | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

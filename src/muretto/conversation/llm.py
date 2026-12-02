@@ -78,6 +78,7 @@ class _Tokens(list):
     """Totals reported by one response, and how much of the prompt the provider cached."""
 
     cached: int = 0
+    prompt: int = 0
 
 
 class ChainClient:
@@ -97,7 +98,8 @@ class ChainClient:
         self.last_provider: str | None = None
         self.last_tools: list[str] = []  # the tools the model called for the latest answer
         self.last_tokens = 0  # tokens of the latest question, all rounds of tool calls
-        self.last_cached_tokens = 0  # of those, prompt tokens the provider took from its cache
+        self.last_prompt_tokens = 0  # of those, the prompt (all rounds)
+        self.last_cached_tokens = 0  # of the prompt, what the provider took from its cache
 
     @property
     def providers(self) -> list[str]:
@@ -121,6 +123,7 @@ class ChainClient:
         all_offline = True
         self.last_tools = []
         self.last_tokens = 0
+        self.last_prompt_tokens = 0
         self.last_cached_tokens = 0
         for provider in self._providers:
             try:
@@ -253,7 +256,7 @@ class ChainClient:
             raise _Skip(f"broken answer ({exc})") from exc
         if first is None:
             response.close()
-            self._record(provider, response.headers, sum(tokens), tokens.cached)
+            self._record(provider, response.headers, sum(tokens), tokens.cached, tokens.prompt)
             if calls:
                 return _Started([c for _, c in sorted(calls.items())], iter(()))
             if not messages or messages[-1].get("role") != "tool":
@@ -275,10 +278,13 @@ class ChainClient:
             log.warning("llm %s: answer cut short: %s", provider.label, exc)
         finally:
             response.close()
-            self._record(provider, response.headers, sum(tokens), tokens.cached)
+            self._record(provider, response.headers, sum(tokens), tokens.cached, tokens.prompt)
 
-    def _record(self, provider: Provider, headers: Any, tokens: int, cached: int = 0) -> None:
+    def _record(
+        self, provider: Provider, headers: Any, tokens: int, cached: int = 0, prompt: int = 0
+    ) -> None:
         self.last_tokens += tokens
+        self.last_prompt_tokens += prompt
         self.last_cached_tokens += cached
         if self._usage is None:
             return
@@ -325,6 +331,8 @@ def _event_text(event: dict, tokens: list[int]) -> str:
     usage = event.get("usage")
     if isinstance(usage, dict) and isinstance(usage.get("total_tokens"), int):
         tokens.append(usage["total_tokens"])
+        if isinstance(usage.get("prompt_tokens"), int) and isinstance(tokens, _Tokens):
+            tokens.prompt += usage["prompt_tokens"]
         details = usage.get("prompt_tokens_details")
         cached = details.get("cached_tokens") if isinstance(details, dict) else None
         if isinstance(cached, int) and isinstance(tokens, _Tokens):

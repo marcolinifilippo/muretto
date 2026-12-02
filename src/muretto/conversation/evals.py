@@ -56,6 +56,7 @@ class Result:
     tools: tuple[str, ...] = ()
     tokens: int = 0
     cached_tokens: int = 0
+    prompt_tokens: int = 0
 
 
 def load_cases(lang: str = "it", path: Path | None = None) -> list[Case]:
@@ -259,4 +260,5 @@ def run_case(case: Case, client: ChainClient | None, lang: str, tools: bool = Tr
         called,
         client.last_tokens,
         client.last_cached_tokens,
+        client.last_prompt_tokens,
     )

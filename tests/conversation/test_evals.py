@@ -13,6 +13,7 @@ class FakeClient:
     last_tools = ()
     last_tokens = 0
     last_cached_tokens = 0
+    last_prompt_tokens = 0
 
     def stream(self, messages, max_tokens, tools=None, run_tool=None):
         if self.error:

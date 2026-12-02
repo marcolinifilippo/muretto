@@ -157,9 +157,10 @@ daily_requests = 0
 # them fast. Leave empty for the others.
 reasoning_effort = ""
 # A second model of Groq, tried when the first fails or is slow, before the next
-# provider. Pick a different one (they have separate limits per model). Empty: none.
-fallback_model = ""
-fallback_reasoning_effort = ""
+# provider (the models have separate limits). Without these two lines it is
+# openai/gpt-oss-120b with "low". Set fallback_model = "" for none.
+fallback_model = "openai/gpt-oss-120b"
+fallback_reasoning_effort = "low"
 
 [llm.gemini]
 # Use a Flash-Lite model: on the free plan Flash models allow very few requests a day.

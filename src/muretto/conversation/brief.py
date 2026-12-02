@@ -39,11 +39,11 @@ def _value(value: object) -> str:
     return str(getattr(value, "value", value))
 
 
-def _tyres(car: CarState) -> str:
+def _tyres(car: CarState, wear: bool = True) -> str:
     parts = [_value(car.compound_visual)]
     if car.tyre_age_laps is not None:
         parts.append(f"{car.tyre_age_laps} laps old")
-    if car.wear_pct is not None:
+    if wear and car.wear_pct is not None:
         w = car.wear_pct
         parts.append(
             f"wear FL {w.front_left:.0f}% FR {w.front_right:.0f}% "
@@ -63,7 +63,7 @@ def _display(car: CarState) -> str:
 def _rival(label: str, car: CarState, gap: str) -> str:
     name = _display(car)
     stops = UNKNOWN if car.pit_stops is None else str(car.pit_stops)
-    line = f"{label}: P{car.position} {name}, gap {gap}, tyres {_tyres(car)}, stops {stops}"
+    line = f"{label}: P{car.position} {name}, gap {gap}, tyres {_tyres(car, wear=False)}, stops {stops}"
     if car.pit_status is not None and car.pit_status.value != "none":
         line += f", now {car.pit_status.value}"
     return line

@@ -114,7 +114,7 @@ def radio_tool(send: Callable[[str], None] | None) -> Tool:
 
     return Tool(
         "radio_control",
-        "Radio commands: repeat the last message, mute, unmute, talk less, talk more.",
+        "Repeat, mute, unmute, talk less or more.",
         {
             "type": "object",
             "properties": {"command": {"type": "string", "enum": list(RADIO_COMMANDS)}},
@@ -478,22 +478,18 @@ def _energy(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-WHO = {
-    "type": "string",
-    "description": "a driver's surname, a team name, or 'me'",
-}
+WHO = {"type": "string", "description": "surname, team or 'me'"}
 
 DEFAULT_TOOLS: tuple[Tool, ...] = (
     Tool(
         "driver",
-        "Position, gap to me, tyres, last and best lap, stops of a driver, a team or me.",
+        "Position, gap, tyres, last and best lap, stops of a driver, team or me.",
         {"type": "object", "properties": {"who": WHO}, "required": ["who"]},
         _driver,
     ),
     Tool(
         "sectors",
-        "Sector times of a driver, team or me: last closed lap and session best, with the "
-        "difference to mine. Omit sector for all three.",
+        "Sector times (last, best) of a driver, team or me, against mine.",
         {
             "type": "object",
             "properties": {"who": WHO, "sector": {"type": "integer", "enum": [1, 2, 3]}},
@@ -503,7 +499,7 @@ DEFAULT_TOOLS: tuple[Tool, ...] = (
     ),
     Tool(
         "fastest",
-        "Who is fastest: the best lap, or the best time in sector 1, 2 or 3.",
+        "Fastest lap or fastest sector 1, 2, 3 of the session.",
         {
             "type": "object",
             "properties": {"what": {"type": "string", "enum": ["lap", "1", "2", "3"]}},
@@ -513,56 +509,55 @@ DEFAULT_TOOLS: tuple[Tool, ...] = (
     ),
     Tool(
         "pace",
-        "Last lap times of a driver, team or me, with the average of the valid ones.",
+        "Recent lap times of a driver, team or me.",
         {
             "type": "object",
-            "properties": {"who": WHO, "laps": {"type": "integer", "minimum": 1, "maximum": 10}},
+            "properties": {"who": WHO, "laps": {"type": "integer"}},
             "required": ["who"],
         },
         _pace,
     ),
     Tool(
         "race",
-        "Lap, laps left, session, flags, safety car, my position.",
+        "Lap, laps left, flags, safety car.",
         {"type": "object", "properties": {}},
         _race,
     ),
     Tool(
         "damage",
-        "My bodywork damage, engine and gearbox wear, tyre wear and damage, penalties.",
+        "My damage, engine and gearbox wear, tyre wear, penalties.",
         {"type": "object", "properties": {}},
         _damage,
     ),
     Tool(
         "pit_plan",
-        "The pit plan from the rules (or why there is none), and the advice under a safety car.",
+        "Pit plan of the rules or why none; stop advice under a safety car.",
         {"type": "object", "properties": {}},
         _pit_plan,
     ),
     Tool(
         "compare_options",
-        "Numbers for a decision of the driver (other tyres, stopping earlier or now, no stop): "
-        "the plan, the alternative with seconds lost against it and tyre wear at the flag, "
-        "rejoin position after a stop now, gap to the cars ahead and behind.",
+        "Numbers for a driver's decision: plan against alternative (tyres, earlier stop, no "
+        "stop), seconds lost, wear at the flag, rejoin position, gaps.",
         {
             "type": "object",
             "properties": {
                 "compound": {"type": "string", "enum": ["soft", "medium", "hard"]},
                 "stop_end_of_lap": {"type": "integer"},
-                "stops": {"type": "integer", "minimum": 0, "maximum": 2},
+                "stops": {"type": "integer"},
             },
         },
         compare,
     ),
     Tool(
         "weather",
-        "Weather now, forecast, when the rain first arrives.",
+        "Weather now, forecast, first rain.",
         {"type": "object", "properties": {}},
         _weather,
     ),
     Tool(
         "energy",
-        "Fuel margin, ERS store and mode, DRS.",
+        "Fuel margin, ERS, DRS.",
         {"type": "object", "properties": {}},
         _energy,
     ),

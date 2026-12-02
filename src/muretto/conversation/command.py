@@ -192,6 +192,6 @@ def _describe(result) -> str:
     timing = f", {result.seconds:.2f} s" if result.seconds else ""
     tools = f", tools: {' '.join(result.tools)}" if result.tools else ""
     tokens = f", {result.tokens} tokens" if result.tokens else ""
-    if result.cached_tokens:
-        tokens += f" ({result.cached_tokens} cached)"
+    if result.prompt_tokens:
+        tokens += f" (prompt {result.prompt_tokens}, cached {result.cached_tokens})"
     return f"[{where}{timing}{tools}{tokens}] {result.answer or '(no answer)'}"

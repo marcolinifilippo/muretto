@@ -133,12 +133,20 @@ class LLMConfig:
             raise ValueError("warn_at_pct must be between 0 and 100")
 
 
+# Settings a provider has when the table does not say. Groq: its own bigger model second,
+# so a rate limit on the first model (separate limits per model) does not stop the engineer.
+PROVIDER_DEFAULTS: dict[str, dict[str, Any]] = {
+    "groq": {"fallback_model": "openai/gpt-oss-120b", "fallback_reasoning_effort": "low"},
+}
+
+
 def load_providers(llm: LLMConfig, config: Config) -> tuple[list[Provider], list[str]]:
     """Providers of the chain that can be used, and why the others were skipped."""
     ready: list[Provider] = []
     skipped: list[str] = []
     for name in llm.chain:
-        table = parse_section(f"llm.{name}", ProviderConfig, getattr(llm, name), config.path)
+        raw = {**PROVIDER_DEFAULTS.get(name, {}), **getattr(llm, name)}
+        table = parse_section(f"llm.{name}", ProviderConfig, raw, config.path)
         if not table.model:
             skipped.append(f"{name}: no model set")
             continue

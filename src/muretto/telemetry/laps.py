@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -625,6 +625,11 @@ class LapTraceBuilder:
         driven = [s for s in samples if s.driven]
         biases = {s.brake_bias_pct for s in driven if s.brake_bias_pct is not None}
         diffs = {s.diff_on_throttle_pct for s in driven if s.diff_on_throttle_pct is not None}
+        # The garage bias in CarSetups may not follow the driver's changes; the one in
+        # CarStatus is the car's own, so the lap's bias is that at its first driven point.
+        live_bias = next((s.brake_bias_pct for s in driven if s.brake_bias_pct is not None), None)
+        if live_bias is not None and context["setup"] is not None:
+            context["setup"] = replace(context["setup"], front_brake_bias_pct=float(live_bias))
         trace = self._resample(
             samples,
             length,

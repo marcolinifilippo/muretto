@@ -1,0 +1,210 @@
+import json
+import sys
+
+import pytest
+from aiohttp.test_utils import TestClient, TestServer
+
+from muretto.core.config import load_config
+from muretto.panel.config import PanelConfig
+from muretto.panel.runner import RunManager
+from muretto.panel.server import Panel, create_app, host_allowed
+from muretto.setup.devices import Device
+
+SECRET = "gsk_VERY_SECRET_VALUE_123"
+PIN = "7340918265"  # long, so it cannot show up by chance in a timestamp
+H = {"X-Muretto": "1"}
+
+
+class FakeAudio:
+    def __init__(self):
+        self.spoken = []
+
+    def outputs(self):
+        return [Device("Speakers", True), Device("AirPods")]
+
+    def inputs(self):
+        return [Device("Mic", True)]
+
+    def speak(self, device, text, lang):
+        self.spoken.append((device, text, lang))
+
+
+@pytest.fixture
+def config_path(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text(
+        f'[llm.groq]\nmodel = "m"\napi_key = "{SECRET}"\n'
+        f'[panel]\nlan_access = true\npin_secret = "{PIN}"\n',
+        encoding="utf-8",
+    )
+    return path
+
+
+def make_panel(config_path, tmp_path, command=None, **kwargs):
+    runner = RunManager(command or [sys.executable, "-c", "print('hi')"], stop_timeout_s=2)
+    cfg = load_config(config_path).section("panel", PanelConfig)
+    return Panel(config_path, runner, tmp_path / "status.json", cfg, audio=FakeAudio(), **kwargs)
+
+
+@pytest.fixture
+async def client(config_path, tmp_path):
+    panel = make_panel(config_path, tmp_path)
+    async with TestClient(TestServer(create_app(panel))) as client:
+        client.panel = panel
+        yield client
+    await panel.runner.shutdown()
+
+
+def test_host_header_must_be_localhost_or_an_ip():
+    assert host_allowed("localhost:8780") and host_allowed("192.168.1.20:8780")
+    assert host_allowed("[::1]:8780")
+    assert not host_allowed("evil.example.com") and not host_allowed("evil.example.com:80")
+
+
+async def test_page_and_status(client):
+    page = await client.get("/")
+    assert page.status == 200 and "Muretto" in await page.text()
+    body = await (await client.get("/api/status")).json()
+    assert body["run"]["state"] == "stopped"
+    assert body["telemetry"]["port"] == 20777
+
+
+async def test_a_foreign_host_is_refused(client):
+    resp = await client.get("/api/status", headers={"Host": "evil.example.com"})
+    assert resp.status == 403
+
+
+async def test_changes_need_the_header_and_the_right_origin(client):
+    assert (await client.post("/api/run/stop")).status == 403
+    bad = await client.post("/api/run/stop", headers={**H, "Origin": "http://evil.example.com"})
+    assert bad.status == 403
+    ok = await client.post("/api/run/stop", headers=H)
+    assert ok.status == 200
+
+
+async def test_no_answer_carries_a_secret(client):
+    for path in ("/api/settings", "/api/status", "/api/lan", "/api/audio/devices"):
+        text = await (await client.get(path)).text()
+        assert SECRET not in text and PIN not in text, path
+    settings = await (await client.get("/api/settings")).json()
+    assert settings["values"]["llm.groq"]["api_key"] == {"set": True}
+    assert settings["values"]["panel"]["pin_secret"] == {"set": True}
+
+
+async def test_saving_a_bad_value_answers_400_without_the_secret(client):
+    resp = await client.put("/api/settings", json={"telemetry": {"publish_hz": 999}}, headers=H)
+    assert resp.status == 400
+    assert SECRET not in await resp.text()
+
+
+async def test_saving_works_and_says_what_to_restart(client, config_path):
+    resp = await client.put("/api/settings", json={"radio": {"verbosity": "full"}}, headers=H)
+    data = await resp.json()
+    assert resp.status == 200 and data["changed"] == ["radio.verbosity"]
+    assert 'verbosity = "full"' in config_path.read_text(encoding="utf-8")
+
+
+async def test_the_network_cannot_be_opened_without_a_pin(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text("", encoding="utf-8")
+    panel = make_panel(path, tmp_path)
+    async with TestClient(TestServer(create_app(panel))) as client:
+        resp = await client.put("/api/settings", json={"panel": {"lan_access": True}}, headers=H)
+        assert resp.status == 400 and "PIN" in (await resp.json())["error"]
+        ok = await client.put(
+            "/api/settings", json={"panel": {"lan_access": True, "pin_secret": "9876"}}, headers=H
+        )
+        assert ok.status == 200
+
+
+async def test_audio_devices_and_voice_test(client):
+    devices = await (await client.get("/api/audio/devices")).json()
+    assert [d["name"] for d in devices["outputs"]] == ["Speakers", "AirPods"]
+    resp = await client.post("/api/audio/test", json={"device": "AirPods"}, headers=H)
+    assert resp.status == 200
+    device, _, lang = client.panel.audio.spoken[0]
+    assert (device, lang) == ("AirPods", "it")
+
+
+async def test_run_start_and_stop(client):
+    panel = client.panel
+    panel.runner = RunManager(
+        [sys.executable, "-c", "import sys; print('up', flush=True); sys.stdin.read()"],
+        stop_timeout_s=3,
+    )
+    assert (await client.post("/api/run/start", headers=H)).status == 200
+    assert (await (await client.get("/api/status")).json())["run"]["state"] == "running"
+    await client.post("/api/run/stop", headers=H)
+    assert (await (await client.get("/api/status")).json())["run"]["state"] == "stopped"
+
+
+async def test_doctor_output_is_scrubbed(config_path, tmp_path):
+    command = [sys.executable, "-c", f"print('[ OK ] key {SECRET} and pin {PIN}')"]
+    panel = make_panel(config_path, tmp_path, doctor_command=command)
+    async with TestClient(TestServer(create_app(panel))) as client:
+        data = await (await client.post("/api/doctor", headers=H)).json()
+    text = "\n".join(data["lines"])
+    assert SECRET not in text and PIN not in text and "[REDACTED]" in text
+
+
+async def test_telemetry_status_follows_the_status_file(client):
+    panel = client.panel
+    panel.runner = RunManager(
+        [sys.executable, "-c", "import sys; sys.stdin.read()"], stop_timeout_s=3
+    )
+    await panel.runner.start()
+    pid = panel.runner.snapshot()["pid"]
+    now = panel.clock()
+    panel.status_path.write_text(
+        json.dumps({"pid": pid, "last_state_at": now - 1, "session_type": "race", "track": "Monza"})
+    )
+    t = (await (await client.get("/api/status")).json())["telemetry"]
+    assert t["receiving"] is True and t["track"] == "Monza"
+    panel.status_path.write_text(json.dumps({"pid": pid, "last_state_at": now - 60}))
+    t = (await (await client.get("/api/status")).json())["telemetry"]
+    assert t["receiving"] is False and t["last_packet_age_s"] >= 59
+    panel.status_path.write_text(json.dumps({"pid": pid + 1, "last_state_at": now}))
+    assert (await (await client.get("/api/status")).json())["telemetry"]["receiving"] is False
+    await panel.runner.stop()
+
+
+# ----------------------------------------------------- from another device: the PIN
+
+
+class Remote:
+    """The test server sees 127.0.0.1; this makes the guard see another device."""
+
+    def __init__(self, monkeypatch):
+        import muretto.panel.server as server
+
+        monkeypatch.setattr(server, "LOOPBACK_ADDRESSES", ("10.255.255.255",))
+
+
+async def test_other_devices_need_the_pin(client, monkeypatch):
+    Remote(monkeypatch)
+    assert (await client.get("/")).status == 200  # the login page itself
+    assert (await client.get("/api/settings")).status == 401
+    wrong = await client.post("/api/login", json={"pin": "0000"}, headers=H)
+    assert wrong.status == 401
+    ok = await client.post("/api/login", json={"pin": PIN}, headers=H)
+    assert ok.status == 200
+    assert (await client.get("/api/settings")).status == 200  # the cookie now carries it
+
+
+async def test_too_many_wrong_pins_lock_for_a_while(client, monkeypatch):
+    Remote(monkeypatch)
+    for _ in range(5):
+        await client.post("/api/login", json={"pin": "0000"}, headers=H)
+    locked = await client.post("/api/login", json={"pin": PIN}, headers=H)
+    assert locked.status == 429
+    client.panel.clock = lambda: 10**10  # a long time later
+    assert (await client.post("/api/login", json={"pin": PIN}, headers=H)).status == 200
+
+
+async def test_login_without_a_pin_set_never_succeeds(tmp_path, monkeypatch):
+    path = tmp_path / "config.toml"
+    path.write_text("", encoding="utf-8")
+    panel = make_panel(path, tmp_path)
+    Remote(monkeypatch)
+    async with TestClient(TestServer(create_app(panel))) as client:
+        assert (await client.post("/api/login", json={"pin": ""}, headers=H)).status == 401

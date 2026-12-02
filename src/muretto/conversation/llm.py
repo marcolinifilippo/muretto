@@ -40,6 +40,9 @@ class _Skip(Exception):
 
 
 ToolRunner = Callable[[str, dict[str, Any]], Any]
+# Tools that do the whole job: after them the model has nothing to say (the radio confirms a
+# command by itself), so no further request is made and nothing is spoken.
+SILENT_TOOLS = frozenset({"radio_control"})
 MAX_TOOL_ROUNDS = 3  # rounds of tool calls before the model must answer in words
 
 # A first sentence saying the data is missing, from a model that asked no tool: the
@@ -178,8 +181,13 @@ class ChainClient:
                     ],
                 }
             )
+            done: set[tuple[str, str]] = set()
             for call in started.calls:
-                result = self._run(run_tool, call)
+                if (call.name, call.arguments) in done:  # the same call twice in one round
+                    result = {"done": "already"}
+                else:
+                    done.add((call.name, call.arguments))
+                    result = self._run(run_tool, call)
                 self.last_tools.append(call.name)
                 history.append(
                     {
@@ -188,6 +196,8 @@ class ChainClient:
                         "content": json.dumps(result, ensure_ascii=False, default=str),
                     }
                 )
+            if all(call.name in SILENT_TOOLS for call in started.calls):
+                return iter(())
         raise _Skip("too many tool rounds")
 
     @staticmethod
@@ -259,10 +269,7 @@ class ChainClient:
             self._record(provider, response.headers, sum(tokens), tokens.cached, tokens.prompt)
             if calls:
                 return _Started([c for _, c in sorted(calls.items())], iter(()))
-            if not messages or messages[-1].get("role") != "tool":
-                raise _Skip("empty answer")
-            # After the tools ran an empty answer is right: a radio command says it itself.
-            return _Started([], iter(()))
+            raise _Skip("empty answer")
         return _Started([], self._rest(provider, response, events, first, tokens))
 
     def _rest(

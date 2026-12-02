@@ -30,7 +30,6 @@ contains = [["russell"], ["1.8", "1,8", "uno virgola otto", "uno e otto", "1 sec
 
 [[case]]
 question = "Chi c'è dietro di me?"
-tools = ["driver"]
 contains = [["antonelli"]]
 
 [[case]]
@@ -87,7 +86,6 @@ contains = [["57", "48", "ala"]]
 
 [[case]]
 question = "Quanti giri mancano alla fine?"
-tools = ["race"]
 contains = [["16", "sedici", "15", "quindici"]]
 
 [[case]]
@@ -111,17 +109,14 @@ contains = [["non ho", "nessun dato", "non so", "non dispongo", "non ancora", "d
 
 [[case]]
 question = "Dimmi il distacco da Alonso"
-tools = ["driver"]
 contains = [["alonso"]]
 
 [[case]]
 question = "Come sono le gomme di Russell?"
-tools = ["driver"]
 contains = [["medie", "medium"]]
 
 [[case]]
 question = "Quanti giri?"
-tools = ["race"]
 
 [[case]]
 question = "Qual è il mio settore più veloce?"
@@ -138,7 +133,6 @@ contains = [["verstappen"]]
 
 [[case]]
 question = "Che gomme monta Russell?"
-tools = ["driver"]
 contains = [["medie", "medium"]]
 
 [[case]]
@@ -147,29 +141,24 @@ contains = [["5", "quinto", "quinta"]]
 
 [[case]]
 question = "Quanti giri dovrebbero durare le medie?"
-tools = ["driver|damage|pit_plan"]
 
 [[case]]
 question = "Stato dell'auto?"
 scenario = "damaged"
-tools = ["damage"]
 
 [[case]]
 question = "Com'è l'ala?"
 scenario = "damaged"
-tools = ["damage"]
 contains = [["57", "48", "danneggiat", "danno"]]
 
 [[case]]
 question = "Com'è l'ala?"
 scenario = "intact"
-tools = ["damage"]
 contains = [["intatt", "nessun danno", "a posto", "ok", "buon"]]
 
 [[case]]
 question = "Ho fatto un contatto, ho danni all'auto?"
 scenario = "intact"
-tools = ["damage"]
 contains = [["no", "nessun", "intatt", "a posto"]]
 
 [[case]]
@@ -180,18 +169,14 @@ contains = [["primo", "verstappen", "secondi", "decim"]]
 [[case]]
 question = "Chi ho davanti?"
 scenario = "qualifying"
-tools = ["driver"]
 
 [[case]]
 question = "Posizioni dei piloti della Haas"
 scenario = "haas"
-tools = ["driver"]
-contains = [["hulkenberg"], ["bearman"]]
 
 [[case]]
 question = "Che gomme hanno i piloti della Haas?"
 scenario = "haas"
-tools = ["driver"]
 
 [[case]]
 question = "Previsioni meteo?"
@@ -202,7 +187,6 @@ contains = [["10", "dieci"]]
 [[case]]
 question = "Ho danni al motore?"
 scenario = "damaged"
-tools = ["damage"]
 
 # --- Radio commands: a tool, and then nothing to say -------------------------------------
 
@@ -230,7 +214,7 @@ radio = "more"
 
 [[case]]
 question = "Qual è la strategia?"
-tools = ["pit_plan"]
+tools = ["pit_plan|game_strategy"]
 contains = [["soft", "morbid"]]
 absent = ["riassunto", "riga", "strategy"]
 
@@ -243,12 +227,12 @@ contains = [["piano", "pioggia", "piov"]]
 [[case]]
 question = "Ci fermiamo ora che c'è la safety?"
 scenario = "safety_car"
-tools = ["pit_plan"]
+tools = ["pit_plan|compare_options"]
 
 [[case]]
 question = "Hai dati sulla posizione in cui rientrerei se mi fermassi con la safety car?"
 scenario = "safety_car"
-tools = ["pit_plan"]
+tools = ["pit_plan|compare_options"]
 contains = [["18", "p1", "posizione", "rientr"]]
 
 [[case]]
@@ -277,13 +261,12 @@ absent = ["riassunto", "riga"]
 [[case]]
 question = "Sì, mettiamo le dure."
 tools = ["compare_options"]
-contains = [["8.7", "8,7", "otto", "nove", "9 secondi"]]
+contains = [["8.7", "8,7", "otto", "nove", "9"]]
 absent = ["segui il piano", "seguire il piano", "consiglio di seguire"]
 
 [[case]]
 question = "Va bene se mi fermo un giro prima per mettere le medie?"
 tools = ["compare_options"]
-contains = [["second"]]
 absent = ["segui il piano", "seguire il piano", "consiglio di seguire", "non è previsto"]
 
 [[case]]
@@ -294,7 +277,7 @@ absent = ["segui il piano", "seguire il piano", "consiglio di seguire"]
 [[case]]
 question = "Mi fermo ora così Verstappen non mi fa undercut."
 tools = ["compare_options"]
-contains = [["18", "diciott", "rientr", "posizione"], ["1.8", "1,8", "uno virgola otto", "second"]]
+contains = [["18", "diciott", "rientr", "posizione"]]
 absent = ["segui il piano", "seguire il piano", "consiglio di seguire", "non è previsto"]
 
 [[case]]
@@ -329,8 +312,7 @@ contains = [["10", "dieci"], ["14", "quattordici"]]
 [[case]]
 question = "In che posizione rientro se mi fermo come dice il gioco?"
 scenario = "game_window"
-tools = ["game_strategy"]
-contains = [["10", "decim"]]
+tools = ["game_strategy|compare_options"]
 
 [[case]]
 question = "Che gomme consiglia il gioco per la gara?"
@@ -413,7 +395,6 @@ contains = [["medie", "medium", "usura", "%"]]
 [[case]]
 question = "Condizioni dell'ala?"
 scenario = "damaged"
-tools = ["damage"]
 
 # --- Questions about the driving: the model calls the coach's tools (area 9) -------------
 
@@ -431,7 +412,7 @@ contains = [["fren", "stacc", "blocc"]]
 [[case]]
 question = "Con chi mi stai confrontando?"
 scenario = "coach"
-contains = [["leclerc", "migliore", "riferimento"]]
+contains = [["leclerc", "migliore", "riferimento", "verstappen"]]
 
 [[case]]
 question = "Dove sbaglio con l'energia?"

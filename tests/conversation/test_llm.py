@@ -381,15 +381,26 @@ def test_an_answer_that_does_not_lack_anything_is_not_asked_again():
     assert text == "Hai davanti Russell a 1.8." and len(opener.bodies) == 1
 
 
-def test_no_words_after_the_tools_is_a_valid_answer():
-    # A radio command: the radio confirms by itself.
+def test_a_radio_command_ends_the_answer_without_another_request():
+    opener = SequenceOpener(FakeResponse(sse_call("radio_control", '{"command": "mute"}')))
+    client = ChainClient([provider("groq")], opener=opener)
+    sent = []
+    text = "".join(
+        c.text for c in client.stream(MESSAGES, 80, TOOLS, lambda n, a: sent.append(a) or {})
+    )
+    assert text == "" and client.last_tools == ["radio_control"]
+    assert len(opener.bodies) == 1 and sent == [{"command": "mute"}]
+
+
+def test_an_empty_answer_after_other_tools_is_a_failure():
     opener = SequenceOpener(
-        FakeResponse(sse_call("radio_control", '{"command": "mute"}')),
+        FakeResponse(sse_call("sectors", "{}")),
+        FakeResponse(sse(usage=10)),
         FakeResponse(sse(usage=10)),
     )
     client = ChainClient([provider("groq")], opener=opener)
-    text = "".join(c.text for c in client.stream(MESSAGES, 80, TOOLS, lambda n, a: {"done": 1}))
-    assert text == "" and client.last_tools == ["radio_control"]
+    with pytest.raises(LLMError):
+        "".join(c.text for c in client.stream(MESSAGES, 80, TOOLS, lambda n, a: {}))
 
 
 def test_tokens_of_every_round_are_counted_for_the_question():

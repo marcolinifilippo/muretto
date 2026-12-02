@@ -48,6 +48,10 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     ask.add_argument(
         "--no-tools", action="store_true", help="eval: do not offer the tools to the model"
     )
+    ask.add_argument(
+        "--match", action="append", default=[],
+        help="eval: only the cases whose question contains this text (repeat for several)",
+    )  # fmt: skip
     ask.set_defaults(func=cmd_ask)
 
 
@@ -150,6 +154,8 @@ def cmd_ask(args: argparse.Namespace) -> int:
             print(result.detail)
         return EXIT_OK if result.answer else EXIT_FAILED
     cases = evals.load_cases(lang)
+    if args.match:
+        cases = [c for c in cases if any(m.casefold() in c.question.casefold() for m in args.match)]
     results = []
     for case in cases:
         result = evals.run_case(case, client, lang, tools=not args.no_tools)

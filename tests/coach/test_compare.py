@@ -91,9 +91,9 @@ def test_a_partial_lap_has_no_lap_delta_and_no_time_where_data_is_missing():
     assert result.corners[0].time_delta_s is None  # the last tract runs through the line
 
 
-def test_laps_on_another_grid_are_refused():
-    with pytest.raises(ValueError, match="same grid"):
-        c.compare(sample_lap_trace(step_m=10.0), REFERENCE, MAP)
+def test_a_reference_on_another_grid_is_resampled_not_refused():
+    result = c.compare(sample_lap_trace(step_m=10.0), REFERENCE, MAP)
+    assert len(result.reference.laps[0]) == len(result.lap)
 
 
 def test_real_laps_add_up_to_the_lap_time():

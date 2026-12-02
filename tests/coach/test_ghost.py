@@ -194,3 +194,47 @@ def test_accept_and_decline_answer_a_proposal(run, tmp_path, rival):
     library.propose(_saved(library, rival, lap=9))
     code, out, _ = run("coach", "reference", "decline", "monaco")
     assert code == 0 and "reference stays" in out
+
+
+def _with_hole(rival: LapTrace, points: int) -> LapTrace:
+    """The ghost lap with ``points`` grid points in a row without data (lost packets)."""
+    start = 300
+    changes = {}
+    for name in ("time_s", "speed_kph"):
+        column = list(getattr(rival, name))
+        column[start : start + points] = [None] * points
+        changes[name] = tuple(column)
+    return dataclasses.replace(rival, **changes)
+
+
+def test_a_ghost_lap_with_a_long_hole_is_not_kept_and_the_log_says_why(rival, tmp_path, caplog):
+    from muretto.coach.module import LapKeeper
+
+    keeper = LapKeeper(LapLibrary(tmp_path), "fastest")
+    with caplog.at_level("INFO", logger="muretto.coach"):
+        assert keeper.keep(_with_hole(rival, 43)) is None
+    [line] = [r.getMessage() for r in caplog.records if "Ghost lap" in r.getMessage()]
+    assert "not saved" in line and "1:12.662" in line
+    assert "m in a row are missing" in line
+
+
+def test_a_ghost_lap_with_a_short_hole_is_kept_and_nothing_is_logged(rival, tmp_path, caplog):
+    from muretto.coach.module import LapKeeper
+
+    keeper = LapKeeper(LapLibrary(tmp_path), "fastest")
+    with caplog.at_level("INFO", logger="muretto.coach"):
+        assert keeper.keep(_with_hole(rival, 3)) is not None
+    assert not [r for r in caplog.records if "Ghost lap" in r.getMessage()]
+
+
+def test_a_ghost_lap_that_is_not_faster_says_so_in_the_log(rival, tmp_path, caplog):
+    library = LapLibrary(tmp_path)
+    path = library.save(rival)
+    slower = dataclasses.replace(
+        rival, context=dataclasses.replace(rival.context, lap_time_ms=RIVAL_MS + 500, lap=3)
+    )
+    other = library.save(slower)
+    library.set_reference(path)
+    with caplog.at_level("INFO", logger="muretto.coach"):
+        assert ghost.propose(library, slower, other) is None
+    assert any("not faster than the reference" in r.getMessage() for r in caplog.records)

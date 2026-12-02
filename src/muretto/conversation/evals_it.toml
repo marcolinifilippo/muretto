@@ -418,3 +418,10 @@ contains = [["leclerc", "migliore", "riferimento", "verstappen"]]
 question = "Dove sbaglio con l'energia?"
 scenario = "coach"
 contains = [["energia", "batteria", "megajoule", "mj"]]
+
+[[case]]
+question = "Cosa cambio, ripartizione di frenata o differenziale?"
+scenario = "coach"
+tools = ["coach_setup"]
+# One lap only: the coach has no repeated lockups to base advice on and says so.
+contains = [["niente", "nessun", "non ", "per ora", "ancora"]]

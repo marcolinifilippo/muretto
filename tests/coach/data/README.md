@@ -52,3 +52,9 @@ A restart in a time trial keeps the lap number. The lap timer goes to zero, the 
 is put on a run-up of 543 m before the line (lap distance 2780 to 3323, timer still
 zero) and the lap begins again at the line. The lap is 74.158 s, 665 points. Before
 the fix in `telemetry/laps.py` the run-up was kept and the lap itself dropped.
+
+## melbourne/
+
+Three laps of Melbourne (2 December 2026), as `.mulap` files: two recorded (1056 points,
+the game's track length of 5276 m) and one imported from F1Laps (1053 points, 5260 m).
+They are not on the same grid; `test_regrid.py` uses them.

@@ -24,9 +24,9 @@ _MARK = "_muretto_dave_fix"
 def apply_dave_fix() -> bool:
     """Install the correction once. Returns whether it is in place."""
     import discord
-    from discord.voice_state import VoiceConnectionState
 
-    original = VoiceConnectionState._execute_transition
+    state_class = discord.voice_state.VoiceConnectionState
+    original = state_class._execute_transition
     if getattr(original, _MARK, False):
         return True
     if tuple(discord.version_info[:2]) != CHECKED_VERSION:
@@ -49,7 +49,7 @@ def apply_dave_fix() -> bool:
         await original(self, transition_id)
 
     setattr(execute_transition, _MARK, True)
-    VoiceConnectionState._execute_transition = execute_transition  # type: ignore[method-assign]
+    state_class._execute_transition = execute_transition  # type: ignore[method-assign]
     return True
 
 

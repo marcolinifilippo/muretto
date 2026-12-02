@@ -440,6 +440,9 @@ class LapContext:
 
     session_uid: int | None = None
     session_type: SessionType = SessionType.UNKNOWN
+    # True in one-shot qualifying: one flying lap per car, so there is nothing to
+    # compare with while it is run, only after. None where the game does not say.
+    one_shot_qualifying: bool | None = None
     track_id: int | None = None
     track_name: str | None = None
     track_length_m: float | None = None
@@ -512,6 +515,12 @@ class LapTrace:
     # Player only (MotionEx). Sideways force on each tyre, newtons: with the slip angle it
     # gives the work the tyre does against the road, what wears it.
     wheel_lat_force_n: tuple[Wheels | None, ...] | None = None
+    # Time gap to the car ahead, seconds, as the game reports it (LapData). ``None``
+    # where there is no car ahead (the leader) or the game does not say.
+    gap_ahead_s: tuple[float | None, ...] | None = None
+    # True while a safety car, a virtual safety car or the formation lap is out
+    # (Session packet: the same for every car).
+    safety_car: tuple[bool | None, ...] | None = None
 
     def __post_init__(self) -> None:
         if self.step_m <= 0:
@@ -550,6 +559,8 @@ _TRACE_CHANNELS = (
     "wheel_slip_ratio",
     "wheel_slip_angle_deg",
     "wheel_lat_force_n",
+    "gap_ahead_s",
+    "safety_car",
 )
 
 
@@ -560,7 +571,7 @@ _TRACE_CHANNELS = (
 class CoachFinding:
     """One thing the coach found in a lap, measured, not worded."""
 
-    kind: str  # "mistake", "time", "rival", "tyres" or "energy"; settings will follow
+    kind: str  # "mistake", "time", "rival", "stint", "tyres", "energy", "setup" or "setup_effect"
     corner: str | None = None  # the corner's label, such as "7" or "16-17"
     loss_s: float | None = None  # time it cost against the reference
     cause: str | None = None  # stable key, such as "brakes_early"; None when unknown

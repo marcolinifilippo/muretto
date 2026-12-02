@@ -47,6 +47,8 @@ _DIGITS: dict[str, int | None] = {
     "wheel_slip_ratio": 4,
     "wheel_slip_angle_deg": 2,
     "wheel_lat_force_n": 0,
+    "gap_ahead_s": 3,
+    "safety_car": None,
 }
 # Channels every trace has; the others may be missing as a whole.
 _REQUIRED = {"time_s", "speed_kph", "throttle", "brake", "steer", "gear"}
@@ -159,7 +161,7 @@ def _decode_channel(name: str, values: list[Any] | None) -> tuple[Any, ...] | No
         return tuple(None if v is None else ErsMode(v) for v in values)
     if name == "gear":
         return tuple(None if v is None else int(v) for v in values)
-    if name == "drs_open":
+    if name in ("drs_open", "safety_car"):
         return tuple(None if v is None else bool(v) for v in values)
     return tuple(None if v is None else float(v) for v in values)
 

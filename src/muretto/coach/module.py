@@ -27,7 +27,13 @@ from muretto.coach.lapfile import LapFileError
 from muretto.coach.library import LapLibrary
 from muretto.coach.reference import clean as trace_clean
 from muretto.coach.session import SessionCoach
-from muretto.coach.summary import advice, reference_event, reference_key
+from muretto.coach.summary import (
+    advice,
+    corner_reference_event,
+    reference_event,
+    reference_key,
+    setup_event,
+)
 from muretto.core.bus import COACH_SUMMARY, ENGINEER_EVENT, LAP_COMPLETED
 from muretto.core.types import LapTrace, SessionType
 
@@ -111,6 +117,7 @@ class CoachModule:
         self.coach = SessionCoach(self.library, progressive=self.config.progressive)
         self._failures = 0
         self._told_reference: tuple | None = None  # the reference last said on the radio
+        self._told_setup: set[tuple] = set()  # setting advice and effects already said
         self._queue: asyncio.Queue[LapTrace | None] = asyncio.Queue()  # None: stop
         self._task: asyncio.Task[None] | None = None
         self._unsubscribe: Callable[[], None] | None = None
@@ -193,6 +200,8 @@ class CoachModule:
         )
         coach_tools.latest.comparison = self.coach.last_comparison
         await self._bus.publish(COACH_SUMMARY, summary)
+        if self.coach.one_shot:
+            return  # one-shot qualifying: the summary is there to be asked for, nothing is said
         session_type = trace.context.session_type or SessionType.UNKNOWN
         key = reference_key(summary)
         if key != self._told_reference:
@@ -206,5 +215,18 @@ class CoachModule:
             speak_in_race=self.config.speak_in_race,
             min_loss_s=self.config.min_loss_s,
         )
+        if event is None:  # at most one piece of advice a lap: the settings fill a free one
+            told = setup_event(
+                summary,
+                self._told_setup,
+                trace.context.session_type or SessionType.UNKNOWN,
+                speak_in_race=self.config.speak_in_race,
+            )
+            if told is not None:
+                self._told_setup.add(told[1])
+                await self._bus.publish(ENGINEER_EVENT, told[0])
         if event is not None:
+            with_whom = corner_reference_event(summary, event)
+            if with_whom is not None:
+                await self._bus.publish(ENGINEER_EVENT, with_whom)
             await self._bus.publish(ENGINEER_EVENT, event)

@@ -12,14 +12,18 @@ from __future__ import annotations
 
 import logging
 from collections import deque
+from dataclasses import replace
 
 from muretto.coach.analysis import review, track_map
-from muretto.coach.compare import LapComparison
+from muretto.coach.compare import LapComparison, Reference
+from muretto.coach.corners import CornerMap
 from muretto.coach.energy import energy_map
 from muretto.coach.fit import Unfit, mend, unfit
 from muretto.coach.lapfile import LapFileError
 from muretto.coach.library import LapLibrary, track_folder
 from muretto.coach.reference import ORDER, PROGRESSIVE, clean
+from muretto.coach.setup import report as setup_report
+from muretto.coach.stint import STINT, stint_reference
 from muretto.coach.summary import summarize
 from muretto.core.types import CoachSummary, LapTrace
 
@@ -43,6 +47,10 @@ class SessionCoach:
         self.balances: list[float] = []  # battery balance of the clean laps, oldest first
         self.why: str | None = None  # why the last lap of the player was not compared
         self.dropped: dict[int, Unfit] = {}  # laps of the player not fit to compare with
+        # One-shot qualifying: everyone drives one lap together, so a lap has nothing
+        # to be compared with when it ends. The summary is made again as the other
+        # cars finish theirs (``add``), and nothing is said on the radio.
+        self.one_shot = False
 
     def add(self, trace: LapTrace) -> CoachSummary | None:
         """Take in a lap. For a lap of the player, the summary, if it can be compared.
@@ -54,7 +62,10 @@ class SessionCoach:
         if not context.is_player:
             if clean(trace):
                 self.others.append(trace)
+                if self.one_shot and self.own:
+                    return self._review_last()
             return None
+        self.one_shot = bool(context.one_shot_qualifying)
         self.own = [lap for lap in self.own if lap.context.lap != context.lap]  # flashback
         self.own.append(trace)
         corners = track_map(trace, [*self.own, *self.others, *self.saved])
@@ -66,15 +77,48 @@ class SessionCoach:
             self.balances.append(energy.balance_pct)
         else:
             self.balances = []
+        return self._review(trace, corners, others, before)
+
+    def _review_last(self) -> CoachSummary | None:
+        """The player's last lap again, now that another car has finished a lap."""
+        trace = self.own[-1]
+        corners = track_map(trace, [*self.own, *self.others, *self.saved])
+        return self._review(trace, corners, [*self.others, *self.saved], ())
+
+    def _review(
+        self,
+        trace: LapTrace,
+        corners: CornerMap,
+        others: list[LapTrace],
+        before: tuple[float, ...],
+    ) -> CoachSummary | None:
         result = review(
             trace, self.own, others, corners=corners, chosen=self.chosen, order=self.order
         )
         self._note(trace, compared=result is not None)
         if result is None:
             return None
+        result = self._with_stint(result, corners, others)
+        result = replace(result, setup=setup_report(self.own, corners))
         self.last_comparison = result
         self.last = summarize(result, balances=before)
         return self.last
+
+    def _with_stint(
+        self, result: LapComparison, corners: CornerMap, others: list[LapTrace]
+    ) -> LapComparison:
+        """In a race, the lap also against the driver's best earlier lap on these tyres."""
+        earlier = stint_reference(result.lap, self.own)
+        if earlier is None:
+            return result
+        stint = review(
+            result.lap,
+            self.own,
+            others,
+            corners=corners,
+            reference=Reference.of(earlier, corners, STINT),
+        )
+        return replace(result, stint=stint)
 
     def _note(self, trace: LapTrace, *, compared: bool) -> None:
         """Keep the reason a lap is not fit, and say why the last one was not compared."""

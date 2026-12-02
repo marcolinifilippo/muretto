@@ -1,9 +1,10 @@
 """The coach's tools for the language model (see ``muretto.conversation.tools``).
 
 The model picks a tool, the coach gives the measured figures, the model words the
-answer. Three tools:
+answer. Four tools:
 - ``coach_lap_losses``: where the last lap lost time, the costliest corners first;
 - ``coach_energy``: where the battery went, and where it was used badly;
+- ``coach_setup``: brake bias and differential, advice and the effect of a change;
 - ``coach_corner_detail``: everything measured in one corner of the last lap.
 
 They read the last comparison the coach made (``latest``), which ``CoachModule``
@@ -27,9 +28,14 @@ from muretto.coach.summary import (
     ISSUE_TEXT,
     MIN_EVENT_M,
     REFERENCE_TEXT,
+    SETUP,
+    SETUP_EFFECT,
     WHEEL_TEXT,
+    corner_reference,
     energy_findings,
     rival_finding,
+    setup_findings,
+    whose_lap,
 )
 from muretto.coach.tyres import WHEELS
 from muretto.conversation.tools import Tool, register
@@ -79,6 +85,7 @@ def _mistake(comparison: LapComparison, mistake: Mistake) -> dict[str, Any]:
         problem.update(_item_events_at(comparison, mistake.result))
     return {
         "corner": mistake.corner,
+        "compared_with": _compared_with(comparison, mistake.result),
         "problem": problem,
         "impact": {
             "speed_lost_kph": _round(mistake.impact_kph, 0),
@@ -90,6 +97,19 @@ def _mistake(comparison: LapComparison, mistake: Mistake) -> dict[str, Any]:
             "back_on_pace_at_m": mistake.end_m,
             "carried_through_corners": list(mistake.corners[1:]),
         },
+    }
+
+
+def _compared_with(comparison: LapComparison, result: CornerResult) -> dict[str, Any]:
+    """Whose lap the corner is measured against: another car's, or the driver's own."""
+    found = corner_reference(comparison, comparison.corners.index(result))
+    if not found:
+        return {"note": "nobody was faster here: the driver's own lap"}
+    return {
+        "driver": "the driver's own lap"
+        if found["reference_is_player"]
+        else found["reference_driver"],
+        "lap": found["reference_lap"],
     }
 
 
@@ -111,7 +131,11 @@ def corner_detail(_state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
         return {"note": f"no corner {asked!r} on the coach's map", "corners": labels}
     result, lift = found
     position = comparison.corners.index(result)
-    detail: dict[str, Any] = {**_head(comparison), "corner": result.corner.label}
+    detail: dict[str, Any] = {
+        **_head(comparison),
+        "corner": result.corner.label,
+        "compared_with": _compared_with(comparison, result),
+    }
     if lift:
         detail["lift"] = {
             "label": result.lift.label if result.lift else None,
@@ -157,9 +181,12 @@ def _head(comparison: LapComparison) -> dict[str, Any]:
     context = comparison.lap.context
     reference = comparison.reference
     driver = reference_lap = None
-    if reference.kind in ("chosen", "fastest", "progressive", "best", "lap") and reference.laps:
-        driver = reference.laps[0].context.driver_name
-        reference_lap = reference.laps[0].context.lap
+    whose = whose_lap(comparison)
+    if whose is not None:
+        driver, reference_lap = whose.driver_name, whose.lap
+    left_out = [
+        {"corner": label, "because": list(reasons)} for label, reasons in reference.left_out
+    ]
     return {
         "lap": context.lap,
         "track": context.track_name,
@@ -168,6 +195,7 @@ def _head(comparison: LapComparison) -> dict[str, Any]:
         "reference_lap": reference_lap,
         "lap_delta_s": _round(comparison.lap_delta_s, 2),
         "not_alike_in": list(comparison.differences),
+        **({"corners_left_out_of_the_comparison": left_out} if left_out else {}),
         **_rival(context),
     }
 
@@ -320,6 +348,30 @@ def lap_energy(_state: RaceState, _args: dict[str, Any]) -> dict[str, Any]:
 MAX_ENERGY_CORNERS = 3
 
 
+def lap_setup(_state: RaceState, _args: dict[str, Any]) -> dict[str, Any]:
+    """Brake bias and differential: what the coach advises, and what the last change did."""
+    comparison = latest.comparison
+    if comparison is None:
+        return {"note": _no_lap_note()}
+    found = setup_findings(comparison.setup)
+    advice = next((f for f in found if f.kind == SETUP), None)
+    effect = next((f for f in found if f.kind == SETUP_EFFECT), None)
+    return {
+        **_head(comparison),
+        "advice": {"rule": advice.cause, **advice.data} if advice else None,
+        "effect_of_last_change": {"change": effect.cause, **effect.data} if effect else None,
+        "note": (
+            None
+            if advice or effect
+            else "nothing to advise: no repeated lockups or wheelspin, and no change to judge"
+        ),
+        "how_to_read": (
+            "indications from simple rules, not certainties; the effect compares the laps "
+            "before and after the change, lockups and wheelspin in metres a lap"
+        ),
+    }
+
+
 ENERGY_TOOL = Tool(
     name="coach_energy",
     description=(
@@ -330,6 +382,17 @@ ENERGY_TOOL = Tool(
     ),
     parameters={"type": "object", "properties": {}},
     run=lap_energy,
+)
+SETUP_TOOL = Tool(
+    name="coach_setup",
+    description=(
+        "Driving coach: the two settings the driver can change on track, brake bias and "
+        "the on-throttle differential: advice from the lockups and wheelspin of the last "
+        "laps, and what the last change did (laps before and after, in numbers). For "
+        "'what should I change', 'did the change help'."
+    ),
+    parameters={"type": "object", "properties": {}},
+    run=lap_setup,
 )
 LAP_LOSSES = Tool(
     name="coach_lap_losses",
@@ -359,3 +422,4 @@ CORNER = Tool(
 register(LAP_LOSSES)
 register(CORNER)
 register(ENERGY_TOOL)
+register(SETUP_TOOL)

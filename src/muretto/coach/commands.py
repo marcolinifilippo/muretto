@@ -13,6 +13,7 @@ muretto coach review RECORDING      the mistakes of each of your laps, costliest
 muretto coach compare LAP [--with LAP|ideal|best]   one lap, corner by corner
 muretto coach tyres RECORDING       what each of your laps did to the tyres
 muretto coach energy RECORDING      where the battery went in each of your laps
+muretto coach setup RECORDING       brake bias and differential: advice and the effect of changes
 """
 
 from __future__ import annotations
@@ -121,11 +122,18 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     energy.add_argument("--top", type=int, default=3, help="corners shown per lap (default: 3)")
     energy.set_defaults(func=cmd_energy)
 
+    setup = commands.add_parser(
+        "setup", help="Brake bias and differential: lockups and wheelspin lap by lap"
+    )
+    setup.add_argument("recording", type=Path, help="a .murec or .murec.gz file")
+    setup.set_defaults(func=cmd_setup)
+
 
 WITH_HELP = (
-    "what to compare with: a saved lap, 'fastest', 'ideal', 'best', or 'progressive' "
-    "(halfway between your best and the reference or the fastest lap). Default: the "
-    "track's reference, else the fastest lap with full data, else your ideal, else your best"
+    "what to compare with: a saved lap, 'session' (in each corner the best clean pass "
+    "of the other cars: teammate first, then cars of similar pace), 'fastest', 'ideal', "
+    "'best', or 'progressive' (halfway between your best and the reference or the fastest "
+    "lap). Default: the track's reference, else 'session', else your ideal, else your best"
 )
 
 
@@ -344,7 +352,7 @@ def cmd_import(args: argparse.Namespace) -> int:
 
 def _reference_choice(library: LapLibrary, against: str | None, track: str):
     """(order, chosen lap) for the reference choice, from --with."""
-    from muretto.coach.reference import BEST, CHOSEN, FASTEST, IDEAL, ORDER, PROGRESSIVE
+    from muretto.coach.reference import BEST, CHOSEN, FASTEST, IDEAL, ORDER, PROGRESSIVE, SESSION
 
     if against == PROGRESSIVE:
         path = library.reference(track)
@@ -352,7 +360,7 @@ def _reference_choice(library: LapLibrary, against: str | None, track: str):
     if against is None:
         path = library.reference(track)
         return ORDER, library.load(path) if path else None
-    if against in (FASTEST, IDEAL, BEST):
+    if against in (SESSION, FASTEST, IDEAL, BEST):
         return (against,), None
     return (CHOSEN,), library.load(library.find(against))
 
@@ -518,6 +526,62 @@ def cmd_tyres(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_setup(args: argparse.Namespace) -> int:
+    """Per lap of the player: the settings at its start, metres of locked front and rear
+    wheels and of rear wheelspin, then the advice and the effect of a change as the
+    session went on. No reference needed."""
+    from muretto.coach import setup
+    from muretto.coach.analysis import track_map
+    from muretto.coach.reference import clean
+    from muretto.coach.summary import setup_findings, setup_lines
+    from muretto.telemetry.laps import traces_from_recording
+
+    try:
+        _open(args)
+        if not args.recording.is_file():
+            return _fail(f"{args.recording}: no such file")
+        traces = [mend(t) for t in traces_from_recording(args.recording)]
+    except (ConfigError, RecordingError) as exc:
+        return _fail(str(exc))
+    mine = [t for t in traces if t.context.is_player]
+    if not mine:
+        return _fail("no lap of yours in this recording")
+    corners = track_map(mine[0], traces)
+    print(
+        f"{mine[0].context.track_name or '?'}: turns {', '.join(c.label for c in corners.corners)}"
+    )
+    session = None
+    seen = []
+    told: set[str] = set()
+    for lap in mine:
+        context = lap.context
+        if context.session_uid != session:
+            session, seen = context.session_uid, []
+        seen.append(lap)
+        bias, diff = setup.settings_of(lap)
+        head = f"{_session(context)} lap {context.lap:>2} {_lap_time(context.lap_time_ms)}"
+        head += (
+            f"  bias {bias if bias is not None else '?'}  diff {diff if diff is not None else '?'}"
+        )
+        if context.setup_changed:
+            head += "  (a setting changed during the lap)"
+        figures = setup.figures(lap, corners)
+        if figures is None:
+            print(f"{head}  (no wheel data)")
+            continue
+        print(
+            f"{head}  front lock {figures.front_lock_m:.0f} m, rear lock "
+            f"{figures.rear_lock_m:.0f} m, rear spin {figures.rear_spin_m:.0f} m"
+        )
+        if not clean(lap):
+            continue
+        for line in setup_lines(setup_findings(setup.report(seen, corners))):
+            if line not in told:  # said once, as on the radio
+                told.add(line)
+                print(f"    ! {line}")
+    return EXIT_OK
+
+
 def cmd_energy(args: argparse.Namespace) -> int:
     """Per lap: energy spent and recovered, the battery, where the allowance ran out,
     the corners that used most, and what the rules found. No reference needed."""
@@ -607,6 +671,7 @@ CAUSE_TEXT = {
 REFERENCE_TEXT = {
     "chosen": "the reference",
     "fastest": "the fastest lap",
+    "session": "the best of the other cars, corner by corner",
     "progressive": "halfway to",
     "ideal": "your ideal lap",
     "best": "your best lap",

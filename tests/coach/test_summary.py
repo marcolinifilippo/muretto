@@ -123,11 +123,26 @@ def test_the_summary_says_whose_lap_the_reference_is():
 
     mine = sample_lap_trace(brake_at_m=380.0, lap=4)
     fast = sample_lap_trace(brake_at_m=420.0)
-    ai = replace(fast, context=replace(fast.context, car_index=7, is_player=False,
-                                       driver_name="Norris"))  # fmt: skip
+    ai = replace(
+        fast,
+        context=replace(
+            fast.context,
+            car_index=7,
+            is_player=False,
+            driver_name="Norris",
+            session_type=SessionType.PRACTICE,
+        ),
+    )
+    mine = replace(mine, context=replace(mine.context, session_type=SessionType.PRACTICE))
+    mine, ai = (
+        replace(mine, drs_open=None),
+        replace(ai, drs_open=None),
+    )  # alike, see test_session_reference
     summary = summarize(review(mine, [mine], [ai], corners=MAP), now=0.0)
-    assert (summary.reference, summary.reference_driver) == ("fastest", "Norris")
+    assert (summary.reference, summary.reference_driver) == ("session", "Norris")
     assert summary.reference_is_player is False and summary.reference_lap == 3
+    mistake = next(f for f in summary.findings if f.kind == "mistake")
+    assert mistake.data["reference_driver"] == "Norris" and mistake.data["reference_lap"] == 3
     assert "(Norris lap 3, " in summary.text
     event = reference_event(summary, SessionType.RACE, speak_in_race=True)
     assert event.type == "coach.reference_driver" and event.priority is Priority.LOW

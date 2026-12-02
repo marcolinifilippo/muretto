@@ -47,9 +47,10 @@ On Windows muretto lowers its own process priority (`[system] low_priority`), do
 | `muretto coach reference set --ghost RECORDING` | Same, with the fastest time trial ghost lap of a recording |
 | `muretto coach reference accept` / `decline` | Answers a faster ghost lap the coach proposed (it never replaces the reference by itself) |
 | `muretto coach export LAP` / `import FILE` | Shares a lap with someone else as a single `.mulap` file |
-| `muretto coach review FILE` | For each of your laps in a recording, the mistakes that cost the most time and why. `--with fastest`, `ideal`, `best`, `progressive` or a saved lap picks what to compare with |
+| `muretto coach review FILE` | For each of your laps in a recording, the mistakes that cost the most time and why. `--with session`, `fastest`, `ideal`, `best`, `progressive` or a saved lap picks what to compare with |
 | `muretto coach compare LAP` | One saved lap against its reference, corner by corner |
 | `muretto coach tyres FILE` | For each of your laps in a recording, the wear and work of each tyre, the corners that cost the most tyre, lockups and wheelspin |
+| `muretto coach setup FILE` | For each of your laps in a recording, the brake bias and differential it started with, the metres of locked front and rear wheels and of rear wheelspin, then the advice and the effect of a change (laps before and after, in numbers) |
 | `muretto coach energy FILE` | For each of your laps in a recording, the energy spent and recovered, the corners that use most, and where it is used badly (empty battery, overtake mode off the throttle, energy left unspent) |
 
 ## Game settings

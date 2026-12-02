@@ -15,6 +15,8 @@ def lap(number, *, session=1, **trace_options):
 
 
 MAP = corner_map([sample_lap_trace()])
+# The order before the corner-by-corner reference: the fastest lap of any car, own laps too.
+LEGACY = (r.CHOSEN, r.FASTEST, r.IDEAL, r.BEST)
 
 
 def test_differences_are_what_is_known_on_both_sides():
@@ -48,8 +50,8 @@ def test_the_chosen_reference_comes_first():
     assert found.kind == r.CHOSEN and found.laps[0] is friend
     # Then the fastest lap with full data (braking later, the other is faster); when
     # it is the lap itself, the ideal.
-    assert r.choose(mine, [mine, other], MAP).kind == r.FASTEST
-    assert r.choose(other, [mine, other], MAP).kind == r.IDEAL
+    assert r.choose(mine, [mine, other], MAP, order=LEGACY).kind == r.FASTEST
+    assert r.choose(other, [mine, other], MAP, order=LEGACY).kind == r.IDEAL
     assert r.choose(mine, [mine, other], MAP, order=(r.BEST,)).laps[0] is other
 
 
@@ -72,7 +74,7 @@ def test_review_skips_laps_through_the_pits_but_not_cancelled_ones():
     pitted = replace(mine, context=replace(mine.context, pit_lane=True))
     assert review(pitted, [pitted, other]) is None
     cancelled = replace(mine, context=replace(mine.context, valid=False))
-    result = review(cancelled, [cancelled, other])
+    result = review(cancelled, [cancelled, other], order=LEGACY)
     # A cancelled lap is no reference itself: the fastest clean lap is the other one.
     assert result is not None and result.reference.kind == r.FASTEST
     assert result.reference.laps[0] is other
@@ -84,17 +86,17 @@ def test_the_fastest_lap_of_any_car_with_full_data():
     ai = replace(
         fast, context=replace(fast.context, car_index=7, is_player=False, driver_name="Norris")
     )
-    found = r.choose(mine, [mine], MAP, others=[ai])
+    found = r.choose(mine, [mine], MAP, others=[ai], order=LEGACY)
     assert found.kind == r.FASTEST and found.laps[0] is ai
     # An online car with its telemetry kept private has no throttle or brake.
     hidden = replace(ai, throttle=tuple(None for _ in ai.throttle))
-    assert r.choose(mine, [mine], MAP, others=[hidden]) is None
+    assert r.choose(mine, [mine], MAP, others=[hidden], order=LEGACY) is None
     # A lap of another session (not a time trial) is not the session's fastest.
     race = replace(mine, context=replace(mine.context, session_type=SessionType.RACE))
     elsewhere = replace(
         ai, context=replace(ai.context, session_uid=99, session_type=SessionType.RACE)
     )
-    assert r.choose(race, [race], MAP, others=[elsewhere]) is None
+    assert r.choose(race, [race], MAP, others=[elsewhere], order=LEGACY) is None
 
 
 def test_the_progressive_reference_is_halfway():
@@ -102,7 +104,7 @@ def test_the_progressive_reference_is_halfway():
     fast = lap(1, brake_at_m=420.0)
     ai = replace(fast, context=replace(fast.context, car_index=7, is_player=False,
                                        driver_name="Norris"))  # fmt: skip
-    found = r.choose(mine, [mine], MAP, others=[ai], order=(r.PROGRESSIVE, *r.ORDER))
+    found = r.choose(mine, [mine], MAP, others=[ai], order=(r.PROGRESSIVE, *LEGACY))
     assert found.kind == r.PROGRESSIVE
     halfway = found.laps[0]
     assert halfway.time_s[-1] == pytest.approx((mine.time_s[-1] + ai.time_s[-1]) / 2)

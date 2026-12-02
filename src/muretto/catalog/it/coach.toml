@@ -21,6 +21,7 @@ chosen = "il riferimento scelto"
 fastest = "il tuo giro più veloce"
 ideal = "il tuo giro ideale"
 best = "il tuo giro migliore"
+session = "i più veloci della sessione, curva per curva"
 progressive = "un giro a metà strada verso il riferimento"
 
 [terms.impact_at]
@@ -125,3 +126,41 @@ variants = [
 variants = [
     "Il fantasma di {driver} fa {lap_time}, più veloce del tuo riferimento. Lo vuoi come riferimento? Dimmelo dal terminale.",
 ]
+
+# Con chi è misurata la curva dell'errore (un riferimento per curva cambia auto).
+[coach.reference_corner]
+variants = ["Alla {corner} mi confronto con {driver}, giro {reference_lap}."]
+
+
+# Regolazioni dal volante (indicazioni, non certezze): coach.setup.<regola> e il
+# risultato di un cambio, coach.setup_effect.<esito>.
+[terms.setting]
+brake_bias = "la ripartizione di frenata"
+diff_on_throttle = "il differenziale in uscita"
+both = "ripartizione e differenziale"
+
+[terms.figure]
+front_lock_m = "i bloccaggi anteriori"
+rear_lock_m = "i bloccaggi posteriori"
+rear_spin_m = "il pattinamento posteriore"
+
+[coach.setup.front_lockups]
+variants = ["Bloccaggi davanti in {laps} giri su {of}: prova la ripartizione più dietro, verso {suggested:.0f} (ora {bias:.0f})."]
+
+[coach.setup.rear_lockups]
+variants = ["Bloccaggi dietro in {laps} giri su {of}: prova la ripartizione più avanti, verso {suggested:.0f} (ora {bias:.0f})."]
+
+[coach.setup.exit_wheelspin]
+variants = ["Pattini dietro in uscita in {laps} giri su {of}: prova il differenziale più aperto, verso {suggested:.0f} (ora {diff:.0f})."]
+
+[coach.setup_effect.better]
+variants = ["Dopo aver cambiato {setting}, {figure} scendono da {before_m:.0f} a {after_m:.0f} metri a giro, in {laps_after} giri."]
+
+[coach.setup_effect.worse]
+variants = ["Dopo aver cambiato {setting}, {figure} salgono da {before_m:.0f} a {after_m:.0f} metri a giro, in {laps_after} giri. Forse meglio tornare indietro."]
+
+[coach.setup_effect.unclear]
+variants = ["Dopo aver cambiato {setting}, {figure} restano uguali: {before_m:.0f} contro {after_m:.0f} metri a giro."]
+
+[coach.setup_effect.mixed]
+variants = ["Hai cambiato {setting} insieme: non so dire cosa è cambiato, prova una cosa per volta."]

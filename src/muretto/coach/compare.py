@@ -11,11 +11,15 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from muretto.coach.corners import BRAKE_ON, FULL_THROTTLE, Corner, CornerMap
 from muretto.coach.energy import CornerEnergy, LapEnergy
 from muretto.coach.tyres import CornerTyres
 from muretto.core.types import LapTrace
+
+if TYPE_CHECKING:  # setup.py works on laps and the reference: no import in this direction
+    from muretto.coach.setup import SetupReport
 
 # Probable causes, as stable keys (the phrases translate them).
 BRAKES_EARLY = "brakes_early"
@@ -140,9 +144,13 @@ class Reference:
     """What a lap is compared with: one lap, or for the ideal lap the best lap of
     each corner. ``laps`` has one trace per corner of the map."""
 
-    kind: str  # "chosen", "ideal", "best", or "lap" for one given by hand
+    kind: str  # "chosen", "session", "ideal", "best", or "lap" for one given by hand
     laps: tuple[LapTrace, ...]
     lap_time_s: float | None  # for the ideal lap, the sum of its best tracts
+    # Corners (label, reasons) where the driver's own lap was not driven alone (traffic,
+    # slipstream, DRS, safety car): the reference there is the lap itself, so nothing is
+    # lost or gained, and the coach says nothing about those corners.
+    left_out: tuple[tuple[str, tuple[str, ...]], ...] = ()
 
     @classmethod
     def of(cls, trace: LapTrace, corner_map: CornerMap, kind: str = "lap") -> Reference:
@@ -163,6 +171,11 @@ class LapComparison:
     # Where the battery went (phase D), for the lap and its reference corner by corner.
     energy: LapEnergy | None = None
     reference_energy: tuple[CornerEnergy | None, ...] | None = None
+    # In a race, the same lap against the driver's best earlier lap on the same set of
+    # tyres (``stint.py``); None where there is no such lap.
+    stint: LapComparison | None = None
+    # Brake bias and differential: advice and the effect of a change (``setup.py``).
+    setup: SetupReport | None = None
 
     def losses(self, minimum_s: float = 0.0) -> list[CornerResult]:
         """Corners where time was lost, the costliest first."""

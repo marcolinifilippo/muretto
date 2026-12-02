@@ -512,6 +512,12 @@ class LapTrace:
     # Player only (MotionEx). Sideways force on each tyre, newtons: with the slip angle it
     # gives the work the tyre does against the road, what wears it.
     wheel_lat_force_n: tuple[Wheels | None, ...] | None = None
+    # Time gap to the car ahead, seconds, as the game reports it (LapData). ``None``
+    # where there is no car ahead (the leader) or the game does not say.
+    gap_ahead_s: tuple[float | None, ...] | None = None
+    # True while a safety car, a virtual safety car or the formation lap is out
+    # (Session packet: the same for every car).
+    safety_car: tuple[bool | None, ...] | None = None
 
     def __post_init__(self) -> None:
         if self.step_m <= 0:
@@ -550,6 +556,8 @@ _TRACE_CHANNELS = (
     "wheel_slip_ratio",
     "wheel_slip_angle_deg",
     "wheel_lat_force_n",
+    "gap_ahead_s",
+    "safety_car",
 )
 
 

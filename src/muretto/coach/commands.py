@@ -130,9 +130,10 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 
 
 WITH_HELP = (
-    "what to compare with: a saved lap, 'fastest', 'ideal', 'best', or 'progressive' "
-    "(halfway between your best and the reference or the fastest lap). Default: the "
-    "track's reference, else the fastest lap with full data, else your ideal, else your best"
+    "what to compare with: a saved lap, 'session' (in each corner the best clean pass "
+    "of the other cars: teammate first, then cars of similar pace), 'fastest', 'ideal', "
+    "'best', or 'progressive' (halfway between your best and the reference or the fastest "
+    "lap). Default: the track's reference, else 'session', else your ideal, else your best"
 )
 
 
@@ -351,7 +352,7 @@ def cmd_import(args: argparse.Namespace) -> int:
 
 def _reference_choice(library: LapLibrary, against: str | None, track: str):
     """(order, chosen lap) for the reference choice, from --with."""
-    from muretto.coach.reference import BEST, CHOSEN, FASTEST, IDEAL, ORDER, PROGRESSIVE
+    from muretto.coach.reference import BEST, CHOSEN, FASTEST, IDEAL, ORDER, PROGRESSIVE, SESSION
 
     if against == PROGRESSIVE:
         path = library.reference(track)
@@ -359,7 +360,7 @@ def _reference_choice(library: LapLibrary, against: str | None, track: str):
     if against is None:
         path = library.reference(track)
         return ORDER, library.load(path) if path else None
-    if against in (FASTEST, IDEAL, BEST):
+    if against in (SESSION, FASTEST, IDEAL, BEST):
         return (against,), None
     return (CHOSEN,), library.load(library.find(against))
 
@@ -670,6 +671,7 @@ CAUSE_TEXT = {
 REFERENCE_TEXT = {
     "chosen": "the reference",
     "fastest": "the fastest lap",
+    "session": "the best of the other cars, corner by corner",
     "progressive": "halfway to",
     "ideal": "your ideal lap",
     "best": "your best lap",

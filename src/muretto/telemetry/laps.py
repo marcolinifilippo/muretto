@@ -574,6 +574,9 @@ class LapTraceBuilder:
             "team": gamedata.TEAMS.get(participant.team_id) if participant else None,
             "session_uid": self.session_uid,
             "session_type": gamedata.session_type(session.session_type) if session else None,
+            "one_shot_qualifying": (
+                session.session_type == gamedata.ONE_SHOT_QUALIFYING if session else None
+            ),
             "track_id": session.track_id if session and session.track_id >= 0 else None,
             "track_name": gamedata.TRACKS.get(session.track_id) if session else None,
             "track_length_m": (
@@ -679,6 +682,7 @@ _LATE_KEYS = {
     "driver_name",
     "team",
     "session_type",
+    "one_shot_qualifying",
     "track_id",
     "track_name",
     "track_length_m",

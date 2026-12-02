@@ -21,6 +21,9 @@ from muretto.core.types import (
 ERS_STORE_MAX_J = 4_000_000.0
 
 
+ONE_SHOT_QUALIFYING = 9  # in the 5-9 range of qualifying sessions
+
+
 def session_type(value: int) -> SessionType:
     if 1 <= value <= 4:
         return SessionType.PRACTICE

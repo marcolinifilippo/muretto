@@ -10,11 +10,12 @@ in ``Thresholds``; when no rule fits, the cause is unknown and only the time is 
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from muretto.coach.corners import BRAKE_ON, FULL_THROTTLE, Corner, CornerMap
 from muretto.coach.energy import CornerEnergy, LapEnergy
+from muretto.coach.regrid import regrid, same_grid
 from muretto.coach.tyres import CornerTyres
 from muretto.core.types import LapTrace
 
@@ -254,6 +255,20 @@ def tract_time(trace: LapTrace, corner_map: CornerMap, position: int) -> float |
     return total
 
 
+def _on_grid(reference: Reference, lap: LapTrace) -> Reference:
+    """The reference with every lap on the grid of ``lap``. Raises ``GridError`` if one
+    cannot be (a different track, or too little of it)."""
+    if all(same_grid(other, lap) for other in reference.laps):
+        return reference
+    done: dict[int, LapTrace] = {}
+    laps = []
+    for other in reference.laps:
+        if id(other) not in done:
+            done[id(other)] = regrid(other, lap)
+        laps.append(done[id(other)])
+    return replace(reference, laps=tuple(laps))
+
+
 def compare(
     lap: LapTrace,
     reference: Reference | LapTrace,
@@ -266,9 +281,7 @@ def compare(
         reference = Reference.of(reference, corner_map)
     if len(reference.laps) != len(corner_map.corners):
         raise ValueError("the reference does not have a lap for every corner")
-    for other in reference.laps:
-        if lap.step_m != other.step_m or len(lap) != len(other):
-            raise ValueError("the two laps are not on the same grid")
+    reference = _on_grid(reference, lap)
     limits = thresholds or Thresholds()
     results = []
     for position, corner in enumerate(corner_map.corners):

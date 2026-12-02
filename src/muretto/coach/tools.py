@@ -375,9 +375,8 @@ def lap_setup(_state: RaceState, _args: dict[str, Any]) -> dict[str, Any]:
 ENERGY_TOOL = Tool(
     name="coach_energy",
     description=(
-        "Driving coach: where the battery went in the player's last lap: energy deployed "
-        "and recovered, where it was used badly (flat out with it empty, overtake mode "
-        "off the throttle, left unspent), the corners that used most. For 'where do I "
+        "Driving coach: where the battery went in the player's last lap: deployed and "
+        "recovered, where it was used badly, the corners that used most. For 'where do I "
         "get the energy wrong'."
     ),
     parameters={"type": "object", "properties": {}},
@@ -386,10 +385,9 @@ ENERGY_TOOL = Tool(
 SETUP_TOOL = Tool(
     name="coach_setup",
     description=(
-        "Driving coach: the two settings the driver can change on track, brake bias and "
-        "the on-throttle differential: advice from the lockups and wheelspin of the last "
-        "laps, and what the last change did (laps before and after, in numbers). For "
-        "'what should I change', 'did the change help'."
+        "Driving coach: brake bias and on-throttle differential: advice from the last "
+        "laps' lockups and wheelspin, and what the last change did. For 'what should I "
+        "change', 'did the change help'."
     ),
     parameters={"type": "object", "properties": {}},
     run=lap_setup,
@@ -397,10 +395,9 @@ SETUP_TOOL = Tool(
 LAP_LOSSES = Tool(
     name="coach_lap_losses",
     description=(
-        "Driving coach: the one mistake of the player's last lap, in three steps: the "
-        "problem, its impact, and the time it cost until the lap was back on pace (also "
-        "in later corners); and what the lap is compared with. For 'where am I losing "
-        "time', 'what am I doing wrong', 'who are you comparing me with'."
+        "Driving coach: the one mistake of the player's last lap (problem, impact, time "
+        "cost) and the lap it is compared with. For 'where am I losing time', 'what am I "
+        "doing wrong', 'who are you comparing me with'."
     ),
     parameters={"type": "object", "properties": {}},
     run=lap_losses,

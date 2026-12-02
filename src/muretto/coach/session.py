@@ -22,6 +22,7 @@ from muretto.coach.fit import Unfit, mend, unfit
 from muretto.coach.lapfile import LapFileError
 from muretto.coach.library import LapLibrary, track_folder
 from muretto.coach.reference import ORDER, PROGRESSIVE, clean
+from muretto.coach.regrid import GridError
 from muretto.coach.setup import report as setup_report
 from muretto.coach.stint import STINT, stint_reference
 from muretto.coach.summary import summarize
@@ -92,13 +93,19 @@ class SessionCoach:
         others: list[LapTrace],
         before: tuple[float, ...],
     ) -> CoachSummary | None:
-        result = review(
-            trace, self.own, others, corners=corners, chosen=self.chosen, order=self.order
-        )
-        self._note(trace, compared=result is not None)
-        if result is None:
+        try:
+            result = review(
+                trace, self.own, others, corners=corners, chosen=self.chosen, order=self.order
+            )
+            self._note(trace, compared=result is not None)
+            if result is None:
+                return None
+            result = self._with_stint(result, corners, others)
+        except GridError as exc:
+            # The reference cannot be put on the grid of this lap: this lap is skipped,
+            # the coach goes on with the next one.
+            self._note(trace, compared=False, problem=f"the reference does not fit: {exc}")
             return None
-        result = self._with_stint(result, corners, others)
         result = replace(result, setup=setup_report(self.own, corners))
         self.last_comparison = result
         self.last = summarize(result, balances=before)
@@ -120,7 +127,7 @@ class SessionCoach:
         )
         return replace(result, stint=stint)
 
-    def _note(self, trace: LapTrace, *, compared: bool) -> None:
+    def _note(self, trace: LapTrace, *, compared: bool, problem: str | None = None) -> None:
         """Keep the reason a lap is not fit, and say why the last one was not compared."""
         lap = trace.context.lap
         reason = unfit(trace)
@@ -133,6 +140,8 @@ class SessionCoach:
             return
         if reason is not None:
             self.why = f"lap {lap} cannot be used: {reason.text()}"
+        elif problem is not None:
+            self.why = f"lap {lap} not compared: {problem}"
         else:
             self.why = (
                 f"lap {lap} is clean but the coach has no other clean lap to compare it with "

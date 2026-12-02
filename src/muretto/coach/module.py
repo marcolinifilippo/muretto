@@ -81,12 +81,31 @@ class LapKeeper:
         context = trace.context
         if context.is_player or self.save_other_cars == "all":
             return self._save(trace)
-        if self.save_other_cars == "none" or not clean(mend(trace)):
+        ghost = coach_ghost.is_ghost(trace)
+        if self.save_other_cars == "none":
+            if ghost:
+                logger.info(
+                    "Ghost lap %s not saved: 'save_other_cars' is none", coach_ghost.which(trace)
+                )
+            return None
+        mended = mend(trace)
+        if not clean(mended):
+            if ghost:
+                logger.info(
+                    "Ghost lap %s not saved: %s",
+                    coach_ghost.which(trace),
+                    coach_ghost.why_not_full(mended),
+                )
             return None
         key = (context.session_uid, context.car_index)
         best = self._best.get(key)
         assert context.lap_time_ms is not None  # checked by clean()
         if best is not None and best[0] <= context.lap_time_ms:
+            if ghost:
+                logger.info(
+                    "Ghost lap %s not saved: not faster than the one already kept",
+                    coach_ghost.which(trace),
+                )
             return None
         path = self._save(trace)
         if best is not None and best[1] != path and self.library.delete(best[1]):

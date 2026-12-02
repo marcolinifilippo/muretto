@@ -423,9 +423,12 @@ def _damage(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
 
 
 def _pit_plan(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
-    from .strategy_view import strategy_lines
+    from .strategy_view import plan_change, strategy_lines
 
     out: dict[str, Any] = {"plan_lines": strategy_lines(state)}
+    changed = plan_change(state)
+    if changed:
+        out["plan_changed"] = changed
     if state.session.safety_car not in (None, SafetyCarStatus.NONE):
         try:
             from muretto.strategy.scadvice import neutralised_stop_advice

@@ -17,6 +17,7 @@ from muretto.core.types import (
 )
 from muretto.strategy.engine import StrategyEngine
 from muretto.strategy.pitloss import pit_loss_s
+from muretto.strategy.planning import keeper
 from muretto.strategy.rules import pits
 
 SOFT, MEDIUM, HARD = VisualCompound.SOFT, VisualCompound.MEDIUM, VisualCompound.HARD
@@ -126,9 +127,13 @@ def test_the_plan_is_said_again_when_it_changes():
     one, _ = pits.plan_for(first)
     two, _ = pits.plan_for(changed)
     assert (len(one.stops), len(two.stops)) == (1, 2)
-    kinds = [e.type for e in run(first, changed) if e.type.startswith("pit.plan")]
+    keeper.reset()  # the two calls above were not the race
+    events = [e for e in run(first, changed) if e.type.startswith("pit.plan")]
     # (whether the other plan is mentioned depends on how close it is)
-    assert [kind.removesuffix("_vs") for kind in kinds] == ["pit.plan_one", "pit.plan_two"]
+    kinds = [e.type.removesuffix("_vs") for e in events]
+    # ...and when it changes the engineer says why, just before the new plan.
+    assert kinds == ["pit.plan_one", "pit.plan_why", "pit.plan_two"]
+    assert events[1].data["why"] in ("tyres", "faster")
 
 
 def test_no_stop_plan_once_the_second_compound_is_used():

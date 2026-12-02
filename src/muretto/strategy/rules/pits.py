@@ -16,6 +16,7 @@ from muretto.strategy.engine import Rule, RuleContext
 from muretto.strategy.events import ONCE, EventSpec
 from muretto.strategy.pitloss import pit_loss_s
 from muretto.strategy.pitmodel import Plan
+from muretto.strategy.planning import keeper
 from muretto.strategy.rules.common import (
     RAIN,
     car_by_index,
@@ -31,7 +32,6 @@ from muretto.strategy.rules.penalties import BOX_MIN_LAPS_TO_GO, WING_BOX_PCT, w
 from muretto.strategy.rules.tyres import stint_laps, wear_rate, worst_wheel
 from muretto.strategy.rules.weather import WET_TYRES
 
-PLAN_SHIFT_LAPS = 3  # a planned stop moving by this much is news
 WINDOW_LAPS = 3  # the window opens this many laps before the planned stop
 UNDERCUT_GAP_S = 5.0  # a rival this close that stops can jump us
 UNDERCUT_MIN_STINT_LAPS = 5  # on tyres this old a stop of ours is due soon too
@@ -76,6 +76,13 @@ PLAN_TWO_VS = EventSpec(
     valid_for_s=60,
     cooldown_s=300,
     example=_TWO | _VS | {"alt_stops": 1},
+)
+PLAN_WHY = EventSpec(  # the plan changed: why, said just before the new plan
+    type="pit.plan_why",
+    priority=Priority.NORMAL,
+    valid_for_s=60,
+    cooldown_s=0,
+    example={"why": "tyres"},
 )
 PLAN_ESTIMATE = EventSpec(  # the first guess, from the wear of the first laps
     type="pit.plan_estimate",
@@ -148,6 +155,7 @@ RIVAL_AHEAD_PITTED = EventSpec(  # the car ahead stops
 )
 
 SPECS = (
+    PLAN_WHY,
     PLAN_ESTIMATE,
     PLAN_ESTIMATE_NONE,
     PLAN_RAIN,
@@ -217,7 +225,8 @@ def is_estimate(state: RaceState) -> bool:
 
 
 def all_plans(state: RaceState) -> list[Plan]:
-    """Every plan from here, quickest first; empty when the data is not enough."""
+    """Every plan from here; empty when the data is not enough. The first is the plan the
+    engineer is committed to (see ``planning``): the quickest unless it is not clearly so."""
     player, session = state.player, state.session
     compound = player.compound_visual
     if session.weather_now in RAIN or compound not in pitmodel.DRY:
@@ -225,6 +234,7 @@ def all_plans(state: RaceState) -> list[Plan]:
     if player.wear_pct is None or rain_soon(state) is not None:
         return []
     rate = wear_rate(stint_laps(state))
+    estimated = rate is None
     if rate is None:
         rate = estimated_rate(state)
     left = laps_to_go(session, player)
@@ -240,11 +250,12 @@ def all_plans(state: RaceState) -> list[Plan]:
         used,  # type: ignore[arg-type]
         compound_rule=not (used & WET_TYRES),
     )
-    if wing_needs_stop(state):
+    wing = wing_needs_stop(state)
+    if wing:
         # A wing to change is a stop at the end of this lap, whatever the tyres say.
         now = [p for p in found if p.stops and p.stops[0].after_laps == 1]
-        return now or [p for p in found if p.stops]
-    return found
+        found = now or [p for p in found if p.stops]
+    return keeper.choose(state, found, estimate=estimated, wing=wing)
 
 
 def plan_for(state: RaceState) -> tuple[Plan, dict[int, Plan]] | None:
@@ -273,7 +284,9 @@ def _usable(ctx: RuleContext) -> bool:
     )
 
 
-def describe(state: RaceState, best: Plan, by_stops: dict[int, Plan]) -> EngineerEvent:
+def describe(
+    state: RaceState, best: Plan, by_stops: dict[int, Plan], key: str | None = None
+) -> EngineerEvent:
     others = [plan for stops, plan in by_stops.items() if stops != len(best.stops)]
     alternative = min(others, key=lambda plan: plan.time_s) if others else None
     if not best.stops:
@@ -295,16 +308,7 @@ def describe(state: RaceState, best: Plan, by_stops: dict[int, Plan]) -> Enginee
             "alt_stops": len(alternative.stops),
             "gain_s": round(alternative.time_s - best.time_s, 1),
         }
-    return spec.make(state, data)
-
-
-def _changed(state: RaceState, now: Plan, before_state: RaceState, before: Plan) -> bool:
-    if len(now.stops) != len(before.stops):
-        return True
-    if not now.stops:
-        return False
-    moved = _stop_lap(state, now) - _stop_lap(before_state, before)
-    return abs(moved) >= PLAN_SHIFT_LAPS
+    return spec.make(state, data, key=key)
 
 
 def describe_estimate(state: RaceState, best: Plan) -> EngineerEvent:
@@ -340,16 +344,14 @@ def plan(ctx: RuleContext) -> Iterator[EngineerEvent]:
     if is_estimate(state):
         yield describe_estimate(state, found[0])
         return
-    lap = state.player.current_lap
-    assert lap is not None
-    before_state = ctx.lap_starts.get(lap - 1)
-    before = plan_for(before_state) if before_state is not None else None
-    if (
-        before is None
-        or is_estimate(before_state)  # type: ignore[arg-type]
-        or _changed(state, found[0], before_state, before[0])  # type: ignore[arg-type]
-    ):
-        yield describe(state, *found)
+    change = keeper.take_change()
+    if change is None:
+        return
+    if change.reason is not None:
+        yield PLAN_WHY.make(state, {"why": change.reason}, key=str(state.player.pit_stops or 0))
+    # A change is said even if the plan was said a minute ago: its own dedupe key.
+    key = None if change.reason is None else str(state.player.current_lap)
+    yield describe(state, *found, key=key)
 
 
 def estimate(ctx: RuleContext) -> Iterator[EngineerEvent]:

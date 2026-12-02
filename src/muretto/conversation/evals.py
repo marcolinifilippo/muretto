@@ -252,6 +252,9 @@ def check_model_answer(case: Case, text: str) -> str:
 def run_case(case: Case, client: ChainClient | None, lang: str, tools: bool = True) -> Result:
     """Ask the model like the module does: every question goes to it, with the tools."""
     state = scenario(case.scenario)
+    from muretto.strategy.planning import keeper
+
+    keeper.reset()  # the plan the rules committed to in the previous case is not this one
     if client is None or not client.providers:
         return Result(case, None, "", "no language model configured")
     messages = build_messages(lang, state, [], [], case.question)

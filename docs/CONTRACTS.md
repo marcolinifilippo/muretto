@@ -194,6 +194,7 @@ Elenco dei `type` che le regole di `strategy` producono oggi, con la priorità e
 
 | `type` | Priorità | Chiavi di `data` |
 |---|---|---|
+| `pit.plan_why` | NORMAL | `why` |
 | `pit.plan_estimate` | NORMAL | `compound`, `lap` |
 | `pit.plan_estimate_none` | NORMAL | `finish_pct` |
 | `pit.plan_rain` | NORMAL | `minutes` |
@@ -431,3 +432,4 @@ Scoperte `tyres` (fase C, solo per i giri del pilota), dopo quelle `time`. `loss
 - 2026-12-01 (area 9, approvato da Filippo): `[telemetry]` ha la chiave `save_recording` (predefinita falsa): con `muretto run` i pacchetti grezzi si salvano anche in una registrazione in `recordings_directory`. Nessun campo esistente cambia significato.
 - 2026-12-01 (area 9, approvato da Filippo): sezione 14, scoperte `energy` e causa `less_energy` per la fase D del coach. Nessun tipo cambia.
 - 2026-12-02 (area 4, approvato da Filippo): `SessionInfo` ha tre campi nuovi, `pit_window_ideal_lap`, `pit_window_latest_lap` e `pit_rejoin_position` (dal pacchetto Session, `None` se il gioco manda 0); `TyreSet` ha `recommended` (`recommended_session` del pacchetto TyreSets uguale al tipo della sessione). Servono allo strumento `game_strategy` della conversazione. Nessun campo esistente cambia significato.
+- 2026-12-02 (area 2 per richiesta dell'area 4, approvato da Filippo): sezione 3, nuovo evento `pit.plan_why`, detto prima del nuovo piano quando il piano cambia, con il motivo in `why` (`wing`, `tyres` o `faster`). Il piano non cambia più per differenze piccole (`strategy/planning.py`). Nessun altro tipo cambia.

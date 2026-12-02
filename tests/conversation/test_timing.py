@@ -1,6 +1,5 @@
 from dataclasses import replace
 
-from muretto.conversation.local import answer
 from muretto.conversation.timing import with_best_lap_gaps
 from muretto.core.testing import sample_race_state
 from muretto.core.types import SessionType
@@ -36,11 +35,3 @@ def test_a_car_without_a_best_lap_has_no_gap():
     cars = tuple(replace(c, best_lap_ms=None) if c.is_player else c for c in state.cars)
     state = with_best_lap_gaps(replace(state, cars=cars))
     assert state.car_at(state.player.position).gap_to_leader_ms is None
-
-
-def test_the_local_answer_uses_the_best_lap_gaps():
-    state = with_best_lap_gaps(qualifying())
-    result = answer("distacco dal primo", state)
-    assert result.type == "conversation.gap_leader"
-    assert abs(result.data["gap_s"] - (state.player.position - 1) * 0.1) < 1e-6
-    assert answer("chi ho davanti", state).data["gap_s"] == 0.1

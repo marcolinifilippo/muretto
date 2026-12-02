@@ -24,6 +24,7 @@ from typing import Any
 
 from muretto.core.types import CarState, RaceState, SafetyCarStatus
 
+from .decisions import compare
 from .textnorm import normalize
 
 log = logging.getLogger(__name__)
@@ -41,6 +42,7 @@ class Tool:
     description: str
     parameters: dict[str, Any]
     run: Run
+    needs_state: bool = True  # False: works before the first state arrives
 
     def spec(self) -> dict[str, Any]:
         """The tool as the OpenAI-compatible API wants it."""
@@ -78,7 +80,7 @@ class ToolRegistry:
         tool = self._tools.get(name)
         if tool is None:
             return {"error": f"unknown tool {name!r}", "tools": self.names()}
-        if state is None:
+        if state is None and tool.needs_state:
             return {"note": "no race data yet"}
         try:
             return tool.run(state, args if isinstance(args, dict) else {})
@@ -96,8 +98,37 @@ def register(tool: Tool) -> None:
     _EXTRA.append(tool)
 
 
-def default_registry() -> ToolRegistry:
+RADIO_COMMANDS = ("repeat", "mute", "unmute", "less", "more")
+
+
+def radio_tool(send: Callable[[str], None] | None) -> Tool:
+    """Repeat, silence or talk less: the radio does it, ``send`` hands it the command."""
+
+    def run(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
+        command = args.get("command")
+        if command not in RADIO_COMMANDS:
+            return {"error": f"command must be one of {list(RADIO_COMMANDS)}"}
+        if send is not None:
+            send(command)
+        return {"done": command, "say": "nothing: the radio confirms by itself"}
+
+    return Tool(
+        "radio_control",
+        "Radio commands: repeat the last message, mute, unmute, talk less, talk more.",
+        {
+            "type": "object",
+            "properties": {"command": {"type": "string", "enum": list(RADIO_COMMANDS)}},
+            "required": ["command"],
+        },
+        run,
+        needs_state=False,
+    )
+
+
+def default_registry(radio: Callable[[str], None] | None = None) -> ToolRegistry:
+    """The tools of a conversation. ``radio`` receives the commands of ``radio_control``."""
     registry = ToolRegistry(list(DEFAULT_TOOLS))
+    registry.register(radio_tool(radio))
     for tool in _EXTRA:
         registry.register(tool)
     return registry
@@ -507,6 +538,21 @@ DEFAULT_TOOLS: tuple[Tool, ...] = (
         "The pit plan from the rules (or why there is none), and the advice under a safety car.",
         {"type": "object", "properties": {}},
         _pit_plan,
+    ),
+    Tool(
+        "compare_options",
+        "Numbers for a decision of the driver (other tyres, stopping earlier or now, no stop): "
+        "the plan, the alternative with seconds lost against it and tyre wear at the flag, "
+        "rejoin position after a stop now, gap to the cars ahead and behind.",
+        {
+            "type": "object",
+            "properties": {
+                "compound": {"type": "string", "enum": ["soft", "medium", "hard"]},
+                "stop_end_of_lap": {"type": "integer"},
+                "stops": {"type": "integer", "minimum": 0, "maximum": 2},
+            },
+        },
+        compare,
     ),
     Tool(
         "weather",

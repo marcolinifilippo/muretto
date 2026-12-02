@@ -17,7 +17,7 @@ import re
 from muretto.core.interfaces import AudioClip
 from muretto.core.types import RaceState
 
-from .local import normalize
+from .textnorm import normalize
 
 # Words of the sport Whisper tends to get wrong, by language.
 VOCABULARY = {

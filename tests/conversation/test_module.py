@@ -124,19 +124,6 @@ async def ask_by_voice(module, bus, clock, hold_s=2.0):
     await settle(module)
 
 
-async def test_local_answer_by_voice(catalog):
-    llm = FakeLLM()
-    module, bus, said, clock = make(catalog, stt=FakeSTT("chi ho davanti?"), llm=llm)
-    await module.start()
-    await bus.publish(STATE_UPDATED, sample_race_state())
-    await ask_by_voice(module, bus, clock)
-    await module.stop()
-    (message,) = said
-    assert "Russell" in message.text
-    assert message.priority is Priority.CRITICAL and not message.interrupts
-    assert llm.calls == []
-
-
 async def test_model_answer_sentence_by_sentence(catalog):
     llm = FakeLLM(["Spingi ", "adesso. Le gomme ", "reggono."])
     module, bus, said, clock = make(catalog, stt=FakeSTT("come va la gara?"), llm=llm)
@@ -157,8 +144,9 @@ async def test_model_answer_sentence_by_sentence(catalog):
     assert [m.text for m in said] == ["Spingi adesso.", "Le gomme reggono."]
     assert all(m.source is MessageSource.LLM for m in said)
     system = llm.calls[0][0]["content"]
-    assert "italiano" in system and "You: P6" in system and "Box questo giro." in system
-    assert llm.calls[0][-1] == {"role": "user", "content": "come va la gara?"}
+    assert "italiano" in system and "You: P6" not in system
+    data = llm.calls[0][-1]["content"]
+    assert "You: P6" in data and "Box questo giro." in data and data.endswith("come va la gara?")
 
 
 async def test_history_is_sent_with_the_next_question(catalog):
@@ -175,14 +163,6 @@ async def test_offline_says_cannot_connect(catalog):
     module, _, said, _ = make(catalog, llm=llm)
     await module.handle_question("come va la gara?")
     assert said[0].text in catalog._phrases["it"]["conversation.offline"]
-
-
-async def test_offline_local_answers_still_work(catalog):
-    llm = FakeLLM(error=LLMError("down", offline=True))
-    module, _, said, _ = make(catalog, llm=llm)
-    module.state = sample_race_state()
-    await module.handle_question("benzina?")
-    assert "giri" in said[0].text
 
 
 async def test_transcription_failure(catalog):
@@ -268,12 +248,13 @@ async def test_the_hint_with_the_drivers_goes_to_the_transcriber(catalog):
 
 
 async def test_misheard_driver_name_is_corrected(catalog):
-    module, bus, said, clock = make(catalog, stt=FakeSTT("distacco da Rusel"))
+    llm = FakeLLM(["Ok."])
+    module, bus, _said, clock = make(catalog, stt=FakeSTT("distacco da Rusel"), llm=llm)
     await module.start()
     await bus.publish(STATE_UPDATED, sample_race_state())
     await ask_by_voice(module, bus, clock)
     await module.stop()
-    assert "Russell" in said[0].text
+    assert llm.calls[0][-1]["content"].endswith("distacco da Russell")
 
 
 async def test_a_timeout_does_not_say_there_is_no_connection(catalog):
@@ -300,7 +281,9 @@ async def test_short_tap_is_ignored(catalog):
 
 
 async def test_lost_release_stops_listening(catalog):
-    module, bus, said, clock = make(catalog, stt=FakeSTT("benzina"), max_listen_s=1.0)
+    module, bus, said, clock = make(
+        catalog, stt=FakeSTT("benzina"), llm=FakeLLM(["Ok."]), max_listen_s=1.0
+    )
     await module.start()
     await bus.publish(STATE_UPDATED, sample_race_state())
     await bus.publish(PTT_PRESSED, None)
@@ -309,7 +292,7 @@ async def test_lost_release_stops_listening(catalog):
     await asyncio.sleep(0.25)  # the ticker notices the time limit
     await settle(module)
     assert not module._mic.recording
-    assert said and "giri" in said[0].text
+    assert said and said[0].text == "Ok."
     await module.stop()
 
 
@@ -319,16 +302,6 @@ async def test_stop_closes_open_microphone(catalog):
     await bus.publish(PTT_PRESSED, None)
     await module.stop()
     assert not module._mic.recording
-
-
-async def test_voice_commands_go_to_radio_control(catalog):
-    module, bus, said, _ = make(catalog)
-    commands = []
-    bus.subscribe(RADIO_CONTROL, commands.append)
-    for question in ("ripeti", "parla di meno", "silenzio radio"):
-        await module.handle_question(question)
-    assert commands == ["repeat", "less", "mute"]
-    assert said == []
 
 
 async def test_microphone_opened_at_start_and_closed_at_stop(catalog):
@@ -352,27 +325,6 @@ async def test_press_with_microphone_not_ready_does_not_block(catalog):
     await module.stop()
 
 
-async def test_a_lookup_without_the_figure_goes_to_the_model(catalog):
-    import dataclasses
-
-    llm = FakeLLM(["Per ora non so il distacco."])
-    module, _, said, _ = make(catalog, llm=llm)
-    state = sample_race_state()
-    module.state = dataclasses.replace(
-        state, player=dataclasses.replace(state.player, gap_to_ahead_ms=None)
-    )
-    await module.handle_question("distacco davanti")
-    assert llm.calls and said[0].source is MessageSource.LLM
-
-
-async def test_a_question_with_if_goes_to_the_model(catalog):
-    llm = FakeLLM(["Sì, conviene."])
-    module, _, said, _ = make(catalog, llm=llm)
-    module.state = sample_race_state()
-    await module.handle_question("Quindi non mi fermo neanche se ho l'ala danneggiata?")
-    assert llm.calls and said[0].source is MessageSource.LLM
-
-
 async def test_model_gets_the_tools_and_they_read_the_race_state(catalog):
     llm = FakeLLM(["Ti dico subito."])
     llm.tool_calls = [("race", {})]
@@ -389,11 +341,44 @@ async def test_model_gets_the_tools_and_they_read_the_race_state(catalog):
     assert said and said[0].text == "Ti dico subito."
 
 
-async def test_radio_command_and_local_answer_never_reach_the_model(catalog):
-    llm = FakeLLM(["no"])
-    module, bus, _said, clock = make(catalog, stt=FakeSTT("chi ho davanti?"), llm=llm)
+async def test_every_question_goes_to_the_model_with_the_tools(catalog):
+    # Even the ones that used to have a keyword answer.
+    for question in ("chi ho davanti?", "benzina?", "ripeti"):
+        llm = FakeLLM(["Ok."])
+        module, bus, said, clock = make(catalog, stt=FakeSTT(question), llm=llm)
+        await module.start()
+        await bus.publish(STATE_UPDATED, sample_race_state())
+        await ask_by_voice(module, bus, clock)
+        await module.stop()
+        assert len(llm.calls) == 1 and llm.offered
+        assert said and said[0].source is MessageSource.LLM
+
+
+async def test_a_radio_command_is_a_tool_that_publishes_on_the_bus(catalog):
+    llm = FakeLLM([])
+    llm.tool_calls = [("radio_control", {"command": "less"})]
+    module, bus, said, _ = make(catalog, llm=llm)
+    commands = []
+    bus.subscribe(RADIO_CONTROL, commands.append)
     await module.start()
-    await bus.publish(STATE_UPDATED, sample_race_state())
-    await ask_by_voice(module, bus, clock)
+    await module.handle_question("parla di meno")
+    await asyncio.sleep(0.05)
     await module.stop()
-    assert llm.calls == [] and llm.offered is None
+    assert commands == ["less"]
+    assert said == []
+    assert llm.tool_results[0]["done"] == "less"
+
+
+async def test_the_instructions_come_first_and_the_race_data_last(catalog):
+    llm = FakeLLM(["Ok."])
+    module, _, _, _ = make(catalog, llm=llm)
+    module.state = sample_race_state()
+    await module.handle_question("come va?")
+    first = llm.calls[0]
+    assert first[0]["role"] == "system" and "Hamilton" not in first[0]["content"]
+    assert "Dati di gara" in first[-1]["content"] and first[-1]["content"].endswith("come va?")
+    # The fixed part is the same whatever the race or the question.
+    other = FakeLLM(["Ok."])
+    module2, _, _, _ = make(catalog, llm=other)
+    await module2.handle_question("altra domanda")
+    assert other.calls[0][0] == first[0]

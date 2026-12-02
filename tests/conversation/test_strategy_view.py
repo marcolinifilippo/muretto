@@ -32,8 +32,9 @@ def test_no_plan_without_wear():
 def test_brief_and_prompt_carry_the_plan():
     state = sample_race_state()
     assert "Pit plan (computed" in build_brief(state, strategy=strategy_lines(state))
-    system = build_messages("it", state, [], [], "posso mettere le hard?")[0]["content"]
-    assert "Pit plan (computed" in system and "riga" not in system.split("Race data:")[0]
+    messages = build_messages("it", state, [], [], "posso mettere le hard?")
+    assert "Pit plan (computed" in messages[-1]["content"]
+    assert "Pit plan" not in messages[0]["content"] and "riga" not in messages[0]["content"]
 
 
 def test_compound_comparison_line():

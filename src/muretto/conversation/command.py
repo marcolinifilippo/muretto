@@ -48,7 +48,6 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     ask.add_argument(
         "--no-tools", action="store_true", help="eval: do not offer the tools to the model"
     )
-    ask.add_argument("--local-only", action="store_true", help="eval: only the local cases")
     ask.set_defaults(func=cmd_ask)
 
 
@@ -110,7 +109,7 @@ def cmd_test(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-def _client(config, provider, model, local_only, reasoning_effort=None):
+def _client(config, provider, model, reasoning_effort=None):
     import dataclasses
 
     from .config import LLMConfig, load_providers
@@ -127,45 +126,35 @@ def _client(config, provider, model, local_only, reasoning_effort=None):
     if reasoning_effort:
         providers = [dataclasses.replace(p, reasoning_effort=reasoning_effort) for p in providers]
     for reason in skipped:
-        if not local_only:
-            print(f"Skipped {reason}")
+        print(f"Skipped {reason}")
     usage = UsageCounter(llm.usage_file, {p.name: p.daily_requests for p in providers})
     return ChainClient(providers, llm.timeout_s, usage), usage
 
 
 def cmd_ask(args: argparse.Namespace) -> int:
-    from muretto.core.catalog import Catalog, CatalogError
-
     from . import evals
 
     try:
         config = load_config(args.config)
-        catalog = Catalog.load()
         lang = config.driver.language
-        client, usage = _client(
-            config, args.provider, args.model, args.local_only, args.reasoning_effort
-        )
-    except (ConfigError, CatalogError, ValueError) as exc:
+        client, usage = _client(config, args.provider, args.model, args.reasoning_effort)
+    except (ConfigError, ValueError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return EXIT_FAILED
     words = args.question
     if words != ["eval"]:
         case = evals.Case(question=" ".join(words))
-        result = evals.run_case(case, catalog, client, lang)
+        result = evals.run_case(case, client, lang)
         print(_describe(result))
         if result.ok is None or not result.answer:
             print(result.detail)
         return EXIT_OK if result.answer else EXIT_FAILED
     cases = evals.load_cases(lang)
-    if args.local_only:
-        cases = [c for c in cases if c.local is not None]
     results = []
     for case in cases:
-        result = evals.run_case(
-            case, catalog, None if args.local_only else client, lang, tools=not args.no_tools
-        )
+        result = evals.run_case(case, client, lang, tools=not args.no_tools)
         results.append(result)
-        if args.pause and result.provider not in (None, "local"):
+        if args.pause and result.provider is not None:
             time.sleep(args.pause)
     for result in results:
         mark = {True: "PASS", False: "FAIL", None: "SKIP"}[result.ok]
@@ -176,8 +165,15 @@ def cmd_ask(args: argparse.Namespace) -> int:
     passed = sum(r.ok is True for r in results)
     failed = sum(r.ok is False for r in results)
     skipped = sum(r.ok is None for r in results)
-    timed = [r.seconds for r in results if r.provider not in (None, "local") and r.seconds]
+    timed = [r.seconds for r in results if r.provider is not None and r.seconds]
     print(f"\n{passed} passed, {failed} failed, {skipped} skipped")
+    spent = [r.tokens for r in results if r.tokens]
+    if spent:
+        cached = sum(r.cached_tokens for r in results)
+        print(
+            f"Tokens per question: mean {sum(spent) // len(spent)}, max {max(spent)}; "
+            f"{cached} prompt tokens served from the cache"
+        )
     if timed:
         timed.sort()
         print(
@@ -195,4 +191,7 @@ def _describe(result) -> str:
     where = result.provider or "-"
     timing = f", {result.seconds:.2f} s" if result.seconds else ""
     tools = f", tools: {' '.join(result.tools)}" if result.tools else ""
-    return f"[{where}{timing}{tools}] {result.answer or '(no answer)'}"
+    tokens = f", {result.tokens} tokens" if result.tokens else ""
+    if result.cached_tokens:
+        tokens += f" ({result.cached_tokens} cached)"
+    return f"[{where}{timing}{tools}{tokens}] {result.answer or '(no answer)'}"

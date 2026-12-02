@@ -87,6 +87,7 @@ _RESTART_S = 1.0  # the lap timer going back this much within a lap is a restart
 _EMPTY_SLOT = 0  # LapData.result_status
 _IN_GARAGE = 0  # LapData.driver_status
 _GEARBOX_AUTOMATIC = 3
+_GHOST_TOLERANCE_MS = 500  # the ghost's timer at the line against the TimeTrial lap time
 
 _TRACTION_CONTROL = {0: TractionControl.OFF, 1: TractionControl.MEDIUM, 2: TractionControl.FULL}
 _BRAKING_ASSIST = {
@@ -207,6 +208,12 @@ class LapTraceBuilder:
         self._damage: PacketCarDamage | None = None
         self._time_trial: PacketTimeTrial | None = None
         self._laps: dict[int, dict[int, _Lap]] = {}  # car -> lap number -> lap
+        # Time trial ghost: car -> (its own lap counter, last distance, last timer). The game never
+        # advances the ghost's lap number, so its laps are told apart by the line.
+        self._ghost_laps: dict[int, tuple[int, float, float]] = {}
+        # The ghost replays the same lap every time the player crosses the line: each
+        # (car, lap time) is published once, from the first complete replay.
+        self._ghost_done: set[tuple[int, int]] = set()
 
     # ----------------------------------------------------------------- packets
 
@@ -248,7 +255,9 @@ class LapTraceBuilder:
         elif isinstance(packet, PacketCarDamage):
             self._damage = packet
         elif isinstance(packet, PacketTimeTrial):
-            self._time_trial = packet
+            # The game also sends packets with no rival (all zero): keep the last real one.
+            if packet.rival.lap_time_ms > 0:
+                self._time_trial = packet
         elif isinstance(packet, PacketSession):
             self._session = packet
         elif isinstance(packet, PacketParticipants):
@@ -276,7 +285,9 @@ class LapTraceBuilder:
         self._frame_has_laps = False
         done: list[LapTrace] = []
         for index, lap in enumerate(self._lap_data.cars[:NUM_CARS]):
-            if lap.result_status == _EMPTY_SLOT or lap.driver_status == _IN_GARAGE:
+            ghost = index == self._ghost_index()
+            # The ghost's LapData says "invalid result" all the time: it is still driving.
+            if not ghost and (lap.result_status == _EMPTY_SLOT or lap.driver_status == _IN_GARAGE):
                 continue
             trace = self._take(index, lap)
             if trace is not None:
@@ -288,14 +299,22 @@ class LapTraceBuilder:
         if lap.lap_distance_m < 0:  # before the line: not part of any timed lap yet
             return None
         laps = self._laps.setdefault(index, {})
-        number = lap.current_lap_num
+        ghost = index == self._ghost_index()
+        number = self._ghost_number(index, lap) if ghost else lap.current_lap_num
         trace = None
         current = laps.get(number)
         if current is None:
             ended = laps.get(number - 1)
-            if ended is not None and not ended.published and lap.last_lap_time_ms > 0:
+            ended_ms = self._ghost_time(ended) if ghost else lap.last_lap_time_ms
+            if ended is not None and not ended.published and ended_ms > 0:
                 ended.published = True
-                trace = self._trace(index, ended, lap.last_lap_time_ms)
+                trace = self._trace(index, ended, ended_ms)
+                if ghost and trace is not None:
+                    seen = (index, ended_ms)
+                    if seen in self._ghost_done:
+                        trace = None
+                    elif trace.complete:
+                        self._ghost_done.add(seen)
             current = laps[number] = _Lap(number, self._context(index))
             for old in [n for n in laps if n < number - 1]:
                 del laps[old]
@@ -340,8 +359,57 @@ class LapTraceBuilder:
                 # The car is back in this lap: it will end again at the line.
                 laps[max(laps)].published = False
 
+    def _ghost_index(self) -> int | None:
+        """The car of the time trial ghost, when the game names one other than the player."""
+        rival = self._time_trial.rival if self._time_trial else None
+        if (
+            rival is None
+            or rival.lap_time_ms <= 0
+            or rival.car_index == self._player_index
+            or not 0 <= rival.car_index < NUM_CARS
+            or self._session is None
+            or gamedata.session_type(self._session.session_type) is not SessionType.TIME_TRIAL
+        ):
+            return None
+        return rival.car_index
+
+    def _ghost_number(self, index: int, lap: LapData) -> int:
+        """The ghost's own lap counter. The ghost drives with the player's lap timer, waits on
+        the line after its lap, and starts again when the player crosses: a lap ends when its
+        timer goes back or its distance falls back to the line."""
+        timer_s = lap.current_lap_time_ms / 1000
+        number, last_m, last_s = self._ghost_laps.get(index, (1, lap.lap_distance_m, timer_s))
+        length = self._session.track_length_m if self._session else 0
+        if timer_s < last_s - _RESTART_S or lap.lap_distance_m < last_m - (
+            length / 2 if length else 1000.0
+        ):
+            number += 1
+        self._ghost_laps[index] = (number, lap.lap_distance_m, timer_s)
+        return number
+
+    def _ghost_time(self, ended: _Lap | None) -> int:
+        """The ghost's lap time, from the TimeTrial packet, if the lap just ended is that lap:
+        its timer, last read before the line, must be within half a second of it. The ghost
+        then waits on the line (distance stays at the track length, the timer goes on until
+        the player crosses), so the samples after it are not read. Zero if not that lap."""
+        rival = self._time_trial.rival if self._time_trial else None
+        length = self._session.track_length_m if self._session else 0
+        if rival is None or ended is None or not length:
+            return 0
+        before_line = [s for s in ended.samples if s.distance_m < length]
+        if not before_line:
+            return 0
+        seen = before_line[-1].values[_TIME]
+        if seen is None or abs(seen * 1000 - rival.lap_time_ms) > _GHOST_TOLERANCE_MS:
+            return 0
+        return rival.lap_time_ms
+
     def _restricted(self, index: int) -> bool:
-        if index == self._player_index or self._participants is None:
+        if (
+            index == self._player_index
+            or index == self._ghost_index()
+            or self._participants is None
+        ):
             return False
         return self._participants.participants[index].your_telemetry == 0
 
@@ -424,7 +492,7 @@ class LapTraceBuilder:
         rival = self._time_trial.rival if self._time_trial else None
         if (
             rival is None
-            or index != self._player_index
+            or index not in (self._player_index, self._ghost_index())
             or session_type is not SessionType.TIME_TRIAL
             or rival.lap_time_ms <= 0
         ):
@@ -464,6 +532,19 @@ class LapTraceBuilder:
                 traction_control=_TRACTION_CONTROL.get(status.traction_control),
                 anti_lock_brakes=bool(status.anti_lock_brakes),
             )
+            if index == self._ghost_index() and self._time_trial is not None:
+                # The aids the ghost was driven with, as the TimeTrial packet says.
+                rival = self._time_trial.rival
+                level = assists.traction_control
+                assists = Assists(
+                    traction_control=(
+                        TractionControl.OFF
+                        if not rival.traction_control
+                        else (level if level is not TractionControl.OFF else None)
+                    ),
+                    anti_lock_brakes=bool(rival.anti_lock_brakes),
+                    automatic_gears=bool(rival.gearbox_assist),
+                )
             if is_player and session is not None and session.gearbox_assist:
                 assists = Assists(
                     traction_control=assists.traction_control,
@@ -522,6 +603,9 @@ class LapTraceBuilder:
         # Called on the first sample of the next lap: the wear now is the lap's end.
         context["tyre_wear_end_pct"] = self._wear(index)
         samples = lap.samples
+        ghost = (
+            self._rival(index, context["session_type"]) if index == self._ghost_index() else None
+        )
         driven = [s for s in samples if s.driven]
         biases = {s.brake_bias_pct for s in driven if s.brake_bias_pct is not None}
         diffs = {s.diff_on_throttle_pct for s in driven if s.diff_on_throttle_pct is not None}
@@ -531,10 +615,11 @@ class LapTraceBuilder:
             LapContext(
                 lap=lap.number,
                 lap_time_ms=lap_time_ms,
-                valid=not samples[-1].invalid,
+                # The ghost's sectors and validity are in the TimeTrial packet, not in its LapData.
+                valid=ghost.valid if ghost else not samples[-1].invalid,
                 pit_lane=any(s.pit_lane for s in samples),
                 setup_changed=len(biases) > 1 or len(diffs) > 1,
-                sector_times_ms=_sectors(lap, lap_time_ms),
+                sector_times_ms=ghost.sector_times_ms if ghost else _sectors(lap, lap_time_ms),
                 time_trial_rival=self._rival(index, context["session_type"]),
                 **context,
             ),

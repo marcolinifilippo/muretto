@@ -22,7 +22,7 @@ Tre riferimenti, in ordine di preferenza configurabile:
 
 Un riferimento esterno si confronta solo dove ha senso. Vanno registrati con ogni giro, e controllati prima del confronto: pista, asciutto o bagnato, mescola, auto, aiuti attivi, assetto. Se differiscono va detto. Filippo guida col controller: con chi usa il volante si confrontano i risultati (punti di frenata, velocità minime, traiettoria), non i comandi.
 
-Da verificare con una registrazione: se nelle prove a tempo il gioco manda anche i dati dell'auto fantasma.
+Verificato il 2 dicembre 2026 su due registrazioni (Monaco e Spa): nelle prove a tempo il gioco manda **tutta la telemetria dell'auto fantasma** (LapData con distanza e tempo sul giro, CarTelemetry con velocità, gas, freno, sterzo e marce, Motion con la posizione). Il fantasma è quindi un riferimento esterno completo: il suo giro si salva come `.mulap` e si confronta curva per curva. Il pacchetto TimeTrial dà pilota (car_index), tempo, settori e aiuti.
 
 ## Cosa costruire
 
@@ -114,14 +114,14 @@ Versioni ridotte entrano nei dati di prova, come per l'area 1.
 
 ## Registro
 
-Aggiornato il 1 dicembre 2026, ramo `area/09-coach`, worktree `../muretto-coach`. **Fase A unita in `main` (PR #11)**. Fasi B, C, D e F minima finite nel codice, nella PR #14 con le decisioni del 1/12 (strumenti, causa principale, un errore per giro, riferimenti, registrazione in `muretto run`). Da verificare su hardware: C (gomme) e D (energia) con una registrazione nuova, tutto il coach dal vivo. **Prossima sessione: fase E su un ramo nuovo `area/09-coach-2`, insieme alla confrontabilità dei riferimenti.**
+Aggiornato il 2 dicembre 2026. Il fantasma della prova a tempo è nel ramo `area/09-fantasma` (worktree `../muretto-fantasma`, vedi la voce "Fatto (fantasma)"); il resto su `area/09-coach`, worktree `../muretto-coach`. **Fase A unita in `main` (PR #11)**. Fasi B, C, D e F minima finite nel codice, nella PR #14 con le decisioni del 1/12 (strumenti, causa principale, un errore per giro, riferimenti, registrazione in `muretto run`). Da verificare su hardware: C (gomme) e D (energia) con una registrazione nuova, tutto il coach dal vivo. **Prossima sessione: fase E su un ramo nuovo `area/09-coach-2`, insieme alla confrontabilità dei riferimenti.**
 
 **Decisioni di Filippo del 1/12/2026** (in quest'ordine; D2 ed E solo dopo):
 
 1. **Allineamento**: `fix/strumenti` è in `main` (tool calling, storia dei giri di ogni auto, `conversation/tools.py`). Aggiornare il ramo su `origin/main` tenendo le loro modifiche nei conflitti. Togliere `topic()`, `LOSSES` e `DRIVING` da `conversation/coaching.py` ed esporre il coach come strumenti del registro: "dove perdo tempo" e "dettaglio curva N". Il consiglio a voce di fine giro resta com'è. Domande sulla guida in `muretto ask eval`.
 2. **Causa principale**: collegare frenata, velocità minima e uscita, anche tra curve consecutive, per risalire al primo errore. Costo stimato sostituendo il tratto del giro con quello del riferimento.
 3. **Un solo errore per giro**, in tre passi: problema, impatto, conseguenza, con i secondi in gioco. Vale per il consiglio di fine giro e per lo strumento "dove perdo tempo".
-4. **Riferimenti**: senza riferimento impostato, il giro più veloce con dati completi tra IA, compagno e propri; dire sempre con chi ci si confronta. In più il riferimento progressivo (a metà tra il proprio migliore e quello di riferimento) e il fantasma della prova a tempo (`m_timeTrialRivalCarIdx`) come riferimento di solo tempo. Un'altra chat importa giri da F1Laps in `.mulap` senza traiettoria: accettare riferimenti con `x`, `y`, `z` vuoti e saltare per quelli i consigli sulla traiettoria.
+4. **Riferimenti**: senza riferimento impostato, il giro più veloce con dati completi tra IA, compagno e propri; dire sempre con chi ci si confronta. In più il riferimento progressivo (a metà tra il proprio migliore e quello di riferimento) e il fantasma della prova a tempo (`m_timeTrialRivalCarIdx`) come riferimento (all'inizio si pensava di soli tempi, ma il gioco ne manda tutta la telemetria: vedi "Fatto (fantasma)"). Un'altra chat importa giri da F1Laps in `.mulap` senza traiettoria: accettare riferimenti con `x`, `y`, `z` vuoti e saltare per quelli i consigli sulla traiettoria.
 5. **Registrazione in `muretto run`**: salvataggio della registrazione grezza, attivabile da configurazione.
 6. Poi D2 e la fase E.
 
@@ -311,7 +311,7 @@ PR in bozza marcolinifilippo/muretto#14 (fasi B e F minima, con `main` unito il 
 - Ordine nuovo: scelto, poi `fastest` (il giro più veloce della sessione con dati completi, cioè tempo, velocità, gas e freno in ogni punto, di qualunque auto: IA, compagno, propri; un'auto online con telemetria privata non conta), poi ideale, poi migliore. Quando il più veloce è il giro stesso si passa all'ideale. Gara di Silverstone: riferimento il giro 2 di Norris (IA, 1:31.534), con le differenze dette (aiuti, auto, ali). Spa: il proprio giro 4.
 - Con chi: `CoachSummary.reference_driver`, `reference_is_player`, `reference_lap`, `reference_lap_time_s` (`core:`); il testo per il modello e `coach_lap_losses` lo dicono. Alla radio `coach.reference_driver` ("Riferimento: il giro di NORRIS, 1:31.5."), `coach.reference_own` o `coach.reference_progressive` quando il riferimento cambia, prima del consiglio. I propri giri (migliore, più veloce, ideale) contano come uno: si alternano giro dopo giro e ripeterlo sarebbe rumore.
 - Progressivo (`[coach] progressive = true`, `--with progressive`): un giro finto col tempo, in ogni punto, a metà tra il proprio migliore e il riferimento (o il più veloce); velocità ricavata da quel tempo; frenate, gas, marce e traiettoria del giro vero, così le cause si misurano su un giro guidato. Solo se il proprio migliore è più lento del riferimento.
-- Fantasma della prova a tempo: `LapContext.sector_times_ms` e `time_trial_rival` (tipo `TimeTrialLap`, dal pacchetto TimeTrial) (`core:` e `telemetry:`). Scoperta `rival` (solo tempi): distacco sul giro e per settore, e come ha guidato il fantasma. Spa giro 5: Williams 1:45.337 con TC, ABS, cambio automatico e auto uguali, +3,20 s, settori +1,31, +1,59, +0,30. Il gioco cambia rivale quando lo batti (McLaren 1:46.432 fino al giro 4).
+- Fantasma della prova a tempo: `LapContext.sector_times_ms` e `time_trial_rival` (tipo `TimeTrialLap`, dal pacchetto TimeTrial) (`core:` e `telemetry:`). Scoperta `rival`: distacco sul giro e per settore, e come ha guidato il fantasma (dal 2/12 il suo giro completo è anche un riferimento: vedi "Fatto (fantasma)"). Spa giro 5: Williams 1:45.337 con TC, ABS, cambio automatico e auto uguali, +3,20 s, settori +1,31, +1,59, +0,30. Il gioco cambia rivale quando lo batti (McLaren 1:46.432 fino al giro 4).
 - Giri senza traiettoria: `.mulap` con `x_m`, `y_m`, `z_m` `null` si legge con tutti i punti mancanti; il confronto non dice nulla sulla traiettoria e il resto funziona.
 - 1421 test verdi.
 
@@ -339,20 +339,32 @@ PR in bozza marcolinifilippo/muretto#14 (fasi B e F minima, con `main` unito il 
 
 **Fase D**: codice finito (D1-D5). Criterio "la mappa dell'energia corrisponde a quando Filippo ha usato il tasto" da verificare con una sessione in cui si annota dove si preme il tasto della modalità sorpasso.
 
+**Fatto (fantasma)** (2/12/2026, ramo `area/09-fantasma`, su `origin/main` dopo la PR #18):
+
+- Registrazione `recordings/20261201-193705.murec.gz` (Monaco, 1/12; fuori da git). Il pacchetto TimeTrial indica il rivale: auto 4, Ferrari, 1:12.662, settori 19.081, 34.457, 19.123, ABS e cambio automatico (il livello del controllo di trazione non c'è). Per l'auto 4 arrivano LapData, CarTelemetry (velocità, gas, freno, sterzo, marce) e Motion. Anche a Spa (auto 3 e 11).
+- Come si comporta il fantasma nel gioco: il suo cronometro è quello del pilota (stessi millisecondi), la distanza arriva a fine pista (3323 m) e lì resta ferma, mentre il cronometro continua, finché il pilota non passa la linea; allora il giro del fantasma ricomincia. Il numero di giro del fantasma non avanza e `last_lap_time_ms` è fisso. Il pacchetto TimeTrial arriva anche vuoto (tutto zero): si tiene l'ultimo con un rivale.
+- `telemetry:` `LapTraceBuilder` prende l'auto del rivale anche con `result_status` 0, solo in prova a tempo. Il giro finisce quando il cronometro torna indietro o la distanza ricade sulla linea; il tempo è quello del pacchetto TimeTrial, accettato solo se l'ultimo campione prima della linea è entro 0,5 s (altrimenti il giro si scarta). Un giro del fantasma si pubblica una volta sola per (auto, tempo): il fantasma lo ripete a ogni giro del pilota. Settori, validità e aiuti vengono dal pacchetto, non da LapData (che per il fantasma ha settori senza senso). Nessuna modifica a `core`.
+- `coach/ghost.py`, `library.py`, `module.py`: il giro del fantasma si salva come gli altri (`...-car04-lap02.mulap`, il numero di giro è un contatore del fantasma). Se è completo, con dati pieni e più veloce del riferimento della pista (o senza riferimento) il coach lo mette in `laps/proposals.json` e lo dice alla radio (`coach.ghost_faster`). **Non cambia mai il riferimento da solo**: serve `muretto coach reference accept [TRACK]` (o `decline`, e quel giro non si ripropone). Un giro proposto non viene cancellato dal limite di spazio.
+- Comandi: `muretto coach reference set --ghost REGISTRAZIONE` (il giro del fantasma più veloce e completo di una registrazione, subito come riferimento), `reference accept`, `reference decline`; `reference show` elenca anche le proposte; `extract` mostra i giri del fantasma.
+- Verifica sulla registrazione di Monaco: giro del fantasma 665 punti, tutti con velocità, gas, freno, sterzo, marcia e posizione; l'ultimo punto della griglia (3 m prima della linea) è a 72,615 s contro 72,662 del pacchetto (differenza 0,047 s, quello che la macchina percorre in 3 m); traiettoria rispetto al giro 1 del pilota: distanza mediana 1,16 m, massima 3,57 m. `muretto coach review` sul campione: il giro 1 (1:14.493) è +1,809 s dal fantasma, con le curve 5, 3 e 1 come perdite maggiori; il distacco sul tempo torna con quello del pacchetto.
+- Dati di prova: `tests/coach/data/monaco_ghost.murec.gz` (1,1 MB, i primi 100 s; i nomi di tutti i partecipanti sono sostituiti, perché in prova a tempo sono id online di persone vere). Test in `tests/coach/test_ghost.py` e `test_module.py`.
+- Non provato con la console accesa né in una sessione dal vivo con `muretto run`. Da vedere dal vivo: il giro del fantasma arriva a fine giro del pilota, quando il fantasma riparte.
+
 **Da fare** (in ordine):
 
-1. **Prossima sessione, ramo nuovo `area/09-coach-2`** (da `main` dopo l'unione della PR #14, o dal ramo `area/09-coach` se non è ancora unita): fase E (regolazioni dal volante: ripartizione di frenata e differenziale in accelerazione; verificare cosa permette F1 25; regole dichiarate; misura dell'effetto prima e dopo un cambio) insieme alla **confrontabilità dei riferimenti** (quando un riferimento di un'altra auto, con altri aiuti o assetto, o importato, è davvero confrontabile e cosa dire quando non lo è; oggi le differenze si elencano soltanto).
+0. Provare il fantasma dal vivo (`muretto run` con `save_recording = true`, prova a tempo): proposta alla radio, `reference accept`, confronto col riferimento scelto.
+
+1. **Sessione dopo, ramo nuovo `area/09-coach-2`** (da `main` dopo l'unione della PR #14, o dal ramo `area/09-coach` se non è ancora unita): fase E (regolazioni dal volante: ripartizione di frenata e differenziale in accelerazione; verificare cosa permette F1 25; regole dichiarate; misura dell'effetto prima e dopo un cambio) insieme alla **confrontabilità dei riferimenti** (quando un riferimento di un'altra auto, con altri aiuti o assetto, o importato, è davvero confrontabile e cosa dire quando non lo è; oggi le differenze si elencano soltanto).
 2. Provare il coach dal vivo con `muretto run`, `save_recording = true`, voce e modello veri.
 3. Verificare la fase C (almeno 10 giri con la stessa mescola, gentili e aggressivi) con `muretto coach tyres`, e la fase D (annotando dove si preme il tasto della modalità sorpasso) con `muretto coach energy`; ritarare `TyreLimits` e le soglie di `energy.py` se serve.
 
 **Dubbi aperti**:
 
-- (Risolto per i tempi, decisione 4) Fantasma della prova a tempo (dati della registrazione di Spa, 1/12): il pacchetto TimeTrial dà il rivale (auto 11, 1:45.337, settori 31.190, 45.279, 28.866, con i suoi aiuti) e il proprio record; LapData arriva solo per l'auto del pilota, quindi il fantasma non ha distanza sul giro. CarTelemetry manda velocità per le auto 3 e 11 a tratti. Con i soli settori il confronto è per settore, non per curva.
+- (Risolto il 2/12, vedi "Fatto (fantasma)") Fantasma della prova a tempo: la nota del 1/12 ("LapData arriva solo per l'auto del pilota, il fantasma non ha distanza sul giro") era sbagliata. LapData, CarTelemetry e Motion arrivano per l'auto del rivale; il costruttore dei giri scartava quell'auto perché il suo LapData dice `result_status` 0 (come uno slot vuoto) e `driver_status` 0 o 1.
 
 - Col tool calling: oltre a "dove perdo tempo" e "dettaglio curva N", proporre a Filippo uno strumento "dove consumo le gomme" che legge le scoperte `tyres` (è una delle tre domande del criterio della fase F).
 
 - Formato UDP 2026 (Season Pack): ha dimensioni diverse quasi ovunque e muretto legge solo il 2025. Secondo EA chi non ha mai giocato a F1 25 prima riceve il 2026 in automatico: se è il caso dell'amico, muretto da lui non legge nulla. Riguarda le aree 1 e 7.
-- Prove a tempo: nella registrazione di Spa da controllare se il gioco manda i dati dell'auto fantasma. `PacketTimeTrial` è letto ma non ancora usato.
 - Quanto parla il coach in gara (fase F).
 
 **Richieste ad altre aree**:

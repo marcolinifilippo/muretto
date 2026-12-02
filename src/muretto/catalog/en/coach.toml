@@ -118,3 +118,9 @@ variants = [
     "Turn {corner}, you lose {loss_s:.1f}.",
     "{loss_s:.1f} lost in turn {corner}.",
 ]
+
+# The time trial ghost is faster than the reference: nothing changes unless the driver says so.
+[coach.ghost_faster]
+variants = [
+    "The ghost of {driver} does {lap_time}, faster than your reference. Want it as the reference? Say so from the terminal.",
+]

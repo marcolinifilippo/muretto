@@ -44,7 +44,7 @@ Ascolto delle voci attraverso Discord: non è una funzione documentata ufficialm
 
 ## Decisioni aperte
 
-- Python o programma Node di appoggio (esito della prova tecnica).
+- Nessuna: deciso Python con `discord.py` (2/12/2026, esito della prova tecnica nel Registro).
 
 ## Registro
 
@@ -72,14 +72,35 @@ Xbox con `uv run --extra discord --extra radio python -m muretto.discord.probe -
 - Nota: la sessione DAVE impiega un po' a nascere dopo l'entrata nel canale: prima di parlare
   si aspetta `can_encrypt`.
 
-**Fatto**: ramo `area/08-discord-2` (worktree `../muretto-discord2`, da `main` 5c95008; il vecchio
-`area/08-discord` è scartato). Extra `discord` in pyproject, script `src/muretto/discord/probe.py`.
+**Fatto** (ramo `area/08-discord-2`, worktree `../muretto-discord2`; il vecchio `area/08-discord` è scartato):
+- Implementazione in `src/muretto/discord/`: `output.py` (`DiscordOutput`: segue l'utente, esce con lui,
+  riconnessione con attese crescenti, ripiego sull'uscita locale con un solo avviso nel log e un
+  avviso quando torna), `backend.py` (l'unico file che importa `discord.py`), `dave.py` (la
+  correzione DAVE, solo per `discord.py` 2.7), `audio.py` (PCM a 48 kHz stereo, con cache),
+  `config.py` (`[discord]`: `token`, `guild_id`, `user_id`), `probe.py` (diagnostica a mano).
+- Cablaggio, tre modifiche minime nell'area 3: `AudioConfig` accetta `output = "discord"`,
+  `radio/__init__.py` costruisce l'uscita Discord con ripiego, `RadioModule` chiama `start()` e
+  `close()` dell'uscita se li ha.
+- Extra `discord = ["discord.py[voice]>=2.7,<2.8"]`; nessun intent privilegiato. Config esempio con
+  il campo vuoto, `docs/guida-discord.md`, `docs/SOURCES.md`.
+- Verifica: `uv run pytest tests/discord tests/radio` (31 test con un client finto, senza Discord) e
+  la suite intera (1574 test) più `ruff check` e `ruff format --check`. A mano su Discord vero:
+  `uv run --extra discord --extra radio python -m muretto.discord.probe --skip-local`.
+- Un problema di setup (chiavi mancanti, libreria o Opus assenti) non ferma la radio: errore chiaro
+  nel log e uscita locale.
 
-**Da fare**: implementazione `discord` di `AudioOutput` (con la correzione DAVE isolata e `discord.py`
-bloccato a una versione provata), `[discord]` in config e `config.example.toml` (token vuoto),
-ripiego su `local`, test con client finto, `docs/guida-discord.md`. Segnalare il difetto a
-`discord.py` (issue su GitHub), se non già noto.
+**Da fare**:
+1. Provare `muretto run` con `output = "discord"` in una gara vera (o una registrazione) dalla
+   Xbox: l'amico con il bot silenziato non deve sentirlo. Il "Fatto quando" della scheda si chiude
+   solo dopo.
+2. Aggiornare `config.toml` di Filippo: le chiavi del vecchio ramo (`bot_token`, `channel_id`) ora
+   sono `token`, `guild_id`, `user_id` (le vecchie sono rifiutate con un errore che elenca quelle valide).
+3. Segnalare a `discord.py` il difetto delle transizioni DAVE (issue su GitHub, a nome di Filippo);
+   quando lo correggono, togliere `dave.py` e il limite `<2.8`.
+4. La parte `backend.py` non ha test automatici (servirebbe Discord): se si rompe, la prova a mano
+   dice dove.
 
-**Dubbi aperti**: come tenere la correzione DAVE (vedi sopra).
+**Dubbi aperti**: nessuno. Il ritardo percepito fino alle cuffie della Xbox non è misurabile dal Mac:
+lato invio il bot aggiunge circa 20-25 ms (uscita locale: circa 258 ms).
 
-**Richieste ad altre aree**: nessuna.
+**Richieste ad altre aree**: nessuna. Area 3: segnalate le tre modifiche sopra, da rivedere.

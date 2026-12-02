@@ -718,7 +718,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "aiohttp", marker = "extra == 'dashboard'", specifier = ">=3.10" },
-    { name = "discord-py", extras = ["voice"], marker = "extra == 'discord'", specifier = ">=2.7" },
+    { name = "discord-py", extras = ["voice"], marker = "extra == 'discord'", specifier = ">=2.7,<2.8" },
     { name = "sounddevice", marker = "extra == 'conversation'", specifier = ">=0.5" },
     { name = "sounddevice", marker = "extra == 'radio'", specifier = ">=0.5" },
 ]

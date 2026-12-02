@@ -102,6 +102,28 @@ def read_settings(path: Path) -> dict[str, Any]:
     }
 
 
+def patch_dave_transitions() -> None:
+    """Experiment: discord.py 2.7.1 never tells davey about a transition.
+
+    davey documents ``prepare_transition`` after a welcome/commit and ``execute_transition``
+    when the server says so; without them the session may stay not ready.
+    """
+    from discord.voice_state import VoiceConnectionState
+
+    original = VoiceConnectionState._execute_transition
+
+    async def patched(self: Any, transition_id: int) -> None:
+        version = self.dave_pending_transitions.get(transition_id)
+        session = self.dave_session
+        if session is not None and version is not None:
+            session.prepare_transition(transition_id, version)
+            executed = session.execute_transition(transition_id)
+            print(f"davey execute_transition({transition_id}) -> {executed}")
+        await original(self, transition_id)
+
+    VoiceConnectionState._execute_transition = patched  # type: ignore[method-assign]
+
+
 def synthesize(text: str) -> Any:
     from muretto.radio.speech import system_voice
 
@@ -161,6 +183,12 @@ async def run(settings: dict[str, Any], clip: Any, skip_local: bool) -> int:
         await client.close()
         return 1
     print(f"found you in voice channel {channel.name!r}")
+    perms = channel.permissions_for(guild.me)
+    print(f"bot permissions here: connect={perms.connect} speak={perms.speak}")
+    if not perms.speak:
+        print("FAIL: the bot lacks the Speak permission on this channel")
+        await client.close()
+        return 1
 
     pcm = to_discord_pcm(clip.pcm, clip.sample_rate_hz, clip.channels)
     first_frame: list[float] = []
@@ -177,6 +205,28 @@ async def run(settings: dict[str, Any], clip: Any, skip_local: bool) -> int:
         t = time.perf_counter()
         voice = await channel.connect(timeout=30, reconnect=False)
         print(f"voice connected in {time.perf_counter() - t:.2f} s")
+        # Until the DAVE (end-to-end encryption) session is ready discord.py sends the
+        # frames unencrypted and Discord drops them: wait for it before speaking.
+        connection = getattr(voice, "_connection", None)  # private, probe only
+        t = time.perf_counter()
+        while connection is not None and not connection.can_encrypt:
+            if time.perf_counter() - t > 10:
+                break
+            await asyncio.sleep(0.05)
+        if connection is not None:
+            session = connection.dave_session
+            print(
+                f"DAVE after {time.perf_counter() - t:.2f} s: "
+                f"protocol_version={connection.dave_protocol_version} "
+                f"session={'yes' if session else 'no'} "
+                f"ready={getattr(session, 'ready', None)} "
+                f"status={getattr(session, 'status', None)} "
+                f"epoch={getattr(session, 'epoch', None)} "
+                f"can_encrypt={connection.can_encrypt} "
+                f"mode={connection.mode}"
+            )
+            if session is not None:
+                print(f"privacy code: {getattr(session, 'voice_privacy_code', None)!r}")
         done = asyncio.Event()
         loop = asyncio.get_running_loop()
         t_play = time.perf_counter()
@@ -209,8 +259,40 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Discord voice probe (area 8)")
     parser.add_argument("--config", type=Path, default=Path("config.toml"))
     parser.add_argument("--text", default=PHRASE_IT)
+    parser.add_argument("--debug", action="store_true", help="log the DAVE handshake lines")
+    parser.add_argument(
+        "--dave-fix",
+        action="store_true",
+        help="experiment: also call davey's prepare/execute_transition (discord.py 2.7.1 does not)",
+    )
     parser.add_argument("--skip-local", action="store_true", help="do not play locally after")
     args = parser.parse_args()
+    if args.debug:
+        import logging
+
+        class DaveOnly(logging.Filter):
+            """Pass only short DAVE/MLS lines: the gateway's debug log can carry the token."""
+
+            KEYWORDS = ("dave", "mls", "epoch", "transition", "commit", "welcome", "proposal")
+
+            def filter(self, record: logging.LogRecord) -> bool:
+                text = record.getMessage()
+                return (
+                    len(text) < 300
+                    and "token" not in text.lower()
+                    and any(word in text.lower() for word in self.KEYWORDS)
+                )
+
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(name)s %(message)s"))
+        handler.addFilter(DaveOnly())
+        for name in ("discord.gateway", "discord.voice_state", "discord.voice_client"):
+            logger = logging.getLogger(name)
+            logger.addHandler(handler)
+            logger.setLevel(logging.DEBUG)
+            logger.propagate = False  # keep the unfiltered lines away from other handlers
+    if args.dave_fix:
+        patch_dave_transitions()
     settings = read_settings(args.config)
     raise SystemExit(asyncio.run(run(settings, synthesize(args.text), args.skip_local)))
 

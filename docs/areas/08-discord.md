@@ -56,18 +56,30 @@ esce quando esce lui, si riconnette; se Discord non risponde ripiega su `local` 
 log. Audio PCM 48 kHz stereo verso `discord.PCMAudio`, niente ffmpeg; Opus con `brew install opus`
 (errore chiaro se manca). Il token solo in `config.toml`, mai nei log.
 
+**Esito della prova tecnica (2/12/2026): funziona.** Filippo ha sentito il bot in cuffia dalla
+Xbox con `uv run --extra discord --extra radio python -m muretto.discord.probe --dave-fix`.
+- Libreria: `discord.py 2.7.1` + `davey 0.2.0` + `pynacl`, libopus da brew. Python, niente Node.
+- Senza correzione non si sente: `discord.py` 2.7.1 non chiama `prepare_transition` e
+  `execute_transition` di `davey`, la sessione DAVE resta `ready=False` e i frame partono in chiaro
+  (Discord li scarta, l'anello "sta parlando" si accende lo stesso). Il bot è in canale, l'handshake
+  MLS arriva in fondo, ma non c'è cifratura.
+- Correzione provata (`patch_dave_transitions` in `probe.py`): avvolgere il metodo privato
+  `VoiceConnectionState._execute_transition` e chiamare le due funzioni di `davey`. Fragile: tocca
+  un metodo privato. Va isolata, con un limite di versione e un controllo.
+- Tempi misurati lato Mac: connessione vocale 0,5-1,1 s; da `play()` al primo frame 1-3 ms;
+  sovraccarico del bot ~20-25 ms sulla durata della frase (uscita locale: ~258 ms); giro del
+  websocket vocale 20-60 ms. Il ritardo percepito fino alle cuffie della Xbox non è misurabile dal Mac.
+- Nota: la sessione DAVE impiega un po' a nascere dopo l'entrata nel canale: prima di parlare
+  si aspetta `can_encrypt`.
+
 **Fatto**: ramo `area/08-discord-2` (worktree `../muretto-discord2`, da `main` 5c95008; il vecchio
-`area/08-discord` è scartato). Installazione verificata: `discord.py 2.7.1` porta `davey 0.2.0` e
-`pynacl`; libopus c'è in `/opt/homebrew/lib`. Script di prova `src/muretto/discord/probe.py`
-(usa la stessa voce della radio, ricampiona a 48 kHz stereo, stampa i tempi). Non ancora
-provato contro Discord vero.
+`area/08-discord` è scartato). Extra `discord` in pyproject, script `src/muretto/discord/probe.py`.
 
-**Da fare**:
-1. Lanciare la prova dal vivo (Filippo) e scriverne qui l'esito: funziona o no, ritardo.
-2. Se funziona: implementazione `discord` di `AudioOutput`, `[discord]` in config e
-   `config.example.toml` (token vuoto), test con client finto, `docs/guida-discord.md`.
+**Da fare**: implementazione `discord` di `AudioOutput` (con la correzione DAVE isolata e `discord.py`
+bloccato a una versione provata), `[discord]` in config e `config.example.toml` (token vuoto),
+ripiego su `local`, test con client finto, `docs/guida-discord.md`. Segnalare il difetto a
+`discord.py` (issue su GitHub), se non già noto.
 
-**Dubbi aperti**: il ritardo percepito (Discord → Xbox) non è misurabile dal Mac: la prova stampa
-i tempi lato invio e il giro del websocket vocale; il resto lo giudica l'orecchio di Filippo.
+**Dubbi aperti**: come tenere la correzione DAVE (vedi sopra).
 
 **Richieste ad altre aree**: nessuna.

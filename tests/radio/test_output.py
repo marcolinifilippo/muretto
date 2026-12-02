@@ -161,8 +161,12 @@ def test_open_failure_is_reported() -> None:
 def test_audio_config() -> None:
     raw = {"audio": {"output_device": "AirPods"}}
     assert Config(path=None, raw=raw).section("audio", AudioConfig).output_device == "AirPods"
+    assert (
+        Config(path=None, raw={"audio": {"output": "discord"}}).section("audio", AudioConfig).output
+        == "discord"
+    )
     with pytest.raises(ConfigError):
-        Config(path=None, raw={"audio": {"output": "discord"}}).section("audio", AudioConfig)
+        Config(path=None, raw={"audio": {"output": "bluetooth"}}).section("audio", AudioConfig)
 
 
 def test_devices_command(monkeypatch, capsys) -> None:

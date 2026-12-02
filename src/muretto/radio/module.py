@@ -97,6 +97,10 @@ class RadioModule:
             SESSION_ENDED: self.on_session_ended,
         }
         self._unsubscribe = [self._bus.subscribe(t, h) for t, h in handlers.items()]
+        # An output that connects to something (the Discord one) has start() and close().
+        opener = getattr(self._output, "start", None)
+        if callable(opener):
+            opener()
         self._task = asyncio.create_task(self._run(), name="radio")
 
     async def stop(self) -> None:
@@ -109,6 +113,9 @@ class RadioModule:
             with contextlib.suppress(asyncio.CancelledError):
                 await self._task
             self._task = None
+        closer = getattr(self._output, "close", None)
+        if callable(closer):
+            await asyncio.to_thread(closer)
 
     # --- bus handlers (quick, never block) --------------------------------
 

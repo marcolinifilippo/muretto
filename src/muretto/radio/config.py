@@ -82,15 +82,16 @@ class RadioConfig:
 class AudioConfig:
     """The ``[audio]`` section: where the engineer's voice comes out."""
 
-    # "local" (a device of this computer). "discord" arrives with area 8.
+    # "local" (a device of this computer) or "discord" (a bot speaks in your voice channel, see
+    # docs/guida-discord.md; the local output is the fallback).
     output: str = "local"
     # Output device by name, or a unique part of it ("AirPods"). Empty: system default.
     # "muretto audio devices" lists them.
     output_device: str = ""
 
     def __post_init__(self) -> None:
-        if self.output not in ("local",):
-            raise ValueError(f"output must be 'local', not {self.output!r}")
+        if self.output not in ("local", "discord"):
+            raise ValueError(f"output must be 'local' or 'discord', not {self.output!r}")
 
 
 def build_speech(radio: RadioConfig, lang: str):

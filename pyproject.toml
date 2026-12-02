@@ -17,7 +17,7 @@ radio = ["sounddevice>=0.5"]
 conversation = ["sounddevice>=0.5"]
 dashboard = ["aiohttp>=3.10"]
 report = []
-discord = []
+discord = ["discord.py[voice]>=2.7"]
 
 [project.scripts]
 muretto = "muretto.cli:main"

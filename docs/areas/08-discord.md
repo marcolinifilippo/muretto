@@ -48,10 +48,26 @@ Ascolto delle voci attraverso Discord: non è una funzione documentata ufficialm
 
 ## Registro
 
-**Fatto**: niente ancora.
+**Decisioni di Filippo (2/12/2026)**: solo per lui (Xbox + Mac); extra opzionale `discord` in
+pyproject, la guida Windows non cambia. Python con `discord.py >= 2.7` (DAVE via `davey`), niente
+Node. Il bot parla soltanto. `AudioOutput` `discord` selezionabile in `[audio] output`; `[discord]`
+con `token`, `guild_id`, `user_id`: il bot entra nel canale dove si trova `user_id`, lo segue,
+esce quando esce lui, si riconnette; se Discord non risponde ripiega su `local` con un avviso nel
+log. Audio PCM 48 kHz stereo verso `discord.PCMAudio`, niente ffmpeg; Opus con `brew install opus`
+(errore chiaro se manca). Il token solo in `config.toml`, mai nei log.
 
-**Da fare**: prova tecnica.
+**Fatto**: ramo `area/08-discord-2` (worktree `../muretto-discord2`, da `main` 5c95008; il vecchio
+`area/08-discord` è scartato). Installazione verificata: `discord.py 2.7.1` porta `davey 0.2.0` e
+`pynacl`; libopus c'è in `/opt/homebrew/lib`. Script di prova `src/muretto/discord/probe.py`
+(usa la stessa voce della radio, ricampiona a 48 kHz stereo, stampa i tempi). Non ancora
+provato contro Discord vero.
 
-**Dubbi aperti**: nessuno.
+**Da fare**:
+1. Lanciare la prova dal vivo (Filippo) e scriverne qui l'esito: funziona o no, ritardo.
+2. Se funziona: implementazione `discord` di `AudioOutput`, `[discord]` in config e
+   `config.example.toml` (token vuoto), test con client finto, `docs/guida-discord.md`.
+
+**Dubbi aperti**: il ritardo percepito (Discord → Xbox) non è misurabile dal Mac: la prova stampa
+i tempi lato invio e il giro del websocket vocale; il resto lo giudica l'orecchio di Filippo.
 
 **Richieste ad altre aree**: nessuna.

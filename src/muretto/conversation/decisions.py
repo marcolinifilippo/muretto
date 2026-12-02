@@ -181,7 +181,10 @@ def game_strategy(state: RaceState, args: dict[str, Any] | None = None) -> dict[
             "rejoin_position": session.pit_rejoin_position,
         }
     else:
-        out["note"] = "the game gives no pit window now (none planned, or already stopped)"
+        out["note"] = (
+            "the game gives no pit window now (none planned, or already stopped): "
+            "anything in muretto_plan is the plan of the rules, not the game's"
+        )
     sets = player.tyre_sets
     if sets is None:
         out["recommended_sets"] = None

@@ -119,3 +119,18 @@ Lavoro nel worktree `../muretto-conversazione`, ramo `area/04-conversazione` (pa
 
 - Fatte: `radio.control` e anti-ripetizione (area 3, ramo `area/03-radio-control`) e `strategy_options` (area 2, ramo `area/02-strategia-opzioni`), tutti e due uniti in questo ramo il 15/11. Vanno uniti a `main` prima o insieme a questo.
 
+- **Correzioni del 2/12/2026 (ramo `fix/domande`, PR #20)**, dalle decisioni di Filippo dopo le sessioni di Las Vegas e Losail del 1/12:
+  - Niente più risposte a parole chiave: tolti `local.py` e `lookup.py` e le frasi del catalogo collegate. Ogni domanda va al modello con gli strumenti; "ripeti", "silenzio", "parla di meno/più" sono lo strumento `radio_control` (dopo di lui il modello non parla: `llm.SILENT_TOOLS`). Senza rete solo "non riesco a collegarmi".
+  - Se la prima frase dice "non ho il dato" senza aver chiamato uno strumento, la domanda si rifà con `tool_choice=required` (`llm.LACKS_DATA`).
+  - Quota: istruzioni e strumenti uguali a ogni domanda e in testa, dati di gara in fondo (`module.build_messages`). `muretto ask eval` stampa token per domanda e token presi dalla cache. Prima (Qwen su Groq): circa 3.550 senza strumenti, 7.300-9.500 con un giro di strumenti. Dopo: circa 3.700 e 7.500, con circa 2.000 per giro dalla cache. Il totale lordo scende poco; **non verificato** se Groq conti i token in cache nel limite di 8.000 al minuto. Nell'eval completa (81 casi) la media è stata 7.660 token e Qwen ha preso molti 429, con il fallback `openai/gpt-oss-120b` (ora predefinito, `PROVIDER_DEFAULTS`) a rispondere.
+  - Decisioni del pilota: strumento `compare_options` (`conversation/decisions.py`): piano delle regole, alternativa (mescola, sosta prima o ora, nessuna sosta) con secondi persi, usura a fine gara, posizione al rientro, distacco dalle auto vicine. Le istruzioni vietano "segui il piano".
+  - Strategia del gioco: `core:` ha `SessionInfo.pit_window_ideal_lap`, `pit_window_latest_lap`, `pit_rejoin_position` e `TyreSet.recommended`; strumento `game_strategy` con il confronto con il piano. Verifica sulle registrazioni: `20261201-193705` è una prova a tempo a Monaco, tutti zeri; in quella di Silverstone del 14/11 la finestra va 6-12, 5-10, poi 0 dopo la sosta, rientro P20. **Da fare con la registrazione di Filippo**: cambiare la strategia nel menu e confrontare cosa cambia nei pacchetti Session e TyreSets (`recommended_session`).
+  - Piano soste stabile (area 2, `strategy/planning.py`, evento `pit.plan_why`): il piano cambia solo se non regge più o se un altro è più veloce di almeno 2 s (4 s nei 3 giri dopo un cambio); un cambio piccolo si segue in silenzio, uno grande si dice con il motivo. Conversazione e riassunto leggono lo stesso piano.
+  - Eval: 81 casi (quelli del 1/12 inclusi), `--match` per sceglierne alcuni, `--pause` per il limite di Groq. Ultima passata sui casi falliti: 16 su 23. **Ancora falliti**: "distacco dal primo" in qualifica (risposta senza nome), "se piove... intermedie" (non nomina le intermedie), "come sono andate le qualifiche" e "ho messo le medie..." (risposta vuota di gpt-oss dopo il 429 di Qwen), "ma le medie mi durano 10 giri" e "previsioni, Matteo?" (strumento sbagliato, gpt-oss). Quasi tutti con il modello di riserva perché Qwen era al limite: da rifare con più pausa.
+  - **Non provato**: tasto e microfono veri, tempi di risposta in gara, domande ravvicinate (rischio 429).
+
+**Da fare (2/12)**
+
+1. Registrare una gara cambiando la strategia nel menu e leggere i campi del gioco (punto 4).
+2. Rifare l'eval completa con pause lunghe e, se serve, ridurre ancora strumenti e riassunto (token per domanda).
+3. Area 9: la scheda dice ancora "risposte locali senza modello" per il coach; non esistono più.

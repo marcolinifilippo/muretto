@@ -63,7 +63,8 @@ def _display(car: CarState) -> str:
 def _rival(label: str, car: CarState, gap: str) -> str:
     name = _display(car)
     stops = UNKNOWN if car.pit_stops is None else str(car.pit_stops)
-    line = f"{label}: P{car.position} {name}, gap {gap}, tyres {_tyres(car, wear=False)}, stops {stops}"
+    tyres = _tyres(car, wear=False)
+    line = f"{label}: P{car.position} {name}, gap {gap}, tyres {tyres}, stops {stops}"
     if car.pit_status is not None and car.pit_status.value != "none":
         line += f", now {car.pit_status.value}"
     return line

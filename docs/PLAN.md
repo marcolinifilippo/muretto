@@ -126,7 +126,7 @@ Poi proponimi un piano di lavoro a passi e aspetta il mio via prima di scrivere 
 
 | Rischio | Contromisura |
 |---|---|
-| I piani gratuiti delle API cambiano o si esauriscono | Catena di riserva tra fornitori, risposte locali per le domande più comuni, regole che non dipendono dal modello |
+| I piani gratuiti delle API cambiano o si esauriscono | Catena di riserva tra fornitori e un secondo modello Groq, regole che non dipendono dal modello (dal 2/12 non ci sono più risposte locali: ogni domanda passa dal modello) |
 | Voce italiana poco naturale o lenta | Prova comparativa tra motori nell'area 3 prima di scegliere |
 | Il microfono del Mac sente male a distanza | Provarlo subito nell'area 4. Riserva: auricolare con microfono collegato al Mac |
 | Pacchetti persi sul Wi-Fi tra Xbox e Mac | Lo stato tollera buchi. Se serve, cavo di rete o frequenza di invio più bassa |

@@ -110,11 +110,11 @@ low_priority_reserve = 2
 
 Hold the talk button (UDP Action 1, see Game settings), ask, let go. A short beep tells you the engineer is listening and another that it stopped. If the game loses the release of the button, listening stops by itself after 15 seconds.
 
-- **Common questions are answered from the race data**, without a language model: gap ahead, behind and to the leader, position, tyres, fuel, weather, laps done and to go, your sectors and last and best lap, the fastest lap, the position, tyres and gap of any driver you name, how long the tyres will last, the full damage report (also "the wing is intact"), and, under a safety car, whether a stop pays and where you would rejoin (an estimate).
-- **What you say is cleaned before it is used**: Whisper is told the language, the drivers of the session and the words of the sport (ERS, DRS, safety car...), names are matched to the drivers present, and a recording with no voice, a plain "thanks" or a cut-off sentence gets no model call (a cut-off sentence gets "say it again").
-- **Reasoning goes to the model**: a question with "if", "so" or "why" ("quindi non mi fermo se l'ala è rotta?") is never a lookup. A lookup that has no data also goes to the model. In qualifying the gaps come from the best laps, and you can ask for a team ("i piloti della Haas"). `[driver] name` and `teammate_name` set what the engineer calls you and the teammate the game names "Utente".
-- **Radio commands**: "ripeti" (repeat the last call), "silenzio radio" and "riattiva la radio", "parla di meno" and "parla di più".
-- **Everything else goes to a language model**, with a short summary of the race. Strategy questions ("posso mettere le hard?") are answered with the strategy rules' own numbers, given as estimates: the model explains them, it does not compute them.
+- **Every question goes to a language model**, which has a short summary of the race and a set of tools to read the rest: any driver or team, laps and sectors, the fastest times, damage, weather, energy and ERS, the pit plan and the game's own strategy. The model asks the tool for any figure the summary does not have, and says so when even the tool has none. There are no keyword answers: the code calculates, the model only talks.
+- **What you say is cleaned before it is used**: Whisper is told the language, the drivers of the session and the words of the sport (ERS, DRS, safety car...), names are matched to the drivers present, and a recording with no voice, a plain "thanks" or a cut-off sentence gets no model call (a cut-off sentence gets "say it again"). In qualifying the gaps come from the best laps, and you can ask for a team ("i piloti della Haas"). `[driver] name` and `teammate_name` set what the engineer calls you and the teammate the game names "Utente".
+- **Radio commands** are a tool too: "ripeti" (repeat the last call), "silenzio radio" and "riattiva la radio", "parla di meno" and "parla di più".
+- **Your own decisions** ("mettiamo le dure", "mi fermo ora per l'undercut", "ho messo le medie, arriviamo in fondo?") are neither accepted nor rejected: the engineer gives the numbers of the alternative, as estimates of the race model: seconds lost against the plan, tyre wear at the flag, where you would rejoin, the gap to the car you would undercut. The model explains these numbers, it does not compute them.
+- **The pit plan does not change its mind** for a lap or a second: it moves when it no longer works or another is clearly quicker, and then it says why. The engineer can also compare it with the pit window and the tyre sets the game itself suggests.
 
 ### Setting it up
 
@@ -126,7 +126,7 @@ model = "qwen/qwen3.8-27b"
 api_key = "your key"
 ```
 
-A second Groq model can take over when the first one is slow or fails: add `fallback_model = "openai/gpt-oss-120b"` and `fallback_reasoning_effort = "low"` to the same table. The same key is used to turn your voice into text. Free models and their limits change often: `muretto ask eval --provider groq --model NAME` compares them on the test questions and prints the limits Groq reports. With the free plan in November 2026, Groq allowed 1000 requests a day.
+A second Groq model, `openai/gpt-oss-120b`, takes over by itself when the first one is slow or fails (set `fallback_model = ""` to turn it off, or name another). The same key is used to turn your voice into text. Free models and their limits change often: `muretto ask eval --provider groq --model NAME` compares them on the test questions and prints the limits Groq reports. With the free plan in November 2026, Groq allowed 1000 requests a day.
 
 Check the microphone with `muretto mic devices` and `muretto mic test`, and pick one by name with `input_device` in `[conversation]`.
 
@@ -135,9 +135,9 @@ Check the microphone with `muretto mic devices` and `muretto mic test`, and pick
 Only for a question you ask with the button:
 
 - **The audio of your question** goes to Groq, which turns it into text.
-- **The text of the question** goes to the language model, with **a summary of the race** (session, your position, gaps, tyres, fuel, damage, the cars around you, the strategy plan), the last few radio calls and your last few questions and answers.
+- **The text of the question** goes to the language model, with **a summary of the race** (session, your position, gaps, tyres, fuel, damage, the cars around you, the strategy plan), and the answers of the tools it asks for, the last few radio calls and your last few questions and answers.
 
-Nothing else is sent: no raw telemetry, no recording, no audio when the button is not held. While `muretto run` is going the system shows the microphone as in use: it stays open so that it never has to be reopened in a race, but only the audio between pressing and releasing the button is kept. Your API keys stay in `config.toml`. Common questions and radio commands still need the transcription, so **without internet you cannot ask questions**; the engineer says it cannot connect, and all the automatic radio calls keep working.
+Nothing else is sent: no raw telemetry, no recording, no audio when the button is not held. While `muretto run` is going the system shows the microphone as in use: it stays open so that it never has to be reopened in a race, but only the audio between pressing and releasing the button is kept. Your API keys stay in `config.toml`. Every question needs the transcription and the model, so **without internet you cannot ask questions**; the engineer says it cannot connect, and all the automatic radio calls keep working.
 
 ## Recording a session
 

@@ -40,7 +40,18 @@ class _Skip(Exception):
 
 
 ToolRunner = Callable[[str, dict[str, Any]], Any]
+# Tools that do the whole job: after them the model has nothing to say (the radio confirms a
+# command by itself), so no further request is made and nothing is spoken.
+SILENT_TOOLS = frozenset({"radio_control"})
 MAX_TOOL_ROUNDS = 3  # rounds of tool calls before the model must answer in words
+
+# A first sentence saying the data is missing, from a model that asked no tool: the
+# tools are asked again, this time it has to call one before it may say so.
+LACKS_DATA = re.compile(
+    r"\bnon\s+(?:ho|dispongo|abbiamo|so|riesco|conosco|risulta)\b|\bnon\s+\S+\s+disponibil|"
+    r"\b(?:i|we)\s+(?:do\s*n[o']?t|don't|do not)\s+have\b|\bno\s+data\b",
+    re.IGNORECASE,
+)
 
 
 @dataclass(slots=True)
@@ -66,6 +77,13 @@ class Chunk:
     provider: str
 
 
+class _Tokens(list):
+    """Totals reported by one response, and how much of the prompt the provider cached."""
+
+    cached: int = 0
+    prompt: int = 0
+
+
 class ChainClient:
     """``LLMClient`` over a list of providers, tried in order."""
 
@@ -82,6 +100,9 @@ class ChainClient:
         self._open = opener or urllib.request.urlopen
         self.last_provider: str | None = None
         self.last_tools: list[str] = []  # the tools the model called for the latest answer
+        self.last_tokens = 0  # tokens of the latest question, all rounds of tool calls
+        self.last_prompt_tokens = 0  # of those, the prompt (all rounds)
+        self.last_cached_tokens = 0  # of the prompt, what the provider took from its cache
 
     @property
     def providers(self) -> list[str]:
@@ -104,6 +125,9 @@ class ChainClient:
         reasons: list[str] = []
         all_offline = True
         self.last_tools = []
+        self.last_tokens = 0
+        self.last_prompt_tokens = 0
+        self.last_cached_tokens = 0
         for provider in self._providers:
             try:
                 pieces = self._answer(provider, messages, max_tokens, tools, run_tool)
@@ -129,10 +153,19 @@ class ChainClient:
         """Rounds of tool calls, then the text of the answer (ready for its first piece)."""
         history = list(messages)
         self.last_tools = []
+        choice = "auto"
         for round_number in range(MAX_TOOL_ROUNDS + 1):
             offered = tools if tools and run_tool and round_number < MAX_TOOL_ROUNDS else None
-            started = self._start(provider, history, max_tokens, offered)
+            started = self._start(provider, history, max_tokens, offered, choice)
+            choice = "auto"
             if not started.calls:
+                if offered and not self.last_tools:
+                    checked = _unless_lacking(started.pieces)
+                    if checked is None:
+                        log.info("Model said it lacks the data without the tools: asked again")
+                        choice = "required"
+                        continue
+                    return checked
                 return started.pieces
             history.append(
                 {
@@ -148,8 +181,13 @@ class ChainClient:
                     ],
                 }
             )
+            done: set[tuple[str, str]] = set()
             for call in started.calls:
-                result = self._run(run_tool, call)
+                if (call.name, call.arguments) in done:  # the same call twice in one round
+                    result = {"done": "already"}
+                else:
+                    done.add((call.name, call.arguments))
+                    result = self._run(run_tool, call)
                 self.last_tools.append(call.name)
                 history.append(
                     {
@@ -158,6 +196,8 @@ class ChainClient:
                         "content": json.dumps(result, ensure_ascii=False, default=str),
                     }
                 )
+            if all(call.name in SILENT_TOOLS for call in started.calls):
+                return iter(())
         raise _Skip("too many tool rounds")
 
     @staticmethod
@@ -179,6 +219,7 @@ class ChainClient:
         messages: list[dict[str, Any]],
         max_tokens: int,
         tools: list[dict[str, Any]] | None = None,
+        tool_choice: str = "auto",
     ) -> _Started:
         """Open the stream and wait for the first piece or the tool calls; the rest is lazy."""
         body: dict[str, Any] = {
@@ -191,7 +232,7 @@ class ChainClient:
         }
         if tools:
             body["tools"] = tools
-            body["tool_choice"] = "auto"
+            body["tool_choice"] = tool_choice
         if provider.reasoning_effort:
             body["reasoning_effort"] = provider.reasoning_effort
         headers = {"Content-Type": "application/json", "User-Agent": "muretto"}
@@ -213,7 +254,7 @@ class ChainClient:
         except (urllib.error.URLError, OSError) as exc:
             raise _Skip(f"unreachable ({exc})", offline=True) from exc
         events = _events(response)
-        tokens: list[int] = []
+        tokens = _Tokens()
         calls: dict[int, _Call] = {}
         try:
             first = _first_text(events, tokens, calls)
@@ -225,14 +266,14 @@ class ChainClient:
             raise _Skip(f"broken answer ({exc})") from exc
         if first is None:
             response.close()
-            self._record(provider, response.headers, sum(tokens))
+            self._record(provider, response.headers, sum(tokens), tokens.cached, tokens.prompt)
             if calls:
                 return _Started([c for _, c in sorted(calls.items())], iter(()))
             raise _Skip("empty answer")
         return _Started([], self._rest(provider, response, events, first, tokens))
 
     def _rest(
-        self, provider: Provider, response: Any, events: Iterator[dict], first: str, tokens: list
+        self, provider: Provider, response: Any, events: Iterator[dict], first: str, tokens: _Tokens
     ) -> Iterator[str]:
         try:
             yield first
@@ -244,9 +285,14 @@ class ChainClient:
             log.warning("llm %s: answer cut short: %s", provider.label, exc)
         finally:
             response.close()
-            self._record(provider, response.headers, sum(tokens))
+            self._record(provider, response.headers, sum(tokens), tokens.cached, tokens.prompt)
 
-    def _record(self, provider: Provider, headers: Any, tokens: int) -> None:
+    def _record(
+        self, provider: Provider, headers: Any, tokens: int, cached: int = 0, prompt: int = 0
+    ) -> None:
+        self.last_tokens += tokens
+        self.last_prompt_tokens += prompt
+        self.last_cached_tokens += cached
         if self._usage is None:
             return
         limit = _header_int(headers, "x-ratelimit-limit-requests")
@@ -292,6 +338,12 @@ def _event_text(event: dict, tokens: list[int]) -> str:
     usage = event.get("usage")
     if isinstance(usage, dict) and isinstance(usage.get("total_tokens"), int):
         tokens.append(usage["total_tokens"])
+        if isinstance(usage.get("prompt_tokens"), int) and isinstance(tokens, _Tokens):
+            tokens.prompt += usage["prompt_tokens"]
+        details = usage.get("prompt_tokens_details")
+        cached = details.get("cached_tokens") if isinstance(details, dict) else None
+        if isinstance(cached, int) and isinstance(tokens, _Tokens):
+            tokens.cached += cached
     choices = event.get("choices") or []
     if not choices:
         return ""
@@ -325,6 +377,26 @@ def _first_text(
         if text:
             return text
     return None
+
+
+def _unless_lacking(pieces: Iterator[str]) -> Iterator[str] | None:
+    """``pieces`` again, or None when its first sentence says the data is missing."""
+    held: list[str] = []
+    for piece in pieces:
+        held.append(piece)
+        if _SENTENCE_END.search("".join(held)):
+            break
+    if LACKS_DATA.search(_SENTENCE_END.split("".join(held))[0]):
+        close = getattr(pieces, "close", None)
+        if close is not None:
+            close()
+        return None
+    return _chain(held, pieces)
+
+
+def _chain(held: list[str], rest: Iterator[str]) -> Iterator[str]:
+    yield from held
+    yield from rest
 
 
 _SENTENCE_END = re.compile(r"(?<=[.!?…])\s+")

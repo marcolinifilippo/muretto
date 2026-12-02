@@ -32,8 +32,9 @@ def test_no_plan_without_wear():
 def test_brief_and_prompt_carry_the_plan():
     state = sample_race_state()
     assert "Pit plan (computed" in build_brief(state, strategy=strategy_lines(state))
-    system = build_messages("it", state, [], [], "posso mettere le hard?")[0]["content"]
-    assert "Pit plan (computed" in system and "riga" not in system.split("Race data:")[0]
+    messages = build_messages("it", state, [], [], "posso mettere le hard?")
+    assert "Pit plan (computed" in messages[-1]["content"]
+    assert "Pit plan" not in messages[0]["content"] and "riga" not in messages[0]["content"]
 
 
 def test_compound_comparison_line():
@@ -41,3 +42,21 @@ def test_compound_comparison_line():
     compare = [line for line in lines if line.startswith("Compound at the next stop")]
     assert compare and "(the plan)" in compare[0]
     assert "+" in compare[0] and "s" in compare[0]
+
+
+def test_the_plan_line_says_when_and_why_the_plan_changed():
+    from muretto.conversation.strategy_view import plan_change
+    from muretto.core.types import VisualCompound
+    from muretto.strategy.pitmodel import Plan, Stop
+    from muretto.strategy.planning import keeper
+
+    state = sample_race_state()  # lap 12
+    assert plan_change(state) is None
+    first = [Plan((Stop(5, VisualCompound.MEDIUM),), 100.0, 50.0)]
+    keeper.choose(state, first, estimate=False, wing=False)
+    assert plan_change(state) is None  # the first plan is not a change
+    later = [Plan((Stop(2, VisualCompound.HARD),), 110.0, 50.0)]
+    keeper.choose(state, later, estimate=False, wing=False)
+    changed = plan_change(state)
+    assert changed == {"since_lap": 12, "why": "the tyres no longer last for the old plan"}
+    assert "The plan changed at lap 12" in "\n".join(strategy_lines(state))

@@ -343,6 +343,9 @@ class StateBuilder:
             # The flag shown to the player: the game has no single flag for the track.
             flag=gamedata.FLAG.get(status.vehicle_fia_flags) if status else None,
             pit_speed_limit_kph=float(session.pit_speed_limit_kph) or None,
+            pit_window_ideal_lap=session.pit_window_ideal_lap or None,
+            pit_window_latest_lap=session.pit_window_latest_lap or None,
+            pit_rejoin_position=session.pit_rejoin_position or None,
             is_online=bool(session.network_game),
             packet_format=session.header.packet_format,
         )
@@ -352,6 +355,7 @@ class StateBuilder:
         packet = self._tyre_sets.get(index)
         if packet is None:
             return None
+        session_code = self._session.session_type if self._session else 0
         return tuple(
             TyreSet(
                 compound_visual=gamedata.VISUAL_COMPOUND.get(one.visual_compound),
@@ -362,6 +366,7 @@ class StateBuilder:
                 life_left_laps=one.life_left_laps,
                 usable_laps=one.usable_life_laps,
                 lap_delta_ms=one.lap_delta_ms,
+                recommended=bool(session_code) and one.recommended_session == session_code,
             )
             for number, one in enumerate(packet.sets)
             if one.actual_compound in gamedata.ACTUAL_COMPOUND  # the rest is padding

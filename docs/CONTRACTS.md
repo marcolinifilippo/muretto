@@ -34,6 +34,7 @@ Fotografia coerente della sessione, prodotta solo da `telemetry`.
 - `forecast`: lista di campioni (`minutes_ahead`, `weather`, `rain_probability_pct`, `track_temp_c`, `air_temp_c`)
 - `safety_car` (none, full, virtual, formation), `flag` (none, yellow, red, …)
 - `pit_speed_limit_kph`, `is_online`, `packet_format`
+- strategia del gioco: `pit_window_ideal_lap`, `pit_window_latest_lap` (giri di gara della finestra di sosta che il gioco indica) e `pit_rejoin_position` (dove il gioco dice che il pilota rientra). `None` quando il gioco manda 0: nessuna finestra, per esempio dopo la sosta o in una prova a tempo
 
 **CarState** (uno per vettura; `player` è la vettura del pilota)
 - identità: `index`, `driver_name`, `team`, `is_player`, `is_ai`
@@ -41,7 +42,7 @@ Fotografia coerente della sessione, prodotta solo da `telemetry`.
 - tempi: `last_lap_ms`, `best_lap_ms`, `current_lap_ms`, `sector_times_ms` (i settori già conclusi del giro in corso: zero, uno o due valori)
 - storia dei giri di ogni auto (dal pacchetto SessionHistory del gioco): `laps` (tupla di `CarLap`: `lap`, `lap_time_ms`, `sector_times_ms` a tre valori con `None` per un settore non cronometrato, `valid`, `sectors_valid`; solo i giri chiusi, dal più vecchio) e `best_sectors_ms` (il miglior tempo di ogni settore della sessione, `None` se sconosciuto). Vuoti se il gioco non dà la storia dell'auto (online un pilota può nascondere i dati). Non confondere con `RaceState.lap_history`, che è dei giri del solo pilota con usura e carburante
 - distacchi: `gap_to_leader_ms`, `gap_to_ahead_ms`
-- gomme: `compound_visual`, `compound_actual`, `tyre_age_laps`, `wear_pct`, `surface_temp_c`, `inner_temp_c` (gli ultimi tre sono `Wheels`), `tyre_damage_pct` (`Wheels`, 0 = integra), `tyre_sets` (solo `player`: i treni di gomme elencati dal gioco, un `TyreSet` ciascuno con mescola visiva e reale, `wear_pct`, `available`, `fitted`, `life_left_laps`, `usable_laps` (i giri di vita consigliati per la mescola), `lap_delta_ms`; `None` finché non è noto)
+- gomme: `compound_visual`, `compound_actual`, `tyre_age_laps`, `wear_pct`, `surface_temp_c`, `inner_temp_c` (gli ultimi tre sono `Wheels`), `tyre_damage_pct` (`Wheels`, 0 = integra), `tyre_sets` (solo `player`: i treni di gomme elencati dal gioco, un `TyreSet` ciascuno con mescola visiva e reale, `wear_pct`, `available`, `fitted`, `life_left_laps`, `usable_laps` (i giri di vita consigliati per la mescola), `lap_delta_ms`, `recommended` (il gioco segna il treno come consigliato per questo tipo di sessione: è la sua strategia); `None` finché non è noto)
 - box: `pit_status` (none, pitting, in_pit_area), `pit_stops`, `stints` (per ogni tratto un `Stint`: mescola, `start_lap`, `end_lap`, che è `None` finché il tratto è in corso)
 - carburante: `fuel_kg`, `fuel_remaining_laps`
 - energia: `ers_store_pct`, `ers_mode`, `drs_allowed`
@@ -193,6 +194,7 @@ Elenco dei `type` che le regole di `strategy` producono oggi, con la priorità e
 
 | `type` | Priorità | Chiavi di `data` |
 |---|---|---|
+| `pit.plan_why` | NORMAL | `why` |
 | `pit.plan_estimate` | NORMAL | `compound`, `lap` |
 | `pit.plan_estimate_none` | NORMAL | `finish_pct` |
 | `pit.plan_rain` | NORMAL | `minutes` |
@@ -437,6 +439,8 @@ Scoperte `tyres` (fase C, solo per i giri del pilota), dopo quelle `time`. `loss
 - 2026-12-01 (area 9, approvato da Filippo): sezione 14, scoperta `rival` per il fantasma della prova a tempo. Nessun tipo cambia.
 - 2026-12-01 (area 9, approvato da Filippo): `[telemetry]` ha la chiave `save_recording` (predefinita falsa): con `muretto run` i pacchetti grezzi si salvano anche in una registrazione in `recordings_directory`. Nessun campo esistente cambia significato.
 - 2026-12-01 (area 9, approvato da Filippo): sezione 14, scoperte `energy` e causa `less_energy` per la fase D del coach. Nessun tipo cambia.
+- 2026-12-02 (area 4, approvato da Filippo): `SessionInfo` ha tre campi nuovi, `pit_window_ideal_lap`, `pit_window_latest_lap` e `pit_rejoin_position` (dal pacchetto Session, `None` se il gioco manda 0); `TyreSet` ha `recommended` (`recommended_session` del pacchetto TyreSets uguale al tipo della sessione). Servono allo strumento `game_strategy` della conversazione. Nessun campo esistente cambia significato.
+- 2026-12-02 (area 2 per richiesta dell'area 4, approvato da Filippo): sezione 3, nuovo evento `pit.plan_why`, detto prima del nuovo piano quando il piano cambia, con il motivo in `why` (`wing`, `tyres` o `faster`). Il piano non cambia più per differenze piccole (`strategy/planning.py`). Nessun altro tipo cambia.
 - 2026-12-02 (area 9, approvato da Filippo): sezione 13, il giro del fantasma della prova a tempo è un `LapTrace` di un'altra auto (prima: solo tempi); sezione 14, evento `coach.ghost_faster`. Nessun tipo né campo cambia.
 - 2026-12-02 (area 9, approvato da Filippo): sezione 13, `LapTrace` ha due canali nuovi, `gap_ahead_s` e `safety_car`, per scartare per curva traffico, scia e safety car dai riferimenti. `None` nei giri salvati prima. Nessun campo esistente cambia significato.
 - 2026-12-02 (area 9, approvato da Filippo): sezione 13, `LapContext.one_shot_qualifying` per la qualifica a tentativo unico. `None` nei giri salvati prima. Nessun campo esistente cambia significato.

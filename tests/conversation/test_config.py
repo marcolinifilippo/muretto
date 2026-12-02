@@ -53,7 +53,7 @@ def test_providers_skip_missing_model_or_key():
     )
     llm = config.section("llm", LLMConfig)
     ready, skipped = load_providers(llm, config)
-    assert [p.name for p in ready] == ["groq", "ollama"]
+    assert [p.name for p in ready] == ["groq", "groq", "ollama"]  # groq: with its fallback
     assert ready[0].base_url == "https://api.groq.com/openai/v1"
     assert skipped == ["gemini: no api_key set"]
 
@@ -95,3 +95,28 @@ def test_fallback_model_follows_the_first_one_of_the_same_provider():
         ("openai/b", True, "low"),
     ]
     assert [p.label for p in ready] == ["groq", "groq:openai/b"]
+
+
+def _groq(**table):
+    llm = LLMConfig(chain=["groq"], groq={"model": "qwen/a", "api_key": "k", **table})
+    return load_providers(llm, _config({}))[0]
+
+
+def test_groq_has_gpt_oss_120b_as_the_default_fallback():
+    first, second = _groq()
+    assert (second.model, second.fallback, second.reasoning_effort) == (
+        "openai/gpt-oss-120b",
+        True,
+        "low",
+    )
+    assert first.reasoning_effort == ""
+
+
+def test_the_default_fallback_can_be_turned_off_or_changed():
+    assert len(_groq(fallback_model="")) == 1
+    assert _groq(fallback_model="openai/gpt-oss-20b")[1].model == "openai/gpt-oss-20b"
+
+
+def test_other_providers_have_no_default_fallback():
+    llm = LLMConfig(chain=["gemini"], gemini={"model": "g", "api_key": "k"})
+    assert len(load_providers(llm, _config({}))[0]) == 1

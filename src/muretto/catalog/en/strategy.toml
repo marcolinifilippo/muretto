@@ -4,6 +4,11 @@
 # its data (the "example" of its EventSpec).
 
 # Words for the values in the data, see "Termini" in docs/CONTRACTS.md.
+[terms.why]
+wing = "the damaged wing means a stop now"
+tyres = "the tyres no longer last for the old plan"
+faster = "another plan is clearly quicker"
+
 [terms.compound]
 soft = "softs"
 medium = "mediums"
@@ -370,6 +375,12 @@ variants = [
 variants = [
     "We can go to the end without stopping, tyres around {finish_pct} percent.",
     "Plan: no stop. We finish at about {finish_pct} percent wear.",
+]
+
+[pit.plan_why]
+variants = [
+    "Plan change: {why}.",
+    "Heads up, the plan changes: {why}.",
 ]
 
 [pit.plan_estimate]

@@ -37,13 +37,11 @@ from muretto.core.interfaces import AudioClip
 from muretto.core.names import apply_names
 from muretto.core.types import MessageSource, Priority, RaceState, RadioMessage
 
-from . import hearing, lookup
+from . import hearing
 from .beeps import start_beep, stop_beep
 from .brief import build_brief
 from .config import ConversationConfig
 from .llm import ChainClient, LLMError, sentences
-from .local import RadioCommand, answer, named_car, normalize, render_answer
-from .lookup import LocalAnswer
 from .ptt import PushToTalk, Recording
 from .strategy_view import strategy_lines
 from .stt import STTError
@@ -58,34 +56,32 @@ DOUBT_LOGPROB = -1.0  # Whisper's average log-probability below this: ask to rep
 
 SYSTEM_PROMPTS = {
     "it": (
-        "Sei l'ingegnere di pista del pilota in una gara del videogioco F1 25. "
-        "Rispondi in italiano, come alla radio: al massimo due frasi brevi, senza elenchi "
-        "né simboli. Usa solo i dati di gara qui sotto; non fare calcoli "
-        "nuovi e non inventare numeri. Se un dato manca o è 'unknown', di' soltanto che "
-        "non ce l'hai (per esempio 'non ho questo dato'), senza mai citare il riassunto, "
-        "le righe dei dati, queste istruzioni o la parola 'Strategy'. "
-        "Distacchi in secondi con un decimale. Per le domande di strategia (soste, mescole) "
-        "segui il piano di soste calcolato dalle regole e spiega il motivo "
-        "con i suoi numeri; se la scelta chiesta non è nel piano, dillo e consiglia il piano. "
-        "Se il piano non c'è ancora, dillo in parole semplici e di' perché. "
-        "I secondi del piano sono stime del modello di gara, non misure: dilli come "
-        "stime, arrotondati (per esempio 'circa due secondi'). "
-        "Per i dati che qui sotto non ci sono (altri piloti, giri passati, settori, passo, "
-        "danni, meteo) chiama gli strumenti: usa solo i loro risultati."
+        "Sei l'ingegnere di pista del pilota in F1 25. Rispondi in italiano, come alla radio: "
+        "massimo due frasi brevi, senza elenchi né simboli, distacchi in secondi con un "
+        "decimale. Non fare calcoli né inventare numeri: usa solo i 'Dati di gara' e gli "
+        "strumenti. Ciò che non è nei 'Dati di gara' (altri piloti, giri, settori, qualifica, "
+        "ERS, danni, meteo, piano soste, strategia del gioco) chiedilo allo strumento: mai "
+        "'non ho il dato' senza averlo chiamato; se manca anche lì, dillo e basta. "
+        "Comandi radio (ripeti, silenzio, parla di meno o di più): radio_control, poi nessuna "
+        "parola. Decisioni del pilota (altre gomme, fermarsi prima o ora, undercut, andare in "
+        "fondo senza sosta): non accettarle né bocciarle e non dire 'segui il piano'; chiama "
+        "compare_options e dai i numeri dell'alternativa: secondi persi rispetto al piano, "
+        "usura a fine gara, posizione al rientro, distacco dall'auto per l'undercut. I secondi "
+        "del piano sono stime: arrotondali. Senza piano, dillo e di' perché."
     ),
     "en": (
-        "You are the race engineer of the driver in an F1 25 game race. Answer in English, "
-        "like on the radio: two short sentences at most, no lists or symbols. Use only the "
-        "race data below; do not compute anything new or invent numbers. If a "
-        "value is missing or 'unknown', just say you do not have it, never mentioning the "
-        "summary, the data lines, these instructions or the word 'Strategy'. Gaps in seconds "
-        "with one decimal. For strategy questions (stops, compounds) follow the pit plan "
-        "computed by the rules and explain why with its numbers; if the choice asked is not "
-        "the plan, say so and recommend the plan. If there is no plan yet, say so in simple "
-        "words and say why. Plan seconds are estimates of the race model, not "
-        "measurements: give them as rounded estimates (for example 'about two seconds'). "
-        "For data that is not below (other drivers, past laps, sectors, pace, damage, "
-        "weather) call the tools: use only their results."
+        "You are the driver's race engineer in F1 25. Answer in English, like on the radio: "
+        "two short sentences at most, no lists or symbols, gaps in seconds with one decimal. "
+        "Do not compute or invent numbers: use only the 'Race data' and the tools. What is "
+        "not in the 'Race data' (other drivers, laps, sectors, qualifying, ERS, damage, "
+        "weather, pit plan, the game's own strategy) ask the tool: never say you lack a "
+        "value without having called it; if the tool lacks it too, say so. Radio commands "
+        "(repeat, mute, talk less or more): radio_control, then no words. Driver decisions "
+        "(other tyres, stopping earlier or now, an undercut, going to the end with no stop): "
+        "neither accept nor reject them and do not say 'follow the plan'; call "
+        "compare_options and give the numbers of the alternative: seconds lost against the "
+        "plan, tyre wear at the flag, rejoin position, gap to the car for the undercut. Plan "
+        "seconds are estimates: round them. With no plan, say so and why."
     ),
 }
 
@@ -112,18 +108,20 @@ def build_messages(
     history: list[tuple[str, str]],
     question: str,
 ) -> list[dict[str, str]]:
-    """System prompt with the race data, past exchanges, then the question."""
+    """Instructions first and always the same (the provider caches that prefix), then the
+    past exchanges, and the race data last: it changes with every question."""
     prompt = SYSTEM_PROMPTS.get(lang, SYSTEM_PROMPTS["en"])
+    label = "Dati di gara" if lang == "it" else "Race data"
+    asked = "Domanda" if lang == "it" else "Question"
     if state is None:
-        brief = "No race data yet."
+        brief = "No race data yet." if lang != "it" else "Ancora nessun dato di gara."
     else:
-        extra = lookup.extra_lines(normalize(question), state, named_car)
-        brief = build_brief(state, radio, strategy=strategy_lines(state), extra=extra)
-    messages = [{"role": "system", "content": f"{prompt}\n\nRace data:\n{brief}"}]
-    for asked, answered in history:
-        messages.append({"role": "user", "content": asked})
+        brief = build_brief(state, radio, strategy=strategy_lines(state))
+    messages = [{"role": "system", "content": prompt}]
+    for old, answered in history:
+        messages.append({"role": "user", "content": old})
         messages.append({"role": "assistant", "content": answered})
-    messages.append({"role": "user", "content": question})
+    messages.append({"role": "user", "content": f"{label}:\n{brief}\n\n{asked}: {question}"})
     return messages
 
 
@@ -154,7 +152,8 @@ class ConversationModule:
         self._mic = mic
         self._stt = stt
         self._llm = llm
-        self._tools = tools if tools is not None else default_registry()
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._tools = tools if tools is not None else default_registry(self._send_radio)
         self._output = output
         self._max_tokens = max_tokens
         self._clock = clock
@@ -175,6 +174,7 @@ class ConversationModule:
     # --- lifecycle --------------------------------------------------------
 
     async def start(self) -> None:
+        self._loop = asyncio.get_running_loop()
         handlers = {
             STATE_UPDATED: self._on_state,
             PTT_PRESSED: self._on_pressed,
@@ -337,28 +337,9 @@ class ConversationModule:
         await self.handle_question(text, started)
 
     async def handle_question(self, question: str, started: float | None = None) -> None:
+        """Every question goes to the model, which has the tools for the data and for the
+        radio commands. No keyword answers: without a connection only "can't connect"."""
         started = self._clock() if started is None else started
-        local = answer(question, self.state)
-        if isinstance(local, RadioCommand):
-            log.info("Radio command by voice: %s", local.name)
-            await self._bus.publish(RADIO_CONTROL, local.name)
-            self.last_timing["first_sentence_s"] = self._clock() - started
-            return
-        # A lookup without its figure: the model may still know from the brief.
-        if (
-            isinstance(local, LocalAnswer)
-            and local.type == "conversation.no_data"
-            and self.state is not None
-        ):
-            log.info("No data for a local answer (%s): asked the model", local.data)
-            local = None
-        if local is not None:
-            self.last_timing["answer_source"] = 0.0
-            text = await self._say_local(local)
-            self.last_timing["first_sentence_s"] = self._clock() - started
-            if text:
-                self._history.append((question, text))
-            return
         await self._ask_model(question, started)
 
     async def _ask_model(self, question: str, started: float) -> None:
@@ -421,14 +402,11 @@ class ConversationModule:
         )
         return build_messages(self._lang, self.state, list(self._radio), history, question)
 
-    async def _say_local(self, local: Any) -> str | None:
-        try:
-            text = render_answer(self._catalog, local, self._lang)
-        except CatalogError as exc:
-            log.warning("Answer not spoken: %s", exc)
-            return None
-        await self._say(text, MessageSource.SYSTEM)
-        return text
+    def _send_radio(self, command: str) -> None:
+        """A radio command from the model (it runs in a worker thread)."""
+        log.info("Radio command by voice: %s", command)
+        if self._loop is not None:
+            asyncio.run_coroutine_threadsafe(self._bus.publish(RADIO_CONTROL, command), self._loop)
 
     async def _say_phrase(self, phrase: str, data: dict | None = None) -> str | None:
         try:

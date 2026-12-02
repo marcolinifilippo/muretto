@@ -35,6 +35,30 @@ REASONS = {
 }
 
 
+WHY = {
+    "wing": "the damaged wing means a stop now",
+    "tyres": "the tyres no longer last for the old plan",
+    "faster": "another plan became clearly quicker",
+}
+
+
+def plan_change(state: RaceState) -> dict[str, object] | None:
+    """When and why the plan of this stint last changed, for "why did you change it?"."""
+    try:
+        from muretto.strategy.planning import keeper
+
+        last = keeper.last_change()
+    except Exception:
+        return None
+    if last is None:
+        return None
+    reason, lap, gain_s = last
+    out: dict[str, object] = {"since_lap": lap, "why": WHY.get(reason, reason)}
+    if reason == "faster" and gain_s:
+        out["seconds_quicker"] = gain_s
+    return out
+
+
 def no_plan_line(state: RaceState) -> str:
     """Said when the rules have no plan: the reason in plain words, for the driver."""
     try:
@@ -63,14 +87,17 @@ def strategy_lines(state: RaceState) -> list[str]:
         return []
     if options is None:
         return [no_plan_line(state)]
-    label = "Pit plan (computed by the rules, quickest)"
+    label = "Pit plan (computed by the rules)"
     if options.estimate:
         label = "Pit plan (only an ESTIMATE from the first laps on this set: say it is provisional)"
     lines = [f"{label}: {_plan(options.fastest)}"]
+    changed = plan_change(state)
+    if changed:
+        lines.append(f"The plan changed at lap {changed['since_lap']}: {changed['why']}")
     if options.wing_stop:
         lines.append("A damaged wing makes the first stop due at the end of this lap")
     by_compound = [
-        f"{compound.value} {'(the plan)' if option.delta_s == 0 else f'+{option.delta_s:.1f}s'}"
+        f"{compound.value} {'(the plan)' if option.delta_s == 0 else f'{option.delta_s:+.1f}s'}"
         for compound, option in sorted(options.by_next_compound.items(), key=lambda i: i[1].delta_s)
     ]
     if by_compound:
@@ -79,7 +106,7 @@ def strategy_lines(state: RaceState) -> list[str]:
         )
     by_stops = [
         f"{count} stop{'s' if count != 1 else ''} "
-        + ("(the plan)" if option.delta_s == 0 else f"+{option.delta_s:.1f}s")
+        + ("(the plan)" if option.delta_s == 0 else f"{option.delta_s:+.1f}s")
         for count, option in sorted(options.by_stops.items())
     ]
     if len(by_stops) > 1:

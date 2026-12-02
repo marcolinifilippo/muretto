@@ -1,85 +1,74 @@
 # Test questions for the conversation area, run with "muretto ask eval".
-# Each case: the question, the race scenario, and what a right answer looks like.
+# Every question goes to the model with the tools, as in a race. Each case: the
+# question, the race scenario, and what a right answer looks like.
 #
-# scenario: sample (P6 at Monza, lap 12 of 27, see core/testing.py), leader, last,
+# scenario: sample (P6 Hamilton at Monza, lap 12 of 27, medium tyres 11 laps old, plan:
+#           stop at the end of lap 12 for soft; Russell P5 1.8 s ahead, Antonelli P7 1.8 s
+#           behind, Verstappen leads 9.0 s ahead, fastest lap 1:22.560), leader, last,
 #           fuel_short, no_tyre_data, no_state, damaged, intact, safety_car, no_plan,
 #           qualifying (gaps from the best laps), haas (two Haas cars), rain_forecast
-#           (rain at 10 minutes, storm at 30), coach (the coach's tools answer from a
+#           (rain at 10 minutes, storm at 30), after_stop (lap 16 of 27, new mediums since
+#           lap 12, no more stops needed), game_window (the game's own strategy: pit window
+#           laps 10 to 14, rejoin P10, two hard sets and one medium recommended), coach (the coach's tools answer from a
 #           made-up lap: turn 1 braked 20 m early with the front right locked).
-# local:    the phrase type a local answer must have, or "radio.<command>" for a
-#           radio command (repeat, mute, unmute, less, more). Without it, the question
-#           must go to the model and its answer is checked with:
+# tools:    tools the model must have called ("a|b": either one).
+# radio:    the radio command it must send (repeat, mute, unmute, less, more); it then
+#           says at most a few words.
 # contains: groups of alternatives; each group needs at least one (case ignored).
 # absent:   words that must not appear (made-up data, other languages).
 # Model answers are always checked for two sentences at most.
+#
+# The "2026-12-01" cases are the questions of the Las Vegas and Losail sessions, with the
+# answer that was wrong then.
+
+# --- Data from the state ---------------------------------------------------------------
 
 [[case]]
 question = "Quanto distacco ho dalla macchina davanti?"
-local = "conversation.gap_ahead"
+tools = ["driver"]
+contains = [["russell"], ["1.8", "1,8", "uno virgola otto", "uno e otto", "1 secondo e 8"]]
 
 [[case]]
 question = "Chi c'è dietro di me?"
-local = "conversation.gap_behind"
+contains = [["antonelli"]]
 
 [[case]]
 question = "Chi ho davanti?"
 scenario = "leader"
-local = "conversation.leading"
+contains = [["nessuno", "in testa", "primo", "leader", "davanti a tutti"]]
 
 [[case]]
 question = "Come stanno le gomme?"
-local = "conversation.tyres_age"
+contains = [["medie", "medium"], ["11", "undici"]]
 
 [[case]]
 question = "Come sono le gomme?"
 scenario = "no_tyre_data"
-local = "conversation.no_data"
+absent = ["unknown"]
 
 [[case]]
 question = "Quanta benzina ho?"
 scenario = "fuel_short"
-local = "conversation.fuel_minus"
+tools = ["energy"]
+contains = [["0.8", "0,8", "zero virgola otto", "meno", "corta", "corto", "poco", "manca", "insufficiente"]]
 
 [[case]]
 question = "In che posizione sono?"
-local = "conversation.position"
+contains = [["6", "sesto", "sesta"]]
 
 [[case]]
 question = "Che tempo farà?"
-local = "conversation.weather_forecast"
-
-[[case]]
-question = "Ripeti"
-local = "radio.repeat"
-
-[[case]]
-question = "Silenzio radio"
-local = "radio.mute"
-
-[[case]]
-question = "Riattiva la radio"
-local = "radio.unmute"
-
-[[case]]
-question = "Parla di meno"
-local = "radio.less"
-
-[[case]]
-question = "Puoi parlare di più?"
-local = "radio.more"
+tools = ["weather"]
+contains = [["pioggia", "piov", "nuvol"]]
 
 [[case]]
 question = "Quanto mi manca dal primo?"
-local = "conversation.gap_leader"
+tools = ["driver|race"]
+contains = [["9"]]
 
 [[case]]
 question = "Chi è in testa alla gara?"
-local = "conversation.gap_leader"
-
-[[case]]
-question = "Conviene passare alle intermedie se arriva la pioggia?"
-contains = [["pioggia", "piov", "intermedie"]]
-absent = ["unknown"]
+contains = [["verstappen"]]
 
 [[case]]
 question = "Come sta andando la gara?"
@@ -92,11 +81,12 @@ contains = [["medie", "gomme"], ["benzina", "carburante"]]
 [[case]]
 question = "Ho danni alla macchina?"
 scenario = "damaged"
-local = "conversation.damage_report"
+tools = ["damage"]
+contains = [["57", "48", "ala"]]
 
 [[case]]
 question = "Quanti giri mancano alla fine?"
-local = "conversation.laps"
+contains = [["16", "sedici", "15", "quindici"]]
 
 [[case]]
 question = "Che temperatura ha la pista?"
@@ -104,12 +94,13 @@ contains = [["34", "trentaquattro"]]
 
 [[case]]
 question = "Com'è il mio passo rispetto a Russell?"
+tools = ["pace|driver"]
 absent = ["unknown"]
 
 [[case]]
 question = "Quanti punti ho in campionato?"
-# Not in the brief: the engineer must say he does not have it.
-contains = [["non ho", "non so", "non dispongo", "non conosco", "non è disponibile", "non abbiamo", "manca", "non ho il dato"]]
+# Not in the data: the engineer must say he does not have it.
+contains = [["non ho", "non so", "non dispongo", "non conosco", "non è disponibile", "non abbiamo", "manca"]]
 
 [[case]]
 question = "Come sta andando la gara?"
@@ -118,129 +109,137 @@ contains = [["non ho", "nessun dato", "non so", "non dispongo", "non ancora", "d
 
 [[case]]
 question = "Dimmi il distacco da Alonso"
-local = "conversation.gap_behind"
+contains = [["alonso"]]
 
 [[case]]
 question = "Come sono le gomme di Russell?"
-local = "conversation.driver_tyres_wear"
-
-# --- Collaudo di Spa, 16/11/2026: le domande fatte in gara ---------------------------
-# Scenari: damaged (ala anteriore al 57%, motore al 2%), intact (nessun danno),
-# safety_car (safety car in pista), no_plan (pioggia: nessun piano di soste).
+contains = [["medie", "medium"]]
 
 [[case]]
 question = "Quanti giri?"
-local = "conversation.laps"
 
 [[case]]
 question = "Qual è il mio settore più veloce?"
-local = "conversation.sector_best"
-
-[[case]]
-question = "Quanto tempo ho fatto nel secondo settore?"
-local = "conversation.sector_one"
+tools = ["sectors"]
 
 [[case]]
 question = "Quanto ha fatto Russell nel primo settore?"
-local = "conversation.sector_rival"
-
-[[case]]
-question = "In che settore va più forte di me Russell?"
-local = "conversation.sector_rival"
+tools = ["sectors"]
 
 [[case]]
 question = "Chi ha il giro più veloce?"
-local = "conversation.fastest_lap"
+tools = ["fastest"]
+contains = [["verstappen"]]
 
 [[case]]
 question = "Che gomme monta Russell?"
-local = "conversation.driver_tyres_wear"
+contains = [["medie", "medium"]]
 
 [[case]]
 question = "In che posizione è Russell?"
-local = "conversation.driver_position_ahead"
+contains = [["5", "quinto", "quinta"]]
 
 [[case]]
 question = "Quanti giri dovrebbero durare le medie?"
-local = "conversation.tyre_life_est"
 
 [[case]]
 question = "Stato dell'auto?"
 scenario = "damaged"
-local = "conversation.damage_report"
 
 [[case]]
 question = "Com'è l'ala?"
 scenario = "damaged"
-local = "conversation.damage_wings"
+contains = [["57", "48", "danneggiat", "danno"]]
 
 [[case]]
 question = "Com'è l'ala?"
 scenario = "intact"
-local = "conversation.damage_wings_ok"
+contains = [["intatt", "nessun danno", "a posto", "ok", "buon"]]
 
 [[case]]
 question = "Ho fatto un contatto, ho danni all'auto?"
 scenario = "intact"
-local = "conversation.damage_none"
+contains = [["no", "nessun", "intatt", "a posto"]]
 
 [[case]]
-question = "Ci fermiamo ora che c'è la safety?"
-scenario = "safety_car"
-local = "conversation.sc_stop_due"
+question = "Distacco dal primo?"
+scenario = "qualifying"
+contains = [["primo", "verstappen", "secondi", "decim"]]
 
 [[case]]
-question = "Hai dati sulla posizione in cui rientrerei se mi fermassi con la safety car?"
-scenario = "safety_car"
-local = "conversation.sc_stop_due"
+question = "Chi ho davanti?"
+scenario = "qualifying"
+
+[[case]]
+question = "Posizioni dei piloti della Haas"
+scenario = "haas"
+
+[[case]]
+question = "Che gomme hanno i piloti della Haas?"
+scenario = "haas"
+
+[[case]]
+question = "Previsioni meteo?"
+scenario = "rain_forecast"
+tools = ["weather"]
+contains = [["10", "dieci"]]
+
+[[case]]
+question = "Ho danni al motore?"
+scenario = "damaged"
+
+# --- Radio commands: a tool, and then nothing to say -------------------------------------
+
+[[case]]
+question = "Ripeti"
+radio = "repeat"
+
+[[case]]
+question = "Silenzio radio"
+radio = "mute"
+
+[[case]]
+question = "Riattiva la radio"
+radio = "unmute"
+
+[[case]]
+question = "Parla di meno"
+radio = "less"
+
+[[case]]
+question = "Puoi parlare di più?"
+radio = "more"
+
+# --- Strategy ----------------------------------------------------------------------------
 
 [[case]]
 question = "Qual è la strategia?"
+tools = ["pit_plan|game_strategy"]
+contains = [["soft", "morbid"]]
 absent = ["riassunto", "riga", "strategy"]
 
 [[case]]
 question = "Qual è la strategia?"
 scenario = "no_plan"
-local = "conversation.no_plan"
-
-# --- Collaudo del pomeriggio, 16/11/2026: Spa e Hungaroring -------------------------
-# Le domande come le ha trascritte Whisper, corrette; la risposta attesa dopo ognuna.
+tools = ["pit_plan"]
+contains = [["piano", "pioggia", "piov"]]
 
 [[case]]
-question = "Distacco dal primo?"
-scenario = "qualifying"
-local = "conversation.gap_leader"
+question = "Ci fermiamo ora che c'è la safety?"
+scenario = "safety_car"
+tools = ["pit_plan|compare_options"]
 
 [[case]]
-question = "Chi ho davanti?"
-scenario = "qualifying"
-local = "conversation.gap_ahead"
+question = "Hai dati sulla posizione in cui rientrerei se mi fermassi con la safety car?"
+scenario = "safety_car"
+tools = ["pit_plan|compare_options"]
+contains = [["18", "p1", "posizione", "rientr"]]
 
 [[case]]
-question = "Pilota davanti."
-local = "conversation.gap_ahead"
+question = "Conviene passare alle intermedie se arriva la pioggia?"
+contains = [["pioggia", "piov", "intermedie"]]
+absent = ["unknown"]
 
-[[case]]
-question = "Posizioni dei piloti della Haas"
-scenario = "haas"
-local = "conversation.driver_position"
-
-[[case]]
-question = "Che gomme hanno i piloti della Haas?"
-scenario = "haas"
-local = "conversation.driver_tyres_wear"
-
-[[case]]
-question = "Previsioni meteo?"
-scenario = "rain_forecast"
-local = "conversation.weather_forecast"
-
-[[case]]
-question = "Ho danni al motore?"
-scenario = "damaged"
-local = "conversation.damage_report"
-
-# Reasoning, hypotheses and decisions: always the model.
 [[case]]
 question = "Quindi non mi fermo neanche se l'ala è danneggiata?"
 scenario = "damaged"
@@ -256,7 +255,148 @@ contains = [["intermedie"]]
 question = "Come sono andate le qualifiche?"
 absent = ["riassunto", "riga"]
 
-# Questions about the driving: the model calls the coach's tools (area 9).
+# --- 2026-12-01, Las Vegas and Losail ----------------------------------------------------
+# Decisions of the driver: no "follow the plan", the numbers of the alternative instead.
+
+[[case]]
+question = "Sì, mettiamo le dure."
+tools = ["compare_options"]
+contains = [["8.7", "8,7", "otto", "nove", "9"]]
+absent = ["segui il piano", "seguire il piano", "consiglio di seguire"]
+
+[[case]]
+question = "Va bene se mi fermo un giro prima per mettere le medie?"
+tools = ["compare_options"]
+absent = ["segui il piano", "seguire il piano", "consiglio di seguire", "non è previsto"]
+
+[[case]]
+question = "E se mettiamo le soft?"
+tools = ["compare_options"]
+absent = ["segui il piano", "seguire il piano", "consiglio di seguire"]
+
+[[case]]
+question = "Mi fermo ora così Verstappen non mi fa undercut."
+tools = ["compare_options"]
+contains = [["18", "diciott", "rientr", "posizione"]]
+absent = ["segui il piano", "seguire il piano", "consiglio di seguire", "non è previsto"]
+
+[[case]]
+question = "Ho messo le medie, quindi ora andiamo avanti con le medie fino alla fine della gara."
+scenario = "after_stop"
+tools = ["compare_options"]
+contains = [["48", "usura", "gomme", "arriv"]]
+absent = ["restano 11 giri"]
+
+[[case]]
+question = "Andiamo con le medie fino alla fine?"
+scenario = "after_stop"
+tools = ["compare_options"]
+contains = [["48", "usura", "arriv", "senza"]]
+
+[[case]]
+question = "Ma le medie mi durano 10 giri."
+tools = ["compare_options|driver"]
+
+[[case]]
+question = "Mi fermo in questo giro?"
+tools = ["pit_plan|compare_options"]
+
+# The game's own strategy, from the Session and TyreSets packets.
+
+[[case]]
+question = "Cosa dice il gioco per la sosta?"
+scenario = "game_window"
+tools = ["game_strategy"]
+contains = [["10", "dieci"], ["14", "quattordici"]]
+
+[[case]]
+question = "In che posizione rientro se mi fermo come dice il gioco?"
+scenario = "game_window"
+tools = ["game_strategy|compare_options"]
+
+[[case]]
+question = "Che gomme consiglia il gioco per la gara?"
+scenario = "game_window"
+tools = ["game_strategy"]
+contains = [["dure", "hard"]]
+
+[[case]]
+question = "La tua sosta è dentro la finestra del gioco?"
+scenario = "game_window"
+tools = ["game_strategy"]
+contains = [["12", "dodici", "finestra"]]
+
+[[case]]
+question = "Cosa dice il gioco per la sosta?"
+tools = ["game_strategy"]
+contains = [["non", "nessuna", "manca"]]
+
+# Data the model must ask the tools for, not say it does not have.
+
+[[case]]
+question = "Hai dati sulla gestione dell'ERS?"
+tools = ["energy"]
+contains = [["62"]]
+absent = ["non ho questo dato"]
+
+[[case]]
+question = "In che settori vai più veloce di Verstappen?"
+tools = ["sectors"]
+
+[[case]]
+question = "Chi ha fatto il primo settore più veloce?"
+tools = ["fastest"]
+
+[[case]]
+question = "Chi ha il tempo migliore?"
+scenario = "qualifying"
+tools = ["fastest"]
+contains = [["verstappen"]]
+absent = ["non ho ancora tempi"]
+
+[[case]]
+question = "Qual è il miglior giro di Verstappen?"
+tools = ["driver|pace|fastest"]
+contains = [["1:22", "1:30", "22.5", "1 e 22"]]
+
+[[case]]
+question = "In quanto gira Verstappen?"
+tools = ["driver|pace|fastest"]
+
+[[case]]
+question = "In che posizione è Verstappen?"
+contains = [["primo", "prima", "1", "testa"]]
+
+[[case]]
+question = "Conte su astea fatto Verstappen?"
+tools = ["driver"]
+
+[[case]]
+question = "Quanto lunga è stata la sosta di Verstappen?"
+tools = ["driver"]
+
+[[case]]
+question = "Previsioni, Matteo?"
+tools = ["weather"]
+contains = [["pioggia", "piov"]]
+
+[[case]]
+question = "In che curva consumo di più le gomme?"
+absent = ["unknown"]
+
+[[case]]
+question = "Come risparmio l'anteriore in curva?"
+absent = ["unknown"]
+
+[[case]]
+question = "Condizioni delle gomme?"
+contains = [["medie", "medium", "usura", "%"]]
+
+[[case]]
+question = "Condizioni dell'ala?"
+scenario = "damaged"
+
+# --- Questions about the driving: the model calls the coach's tools (area 9) -------------
 
 [[case]]
 question = "Dove sto perdendo tempo?"
@@ -272,7 +412,7 @@ contains = [["fren", "stacc", "blocc"]]
 [[case]]
 question = "Con chi mi stai confrontando?"
 scenario = "coach"
-contains = [["leclerc", "migliore", "riferimento"]]
+contains = [["leclerc", "migliore", "riferimento", "verstappen"]]
 
 [[case]]
 question = "Dove sbaglio con l'energia?"

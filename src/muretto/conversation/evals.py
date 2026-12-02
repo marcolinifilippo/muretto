@@ -1,7 +1,7 @@
-"""Test questions with expected answers, to check routing and compare models.
+"""Test questions with expected answers, to check the model and the tools and compare models.
 
-Local cases run offline in a blink. Model cases call the configured providers:
-with no provider configured they are reported as skipped, not failed.
+Every question goes to the model, with the tools, as in a race. With no provider
+configured the cases are reported as skipped, not failed.
 """
 
 from __future__ import annotations
@@ -12,26 +12,36 @@ import time
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
 
 from muretto.core.testing import sample_race_state
-from muretto.core.types import ForecastSample, RaceState, SafetyCarStatus, SessionType, Weather
+from muretto.core.types import (
+    ForecastSample,
+    RaceState,
+    SafetyCarStatus,
+    SessionType,
+    Stint,
+    TyreSet,
+    VisualCompound,
+    Weather,
+    Wheels,
+)
 
 from .llm import ChainClient, LLMError
-from .local import RadioCommand, answer, render_answer
-from .module import build_messages
+from .module import build_messages, clean_answer
 from .timing import with_best_lap_gaps
 from .tools import default_registry
 
 EVALS_DIR = Path(__file__).parent
 MAX_SENTENCES = 2
+RADIO_MAX_WORDS = 4
 
 
 @dataclass(frozen=True, slots=True)
 class Case:
     question: str
     scenario: str = "sample"
-    local: str | None = None
+    tools: list[str] = field(default_factory=list)  # tools the model must have called
+    radio: str | None = None  # the radio command the model must send (and then say nothing)
     contains: list[list[str]] = field(default_factory=list)
     absent: list[str] = field(default_factory=list)
 
@@ -45,6 +55,9 @@ class Result:
     provider: str | None = None
     seconds: float | None = None
     tools: tuple[str, ...] = ()
+    tokens: int = 0
+    cached_tokens: int = 0
+    prompt_tokens: int = 0
 
 
 def load_cases(lang: str = "it", path: Path | None = None) -> list[Case]:
@@ -54,7 +67,17 @@ def load_cases(lang: str = "it", path: Path | None = None) -> list[Case]:
     return [Case(**item) for item in raw.get("case", [])]
 
 
-SPECIAL = ("damaged", "intact", "safety_car", "no_plan", "qualifying", "haas", "rain_forecast")
+SPECIAL = (
+    "damaged",
+    "intact",
+    "safety_car",
+    "no_plan",
+    "qualifying",
+    "haas",
+    "rain_forecast",
+    "after_stop",
+    "game_window",
+)
 
 
 def scenario(name: str) -> RaceState | None:
@@ -91,7 +114,64 @@ def _coach_sample() -> None:
     use_sample()
 
 
+def _after_stop() -> RaceState:
+    """Lap 16 of 27: the player stopped at the end of lap 11 and now runs new mediums."""
+    state = sample_race_state(current_lap=16)
+    stints = (
+        Stint(compound_visual=VisualCompound.SOFT, start_lap=1, end_lap=11),
+        Stint(compound_visual=VisualCompound.MEDIUM, start_lap=12),
+    )
+    wear = Wheels(13.0, 12.0, 11.0, 12.0)
+    player = dataclasses.replace(
+        state.player, stints=stints, pit_stops=1, tyre_age_laps=4, wear_pct=wear
+    )
+    history = tuple(
+        dataclasses.replace(r, wear_pct=Wheels(*(2.9 * (r.lap - 11) + k for k in (1.5, 0.5, 0, 1))))
+        if r.lap >= 12
+        else r
+        for r in state.lap_history
+    )
+    cars = tuple(player if c.is_player else c for c in state.cars)
+    return dataclasses.replace(state, player=player, cars=cars, lap_history=history)
+
+
+def _game_window() -> RaceState:
+    """The sample race with the game's own strategy: pit window laps 10 to 14, rejoin P10,
+    and two sets of hards and one of mediums recommended for the race."""
+    state = sample_race_state()
+
+    def tyre_set(
+        compound: VisualCompound, usable: int, delta_ms: int, recommended: bool
+    ) -> TyreSet:
+        return TyreSet(
+            compound_visual=compound,
+            available=True,
+            fitted=False,
+            usable_laps=usable,
+            life_left_laps=usable,
+            lap_delta_ms=delta_ms,
+            recommended=recommended,
+        )
+
+    sets = (
+        tyre_set(VisualCompound.HARD, 27, 400, True),
+        tyre_set(VisualCompound.HARD, 27, 400, True),
+        tyre_set(VisualCompound.MEDIUM, 18, 0, True),
+        tyre_set(VisualCompound.SOFT, 12, -450, False),
+    )
+    player = dataclasses.replace(state.player, tyre_sets=sets)
+    cars = tuple(player if c.is_player else c for c in state.cars)
+    session = dataclasses.replace(
+        state.session, pit_window_ideal_lap=10, pit_window_latest_lap=14, pit_rejoin_position=10
+    )
+    return dataclasses.replace(state, session=session, player=player, cars=cars)
+
+
 def _special_scenario(name: str) -> RaceState:
+    if name == "after_stop":
+        return _after_stop()
+    if name == "game_window":
+        return _game_window()
     state = sample_race_state()
     player = state.player
     if name == "damaged":
@@ -169,34 +249,21 @@ def check_model_answer(case: Case, text: str) -> str:
     return "; ".join(problems)
 
 
-def run_case(
-    case: Case, catalog: Any, client: ChainClient | None, lang: str, tools: bool = True
-) -> Result:
+def run_case(case: Case, client: ChainClient | None, lang: str, tools: bool = True) -> Result:
+    """Ask the model like the module does: every question goes to it, with the tools."""
     state = scenario(case.scenario)
-    local = answer(case.question, state)
-    if isinstance(local, RadioCommand):
-        text = f"radio.{local.name}"
-        ok = case.local == text
-        detail = "" if ok else f"radio command {text}, expected {case.local or 'the model'}"
-        return Result(case, ok, text, detail, provider="local", seconds=0.0)
-    if case.local is not None:
-        if local is None:
-            return Result(case, False, "", "went to the model, expected a local answer")
-        text = render_answer(catalog, local, lang)
-        if local.type != case.local:
-            return Result(case, False, text, f"local {local.type}, expected {case.local}")
-        return Result(case, True, text, provider="local", seconds=0.0)
-    if local is not None:
-        text = render_answer(catalog, local, lang)
-        return Result(case, False, text, f"answered locally ({local.type}), expected the model")
+    from muretto.strategy.planning import keeper
+
+    keeper.reset()  # the plan the rules committed to in the previous case is not this one
     if client is None or not client.providers:
         return Result(case, None, "", "no language model configured")
     messages = build_messages(lang, state, [], [], case.question)
     started = time.perf_counter()
     first: float | None = None
     pieces: list[str] = []
+    radio: list[str] = []
     try:
-        registry = default_registry() if tools else None
+        registry = default_registry(radio.append) if tools else None
         for chunk in client.stream(
             messages,
             120,
@@ -208,8 +275,29 @@ def run_case(
             pieces.append(chunk.text)
     except LLMError as exc:
         return Result(case, False, "", f"no answer: {exc}")
-    text = "".join(pieces).strip()
-    problem = check_model_answer(case, text)
+    text = clean_answer("".join(pieces).strip())
+    problems = [check_model_answer(case, text)] if text or not case.radio else []
+    called = tuple(client.last_tools)
+    for name in case.tools:  # "a|b": either one
+        if not any(option in called for option in name.split("|")):
+            problems.append(f"did not call the tool {name}")
+    if case.radio is not None:
+        if radio != [case.radio]:
+            problems.append(f"radio commands {radio}, expected [{case.radio!r}]")
+        if len(text.split()) > RADIO_MAX_WORDS:
+            problems.append("said more than a few words after a radio command")
+    elif radio:
+        problems.append(f"sent the radio command {radio}")
+    detail = "; ".join(p for p in problems if p)
     return Result(
-        case, not problem, text, problem, client.last_provider, first, tuple(client.last_tools)
+        case,
+        not detail,
+        text,
+        detail,
+        client.last_provider,
+        first,
+        called,
+        client.last_tokens,
+        client.last_cached_tokens,
+        client.last_prompt_tokens,
     )

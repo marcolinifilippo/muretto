@@ -24,6 +24,7 @@ from typing import Any
 
 from muretto.core.types import CarState, RaceState, SafetyCarStatus
 
+from .decisions import compare, game_strategy
 from .textnorm import normalize
 
 log = logging.getLogger(__name__)
@@ -41,6 +42,7 @@ class Tool:
     description: str
     parameters: dict[str, Any]
     run: Run
+    needs_state: bool = True  # False: works before the first state arrives
 
     def spec(self) -> dict[str, Any]:
         """The tool as the OpenAI-compatible API wants it."""
@@ -78,7 +80,7 @@ class ToolRegistry:
         tool = self._tools.get(name)
         if tool is None:
             return {"error": f"unknown tool {name!r}", "tools": self.names()}
-        if state is None:
+        if state is None and tool.needs_state:
             return {"note": "no race data yet"}
         try:
             return tool.run(state, args if isinstance(args, dict) else {})
@@ -96,8 +98,37 @@ def register(tool: Tool) -> None:
     _EXTRA.append(tool)
 
 
-def default_registry() -> ToolRegistry:
+RADIO_COMMANDS = ("repeat", "mute", "unmute", "less", "more")
+
+
+def radio_tool(send: Callable[[str], None] | None) -> Tool:
+    """Repeat, silence or talk less: the radio does it, ``send`` hands it the command."""
+
+    def run(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
+        command = args.get("command")
+        if command not in RADIO_COMMANDS:
+            return {"error": f"command must be one of {list(RADIO_COMMANDS)}"}
+        if send is not None:
+            send(command)
+        return {"done": command, "say": "nothing: the radio confirms by itself"}
+
+    return Tool(
+        "radio_control",
+        "Repeat, mute, unmute, talk less or more.",
+        {
+            "type": "object",
+            "properties": {"command": {"type": "string", "enum": list(RADIO_COMMANDS)}},
+            "required": ["command"],
+        },
+        run,
+        needs_state=False,
+    )
+
+
+def default_registry(radio: Callable[[str], None] | None = None) -> ToolRegistry:
+    """The tools of a conversation. ``radio`` receives the commands of ``radio_control``."""
     registry = ToolRegistry(list(DEFAULT_TOOLS))
+    registry.register(radio_tool(radio))
     for tool in _EXTRA:
         registry.register(tool)
     return registry
@@ -392,9 +423,12 @@ def _damage(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
 
 
 def _pit_plan(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
-    from .strategy_view import strategy_lines
+    from .strategy_view import plan_change, strategy_lines
 
     out: dict[str, Any] = {"plan_lines": strategy_lines(state)}
+    changed = plan_change(state)
+    if changed:
+        out["plan_changed"] = changed
     if state.session.safety_car not in (None, SafetyCarStatus.NONE):
         try:
             from muretto.strategy.scadvice import neutralised_stop_advice
@@ -447,22 +481,18 @@ def _energy(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-WHO = {
-    "type": "string",
-    "description": "a driver's surname, a team name, or 'me'",
-}
+WHO = {"type": "string", "description": "surname, team or 'me'"}
 
 DEFAULT_TOOLS: tuple[Tool, ...] = (
     Tool(
         "driver",
-        "Position, gap to me, tyres, last and best lap, stops of a driver, a team or me.",
+        "Position, gap, tyres, last and best lap, stops of a driver, team or me.",
         {"type": "object", "properties": {"who": WHO}, "required": ["who"]},
         _driver,
     ),
     Tool(
         "sectors",
-        "Sector times of a driver, team or me: last closed lap and session best, with the "
-        "difference to mine. Omit sector for all three.",
+        "Sector times (last, best) of a driver, team or me, against mine.",
         {
             "type": "object",
             "properties": {"who": WHO, "sector": {"type": "integer", "enum": [1, 2, 3]}},
@@ -472,7 +502,7 @@ DEFAULT_TOOLS: tuple[Tool, ...] = (
     ),
     Tool(
         "fastest",
-        "Who is fastest: the best lap, or the best time in sector 1, 2 or 3.",
+        "Fastest lap or fastest sector 1, 2, 3 of the session.",
         {
             "type": "object",
             "properties": {"what": {"type": "string", "enum": ["lap", "1", "2", "3"]}},
@@ -482,41 +512,62 @@ DEFAULT_TOOLS: tuple[Tool, ...] = (
     ),
     Tool(
         "pace",
-        "Last lap times of a driver, team or me, with the average of the valid ones.",
+        "Recent lap times of a driver, team or me.",
         {
             "type": "object",
-            "properties": {"who": WHO, "laps": {"type": "integer", "minimum": 1, "maximum": 10}},
+            "properties": {"who": WHO, "laps": {"type": "integer"}},
             "required": ["who"],
         },
         _pace,
     ),
     Tool(
         "race",
-        "Lap, laps left, session, flags, safety car, my position.",
+        "Lap, laps left, flags, safety car.",
         {"type": "object", "properties": {}},
         _race,
     ),
     Tool(
         "damage",
-        "My bodywork damage, engine and gearbox wear, tyre wear and damage, penalties.",
+        "My damage, engine and gearbox wear, tyre wear, penalties.",
         {"type": "object", "properties": {}},
         _damage,
     ),
     Tool(
         "pit_plan",
-        "The pit plan from the rules (or why there is none), and the advice under a safety car.",
+        "Pit plan of the rules or why none; stop advice under a safety car.",
         {"type": "object", "properties": {}},
         _pit_plan,
     ),
     Tool(
+        "compare_options",
+        "Numbers for a driver's decision: plan against alternative (tyres, earlier stop, no "
+        "stop), seconds lost, wear at the flag, rejoin position, gaps.",
+        {
+            "type": "object",
+            "properties": {
+                "compound": {"type": "string", "enum": ["soft", "medium", "hard"]},
+                "stop_end_of_lap": {"type": "integer"},
+                "stops": {"type": "integer"},
+            },
+        },
+        compare,
+    ),
+    Tool(
+        "game_strategy",
+        "The game's own strategy: its pit window, rejoin position, recommended tyre sets, "
+        "against the plan of the rules.",
+        {"type": "object", "properties": {}},
+        game_strategy,
+    ),
+    Tool(
         "weather",
-        "Weather now, forecast, when the rain first arrives.",
+        "Weather now, forecast, first rain.",
         {"type": "object", "properties": {}},
         _weather,
     ),
     Tool(
         "energy",
-        "Fuel margin, ERS store and mode, DRS.",
+        "Fuel margin, ERS, DRS.",
         {"type": "object", "properties": {}},
         _energy,
     ),

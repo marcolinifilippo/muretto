@@ -32,6 +32,7 @@ from muretto.coach.summary import (
     corner_reference_event,
     reference_event,
     reference_key,
+    setup_event,
 )
 from muretto.core.bus import COACH_SUMMARY, ENGINEER_EVENT, LAP_COMPLETED
 from muretto.core.types import LapTrace, SessionType
@@ -116,6 +117,7 @@ class CoachModule:
         self.coach = SessionCoach(self.library, progressive=self.config.progressive)
         self._failures = 0
         self._told_reference: tuple | None = None  # the reference last said on the radio
+        self._told_setup: set[tuple] = set()  # setting advice and effects already said
         self._queue: asyncio.Queue[LapTrace | None] = asyncio.Queue()  # None: stop
         self._task: asyncio.Task[None] | None = None
         self._unsubscribe: Callable[[], None] | None = None
@@ -213,6 +215,16 @@ class CoachModule:
             speak_in_race=self.config.speak_in_race,
             min_loss_s=self.config.min_loss_s,
         )
+        if event is None:  # at most one piece of advice a lap: the settings fill a free one
+            told = setup_event(
+                summary,
+                self._told_setup,
+                trace.context.session_type or SessionType.UNKNOWN,
+                speak_in_race=self.config.speak_in_race,
+            )
+            if told is not None:
+                self._told_setup.add(told[1])
+                await self._bus.publish(ENGINEER_EVENT, told[0])
         if event is not None:
             with_whom = corner_reference_event(summary, event)
             if with_whom is not None:

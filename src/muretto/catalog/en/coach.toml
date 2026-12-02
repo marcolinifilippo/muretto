@@ -129,3 +129,37 @@ variants = [
 # Con chi è misurata la curva dell'errore (un riferimento per curva cambia auto).
 [coach.reference_corner]
 variants = ["At {corner} I compare you with {driver}, lap {reference_lap}."]
+
+
+# Settings changed from the wheel (indications, not certainties): coach.setup.<rule>
+# and the result of a change, coach.setup_effect.<outcome>.
+[terms.setting]
+brake_bias = "the brake bias"
+diff_on_throttle = "the on-throttle differential"
+both = "brake bias and differential"
+
+[terms.figure]
+front_lock_m = "front lockups"
+rear_lock_m = "rear lockups"
+rear_spin_m = "rear wheelspin"
+
+[coach.setup.front_lockups]
+variants = ["Front lockups in {laps} of {of} laps: try the brake bias further back, towards {suggested:.0f} (now {bias:.0f})."]
+
+[coach.setup.rear_lockups]
+variants = ["Rear lockups in {laps} of {of} laps: try the brake bias further forward, towards {suggested:.0f} (now {bias:.0f})."]
+
+[coach.setup.exit_wheelspin]
+variants = ["Rear wheelspin out of the corners in {laps} of {of} laps: try a more open differential, towards {suggested:.0f} (now {diff:.0f})."]
+
+[coach.setup_effect.better]
+variants = ["Since you changed {setting}, {figure} are down from {before_m:.0f} to {after_m:.0f} metres a lap, over {laps_after} laps."]
+
+[coach.setup_effect.worse]
+variants = ["Since you changed {setting}, {figure} are up from {before_m:.0f} to {after_m:.0f} metres a lap, over {laps_after} laps. Maybe go back."]
+
+[coach.setup_effect.unclear]
+variants = ["Since you changed {setting}, {figure} are about the same: {before_m:.0f} against {after_m:.0f} metres a lap."]
+
+[coach.setup_effect.mixed]
+variants = ["You changed {setting} together: I cannot tell what made the difference, try one thing at a time."]

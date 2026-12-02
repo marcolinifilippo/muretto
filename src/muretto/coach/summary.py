@@ -24,6 +24,7 @@ from muretto.coach.compare import (
 from muretto.coach.energy import ENERGY_ISSUES, issues
 from muretto.coach.reference import SESSION, same_lap
 from muretto.coach.rootcause import Mistake, mistakes
+from muretto.coach.setup import SetupAdvice, SetupEffect, SetupReport
 from muretto.coach.stint import STINT
 from muretto.coach.tyres import WHEELS, CornerTyres, lap_work
 from muretto.core.types import (
@@ -213,9 +214,126 @@ def findings(
         + timed
         + ((rival,) if rival else ())
         + ((stint,) if stint else ())
+        + setup_findings(comparison.setup)
         + tyre_findings(comparison)
         + energy_findings(comparison, balances)
     )
+
+
+SETUP, SETUP_EFFECT = "setup", "setup_effect"
+SETUP_TYPE = "coach.setup"  # the event is coach.setup.<rule>
+SETUP_EFFECT_TYPE = "coach.setup_effect"  # .better, .worse, .unclear or .mixed
+
+SETUP_TEXT = {
+    "front_lockups": "the front wheels lock under braking",
+    "rear_lockups": "the rear wheels lock under braking",
+    "exit_wheelspin": "the rear wheels spin out of the corners",
+}
+SETTING_TEXT = {
+    "brake_bias": "the brake bias",
+    "diff_on_throttle": "the on-throttle differential",
+    "both": "brake bias and differential",
+}
+FIGURE_TEXT = {
+    "front_lock_m": "front lockups",
+    "rear_lock_m": "rear lockups",
+    "rear_spin_m": "rear wheelspin",
+}
+
+
+def setup_findings(report: SetupReport | None) -> tuple[CoachFinding, ...]:
+    """The setting advice and the effect of the last change, from ``setup.report``."""
+    if report is None:
+        return ()
+    found = []
+    if report.advice is not None:
+        found.append(_advice_finding(report.advice))
+    if report.effect is not None:
+        found.append(_effect_finding(report.effect))
+    return tuple(found)
+
+
+def _advice_finding(advice: SetupAdvice) -> CoachFinding:
+    data: dict[str, object] = {
+        "laps": advice.laps,
+        "of": advice.of,
+        "metres_per_lap": round(advice.metres),
+        "brake_bias_pct": advice.brake_bias_pct,
+        "diff_on_throttle_pct": advice.diff_on_throttle_pct,
+    }
+    if advice.suggested is not None:
+        key = "suggested_diff_pct" if advice.rule == "exit_wheelspin" else "suggested_bias_pct"
+        data[key] = advice.suggested
+    return CoachFinding(kind=SETUP, cause=advice.rule, data=data)
+
+
+def _effect_finding(effect: SetupEffect) -> CoachFinding:
+    data: dict[str, object] = {
+        "changed": effect.changed,
+        "bias_before_pct": effect.before[0],
+        "bias_after_pct": effect.after[0],
+        "diff_before_pct": effect.before[1],
+        "diff_after_pct": effect.after[1],
+        "laps_before": effect.laps_before,
+        "laps_after": effect.laps_after,
+        "time_delta_s": _rounded(effect.time_delta_s, 3),
+        "target": effect.target,
+        "verdict": effect.verdict,
+    }
+    for name in ("front_lock_m", "rear_lock_m", "rear_spin_m"):
+        data[f"{name}_before"] = round(getattr(effect.figures_before, name))
+        data[f"{name}_after"] = round(getattr(effect.figures_after, name))
+    return CoachFinding(kind=SETUP_EFFECT, cause=effect.changed, data=data)
+
+
+def setup_lines(found: tuple[CoachFinding, ...]) -> list[str]:
+    lines = []
+    for finding in found:
+        data = finding.data
+        if finding.kind == SETUP:
+            line = (
+                f"Setting (an indication, not a certainty): {SETUP_TEXT[finding.cause or '']} "
+                f"in {data['laps']} of the last {data['of']} laps (about "
+                f"{data['metres_per_lap']} m a lap)"
+            )
+            if "suggested_bias_pct" in data:
+                line += (
+                    f"; try the brake bias at {data['suggested_bias_pct']:.0f} "
+                    f"(now {data['brake_bias_pct']:.0f})"
+                )
+            elif "suggested_diff_pct" in data:
+                line += (
+                    f"; try the on-throttle differential at {data['suggested_diff_pct']:.0f} "
+                    f"(now {data['diff_on_throttle_pct']:.0f})"
+                )
+            lines.append(line + ".")
+        elif finding.kind == SETUP_EFFECT:
+            lines.append(_effect_line(data))
+    return lines
+
+
+def _effect_line(data: dict[str, object]) -> str:
+    setting = SETTING_TEXT[str(data["changed"])]
+    now = []
+    if data["bias_before_pct"] != data["bias_after_pct"]:
+        now.append(f"bias {data['bias_before_pct']:.0f} -> {data['bias_after_pct']:.0f}")
+    if data["diff_before_pct"] != data["diff_after_pct"]:
+        now.append(f"differential {data['diff_before_pct']:.0f} -> {data['diff_after_pct']:.0f}")
+    line = (
+        f"Effect of changing {setting} ({', '.join(now)}; {data['laps_before']} laps before, "
+        f"{data['laps_after']} after): "
+    )
+    if data["target"] is not None:
+        figure = str(data["target"])
+        line += (
+            f"{FIGURE_TEXT[figure]} {data[f'{figure}_before']} m -> {data[f'{figure}_after']} m "
+            f"a lap, {data['verdict']}"
+        )
+    else:
+        line += "two things changed at once, no single figure to judge"
+    if data["time_delta_s"] is not None:
+        line += f"; lap time {data['time_delta_s']:+.2f} s"
+    return line + "."
 
 
 def stint_finding(comparison: LapComparison) -> CoachFinding | None:
@@ -512,6 +630,7 @@ def _text(comparison: LapComparison, found: tuple[CoachFinding, ...]) -> str:
     if gains:
         best = min(gains, key=lambda r: r.time_delta_s or 0.0)
         tail.append(f"Biggest gain: turn {best.corner.label}, {-(best.time_delta_s or 0.0):.2f} s.")
+    tail += setup_lines(tuple(f for f in found if f.kind in (SETUP, SETUP_EFFECT)))
     stint = next((f for f in found if f.kind == STINT), None)
     if stint is not None:
         top.append(_stint_line(stint))
@@ -841,6 +960,91 @@ def corner_reference_event(
         },
         lap=summary.lap,
     )
+
+
+def setup_event(
+    summary: CoachSummary,
+    told: set[tuple],
+    session_type: SessionType,
+    *,
+    speak_in_race: bool,
+    now: float | None = None,
+) -> tuple[EngineerEvent, tuple] | None:
+    """What to say about the settings, when the lap has no other advice: the effect of
+    a change first, then the advice. Each is said once (``told`` has what was said:
+    the caller adds the returned key to it). The key says what it was about, so a new
+    change or new settings can be told again."""
+    racing = session_type is SessionType.RACE
+    if racing and not speak_in_race:
+        return None
+    effect = next((f for f in summary.findings if f.kind == SETUP_EFFECT), None)
+    advice = next((f for f in summary.findings if f.kind == SETUP), None)
+    priority = Priority.LOW if racing else Priority.NORMAL
+    when = time.time() if now is None else now
+    if effect is not None:
+        key = (
+            summary.session_uid,
+            SETUP_EFFECT,
+            effect.data["bias_before_pct"],
+            effect.data["bias_after_pct"],
+            effect.data["diff_before_pct"],
+            effect.data["diff_after_pct"],
+        )
+        if key not in told:
+            data = effect.data
+            target = data["target"]
+            event_data: dict[str, object] = {
+                "setting": data["changed"],
+                "laps_after": data["laps_after"],
+            }
+            verdict = str(data["verdict"]) if target is not None else "mixed"
+            if target is not None:
+                event_data.update(
+                    figure=target,
+                    before_m=data[f"{target}_before"],
+                    after_m=data[f"{target}_after"],
+                )
+            return (
+                EngineerEvent(
+                    type=f"{SETUP_EFFECT_TYPE}.{verdict}",
+                    priority=priority,
+                    timestamp=when,
+                    valid_for_s=ADVICE_VALID_S,
+                    dedupe_key=f"coach.setup.{summary.session_uid}.{summary.lap}",
+                    data=event_data,
+                    lap=summary.lap,
+                ),
+                key,
+            )
+    if advice is not None and advice.cause is not None:
+        key = (
+            summary.session_uid,
+            SETUP,
+            advice.cause,
+            advice.data["brake_bias_pct"],
+            advice.data["diff_on_throttle_pct"],
+        )
+        suggested = advice.data.get("suggested_bias_pct", advice.data.get("suggested_diff_pct"))
+        if key not in told and suggested is not None:
+            return (
+                EngineerEvent(
+                    type=f"{SETUP_TYPE}.{advice.cause}",
+                    priority=priority,
+                    timestamp=when,
+                    valid_for_s=ADVICE_VALID_S,
+                    dedupe_key=f"coach.setup.{summary.session_uid}.{summary.lap}",
+                    data={
+                        "laps": advice.data["laps"],
+                        "of": advice.data["of"],
+                        "suggested": suggested,
+                        "bias": advice.data["brake_bias_pct"],
+                        "diff": advice.data["diff_on_throttle_pct"],
+                    },
+                    lap=summary.lap,
+                ),
+                key,
+            )
+    return None
 
 
 def _lap_time(seconds: float | None) -> str:

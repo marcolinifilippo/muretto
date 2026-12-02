@@ -297,3 +297,13 @@ def test_a_recorded_session_says_whether_it_is_one_shot_qualifying():
     sample = Path(__file__).parent / "data" / "silverstone_laps.murec.gz"
     flags = {t.context.one_shot_qualifying for t in traces_from_recording(sample)}
     assert flags == {False}  # a qualifying and a race, neither one-shot
+
+
+def test_in_a_time_trial_the_reference_is_the_chosen_lap_not_the_other_cars():
+    trial = {"session_type": SessionType.TIME_TRIAL}
+    mine = me(10.0, 10.0, **trial)
+    ghost = other(9.0, 9.0, car=3, name="Ghost", **trial)  # on the track, not accepted yet
+    assert r.choose(mine, [mine], CORNERS, others=[ghost]) is None
+    imported = other(9.2, 9.2, car=9, name="Friend", session_uid=77, **trial)
+    found = r.choose(mine, [mine], CORNERS, others=[ghost], chosen=imported)
+    assert found.kind == r.CHOSEN and found.laps[0] is imported

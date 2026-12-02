@@ -11,11 +11,15 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 from muretto.coach.corners import BRAKE_ON, FULL_THROTTLE, Corner, CornerMap
 from muretto.coach.energy import CornerEnergy, LapEnergy
 from muretto.coach.tyres import CornerTyres
 from muretto.core.types import LapTrace
+
+if TYPE_CHECKING:  # setup.py works on laps and the reference: no import in this direction
+    from muretto.coach.setup import SetupReport
 
 # Probable causes, as stable keys (the phrases translate them).
 BRAKES_EARLY = "brakes_early"
@@ -170,6 +174,8 @@ class LapComparison:
     # In a race, the same lap against the driver's best earlier lap on the same set of
     # tyres (``stint.py``); None where there is no such lap.
     stint: LapComparison | None = None
+    # Brake bias and differential: advice and the effect of a change (``setup.py``).
+    setup: SetupReport | None = None
 
     def losses(self, minimum_s: float = 0.0) -> list[CornerResult]:
         """Corners where time was lost, the costliest first."""

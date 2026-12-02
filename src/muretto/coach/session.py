@@ -22,6 +22,7 @@ from muretto.coach.fit import Unfit, mend, unfit
 from muretto.coach.lapfile import LapFileError
 from muretto.coach.library import LapLibrary, track_folder
 from muretto.coach.reference import ORDER, PROGRESSIVE, clean
+from muretto.coach.setup import report as setup_report
 from muretto.coach.stint import STINT, stint_reference
 from muretto.coach.summary import summarize
 from muretto.core.types import CoachSummary, LapTrace
@@ -98,6 +99,7 @@ class SessionCoach:
         if result is None:
             return None
         result = self._with_stint(result, corners, others)
+        result = replace(result, setup=setup_report(self.own, corners))
         self.last_comparison = result
         self.last = summarize(result, balances=before)
         return self.last

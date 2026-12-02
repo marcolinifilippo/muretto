@@ -1,9 +1,10 @@
 """The coach's tools for the language model (see ``muretto.conversation.tools``).
 
 The model picks a tool, the coach gives the measured figures, the model words the
-answer. Three tools:
+answer. Four tools:
 - ``coach_lap_losses``: where the last lap lost time, the costliest corners first;
 - ``coach_energy``: where the battery went, and where it was used badly;
+- ``coach_setup``: brake bias and differential, advice and the effect of a change;
 - ``coach_corner_detail``: everything measured in one corner of the last lap.
 
 They read the last comparison the coach made (``latest``), which ``CoachModule``
@@ -27,10 +28,13 @@ from muretto.coach.summary import (
     ISSUE_TEXT,
     MIN_EVENT_M,
     REFERENCE_TEXT,
+    SETUP,
+    SETUP_EFFECT,
     WHEEL_TEXT,
     corner_reference,
     energy_findings,
     rival_finding,
+    setup_findings,
     whose_lap,
 )
 from muretto.coach.tyres import WHEELS
@@ -344,6 +348,30 @@ def lap_energy(_state: RaceState, _args: dict[str, Any]) -> dict[str, Any]:
 MAX_ENERGY_CORNERS = 3
 
 
+def lap_setup(_state: RaceState, _args: dict[str, Any]) -> dict[str, Any]:
+    """Brake bias and differential: what the coach advises, and what the last change did."""
+    comparison = latest.comparison
+    if comparison is None:
+        return {"note": _no_lap_note()}
+    found = setup_findings(comparison.setup)
+    advice = next((f for f in found if f.kind == SETUP), None)
+    effect = next((f for f in found if f.kind == SETUP_EFFECT), None)
+    return {
+        **_head(comparison),
+        "advice": {"rule": advice.cause, **advice.data} if advice else None,
+        "effect_of_last_change": {"change": effect.cause, **effect.data} if effect else None,
+        "note": (
+            None
+            if advice or effect
+            else "nothing to advise: no repeated lockups or wheelspin, and no change to judge"
+        ),
+        "how_to_read": (
+            "indications from simple rules, not certainties; the effect compares the laps "
+            "before and after the change, lockups and wheelspin in metres a lap"
+        ),
+    }
+
+
 ENERGY_TOOL = Tool(
     name="coach_energy",
     description=(
@@ -354,6 +382,17 @@ ENERGY_TOOL = Tool(
     ),
     parameters={"type": "object", "properties": {}},
     run=lap_energy,
+)
+SETUP_TOOL = Tool(
+    name="coach_setup",
+    description=(
+        "Driving coach: the two settings the driver can change on track, brake bias and "
+        "the on-throttle differential: advice from the lockups and wheelspin of the last "
+        "laps, and what the last change did (laps before and after, in numbers). For "
+        "'what should I change', 'did the change help'."
+    ),
+    parameters={"type": "object", "properties": {}},
+    run=lap_setup,
 )
 LAP_LOSSES = Tool(
     name="coach_lap_losses",
@@ -383,3 +422,4 @@ CORNER = Tool(
 register(LAP_LOSSES)
 register(CORNER)
 register(ENERGY_TOOL)
+register(SETUP_TOOL)

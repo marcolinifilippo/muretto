@@ -119,3 +119,9 @@ variants = [
     "Curva {corner}, perdi {loss_s:.1f}.",
     "Alla {corner} lasci {loss_s:.1f} sul riferimento.",
 ]
+
+# Il fantasma della prova a tempo è più veloce del riferimento: si cambia solo se lo dici tu.
+[coach.ghost_faster]
+variants = [
+    "Il fantasma di {driver} fa {lap_time}, più veloce del tuo riferimento. Lo vuoi come riferimento? Dimmelo dal terminale.",
+]

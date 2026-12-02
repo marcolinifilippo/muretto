@@ -415,8 +415,11 @@ def test_a_restarted_lap_of_the_real_time_trial_is_whole():
     """Monaco, 1 December 2026. Lap 3 was restarted twice, once at 2855 m and once at
     270 m: each time the timer went to zero with the same lap number and the car was
     put on a run-up of 543 m before the line (distance 2780 to 3323, timer at zero)."""
-    laps = list(traces_from_recording(TIME_TRIAL_SAMPLE))
+    traces = list(traces_from_recording(TIME_TRIAL_SAMPLE))
+    laps = [t for t in traces if t.context.is_player]
     assert [(t.context.lap, t.context.lap_time_ms) for t in laps] == [(3, 74_158)]
+    # The time trial ghost (car 4) drives a lap of its own in the same window.
+    assert [t.context.lap_time_ms for t in traces if not t.context.is_player] == [72_662]
     trace = laps[0]
     assert trace.context.session_type is SessionType.TIME_TRIAL
     assert trace.complete and len(trace) == 665 and trace.distance_m[-1] == 3320.0

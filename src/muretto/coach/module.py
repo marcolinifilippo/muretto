@@ -19,9 +19,11 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from muretto.coach import ghost as coach_ghost
 from muretto.coach import tools as coach_tools
 from muretto.coach.config import CoachConfig
 from muretto.coach.fit import mend
+from muretto.coach.lapfile import LapFileError
 from muretto.coach.library import LapLibrary
 from muretto.coach.reference import clean as trace_clean
 from muretto.coach.session import SessionCoach
@@ -142,8 +144,27 @@ class CoachModule:
 
     async def _worker(self) -> None:
         while (trace := await self._queue.get()) is not None:
-            await asyncio.to_thread(self.keep, trace)
+            path = await asyncio.to_thread(self.keep, trace)
+            await self._ghost(trace, path)
             await self._coach(trace)
+
+    async def _ghost(self, trace: LapTrace, path: Path | None) -> None:
+        """A time trial ghost faster than the reference is put forward, never swapped in."""
+        if path is None or not coach_ghost.is_ghost(trace):
+            return
+        try:
+            told = await asyncio.to_thread(coach_ghost.propose, self.library, trace, path)
+        except (OSError, LapFileError):
+            logger.exception("Cannot propose the ghost lap")
+            return
+        if told is not None:
+            logger.info(
+                "Ghost lap %s by %s is faster than the reference: 'muretto coach reference "
+                "accept' makes it the reference",
+                told.data["lap_time"],
+                told.data["driver"],
+            )
+            await self._bus.publish(ENGINEER_EVENT, told)
 
     async def _coach(self, trace: LapTrace) -> None:
         try:

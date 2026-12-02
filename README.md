@@ -44,6 +44,8 @@ On Windows muretto lowers its own process priority (`[system] low_priority`), do
 | `muretto coach laps` | Lists the saved laps, by track |
 | `muretto coach extract FILE` | Saves the laps of a recorded session in the lap library |
 | `muretto coach reference set LAP` | Makes a lap the one the coach compares you with on that track |
+| `muretto coach reference set --ghost RECORDING` | Same, with the fastest time trial ghost lap of a recording |
+| `muretto coach reference accept` / `decline` | Answers a faster ghost lap the coach proposed (it never replaces the reference by itself) |
 | `muretto coach export LAP` / `import FILE` | Shares a lap with someone else as a single `.mulap` file |
 | `muretto coach review FILE` | For each of your laps in a recording, the mistakes that cost the most time and why. `--with fastest`, `ideal`, `best`, `progressive` or a saved lap picks what to compare with |
 | `muretto coach compare LAP` | One saved lap against its reference, corner by corner |

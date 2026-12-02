@@ -182,3 +182,31 @@ async def test_the_reference_is_told_once_while_it_stays_the_same(tmp_path):
         await bus.publish(LAP_COMPLETED, slower)
     await module.stop()
     assert [e.type for e in events].count("coach.reference_own") == 1
+
+
+async def test_a_faster_ghost_is_proposed_on_the_radio_and_the_reference_stays(tmp_path):
+    from muretto.core.bus import ENGINEER_EVENT
+    from muretto.core.types import SessionType, TimeTrialLap
+
+    module, bus = make_module(tmp_path)
+    events = []
+    bus.subscribe(ENGINEER_EVENT, events.append)
+    base = lap(1, car=4, lap_time_ms=70_000)
+    ghost = replace(
+        base,
+        context=replace(
+            base.context,
+            session_type=SessionType.TIME_TRIAL,
+            driver_name="Rival",
+            time_trial_rival=TimeTrialLap(70_000, (20_000, 30_000, 20_000)),
+        ),
+    )
+    own = module.keep(lap(2, player=True, lap_time_ms=75_000))
+    module.library.set_reference(own)
+    await module.start()
+    await bus.publish(LAP_COMPLETED, ghost)
+    await module.stop()
+    [told] = [e for e in events if e.type == "coach.ghost_faster"]
+    assert told.data["driver"] == "Rival" and told.data["lap_time"] == "1:10.000"
+    assert module.library.reference("sample-circuit") == own.resolve()
+    assert list(module.library.proposals()) == ["sample-circuit"]

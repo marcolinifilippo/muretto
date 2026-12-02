@@ -89,7 +89,7 @@ def test_a_lap_with_a_small_hole_is_compared_like_a_whole_one():
 
 
 def test_the_restarted_lap_of_monaco_has_no_other_fault():
-    (lap,) = list(traces_from_recording(MONACO))
+    (lap,) = [t for t in traces_from_recording(MONACO) if t.context.is_player]
     assert unfit(mend(lap)).code == INVALID  # the game cancelled this lap
     valid = dataclasses.replace(lap, context=dataclasses.replace(lap.context, valid=True))
     assert unfit(mend(valid)) is None and clean(mend(valid))

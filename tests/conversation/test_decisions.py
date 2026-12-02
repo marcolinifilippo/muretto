@@ -44,3 +44,31 @@ def test_a_wrong_compound_is_ignored_not_guessed():
     state = scenario("sample")
     assert "alternative" not in compare(state, {"compound": "purple"})
     assert "alternative" not in compare(dataclasses.replace(state), {})
+
+
+def test_the_game_strategy_sits_next_to_the_plan_of_the_rules():
+    from muretto.conversation.decisions import game_strategy
+
+    result = game_strategy(scenario("game_window"))
+    assert result["game_pit_window"] == {"ideal_lap": 10, "latest_lap": 14, "rejoin_position": 10}
+    compounds = {entry["compound"]: entry for entry in result["recommended_sets"]}
+    assert set(compounds) == {"hard", "medium"}  # the soft set is not recommended
+    assert compounds["hard"]["sets"] == 2 and compounds["hard"]["usable_laps"] == 27
+    assert result["muretto_plan"]["end_of_lap"] == 12  # the plan of the rules stops at lap 12
+    assert result["comparison"] == {
+        "muretto_stop_minus_game_ideal_laps": 2,
+        "muretto_stop_inside_game_window": True,
+    }
+
+
+def test_no_game_window_is_said_not_guessed():
+    from muretto.conversation.decisions import game_strategy
+
+    result = game_strategy(scenario("sample"))
+    assert result["game_pit_window"] is None and "no pit window" in result["note"]
+    assert result["recommended_sets"] is None and "comparison" not in result
+
+
+def test_the_game_window_is_in_the_comparison_of_options():
+    result = compare(scenario("game_window"), {"compound": "hard"})
+    assert result["game_pit_window"] == {"ideal_lap": 10, "latest_lap": 14}

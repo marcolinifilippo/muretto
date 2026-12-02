@@ -20,6 +20,7 @@ from muretto.core.types import (
     SafetyCarStatus,
     SessionType,
     Stint,
+    TyreSet,
     VisualCompound,
     Weather,
     Wheels,
@@ -75,6 +76,7 @@ SPECIAL = (
     "haas",
     "rain_forecast",
     "after_stop",
+    "game_window",
 )
 
 
@@ -133,9 +135,43 @@ def _after_stop() -> RaceState:
     return dataclasses.replace(state, player=player, cars=cars, lap_history=history)
 
 
+def _game_window() -> RaceState:
+    """The sample race with the game's own strategy: pit window laps 10 to 14, rejoin P10,
+    and two sets of hards and one of mediums recommended for the race."""
+    state = sample_race_state()
+
+    def tyre_set(
+        compound: VisualCompound, usable: int, delta_ms: int, recommended: bool
+    ) -> TyreSet:
+        return TyreSet(
+            compound_visual=compound,
+            available=True,
+            fitted=False,
+            usable_laps=usable,
+            life_left_laps=usable,
+            lap_delta_ms=delta_ms,
+            recommended=recommended,
+        )
+
+    sets = (
+        tyre_set(VisualCompound.HARD, 27, 400, True),
+        tyre_set(VisualCompound.HARD, 27, 400, True),
+        tyre_set(VisualCompound.MEDIUM, 18, 0, True),
+        tyre_set(VisualCompound.SOFT, 12, -450, False),
+    )
+    player = dataclasses.replace(state.player, tyre_sets=sets)
+    cars = tuple(player if c.is_player else c for c in state.cars)
+    session = dataclasses.replace(
+        state.session, pit_window_ideal_lap=10, pit_window_latest_lap=14, pit_rejoin_position=10
+    )
+    return dataclasses.replace(state, session=session, player=player, cars=cars)
+
+
 def _special_scenario(name: str) -> RaceState:
     if name == "after_stop":
         return _after_stop()
+    if name == "game_window":
+        return _game_window()
     state = sample_race_state()
     player = state.player
     if name == "damaged":

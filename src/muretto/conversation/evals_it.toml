@@ -8,7 +8,8 @@
 #           fuel_short, no_tyre_data, no_state, damaged, intact, safety_car, no_plan,
 #           qualifying (gaps from the best laps), haas (two Haas cars), rain_forecast
 #           (rain at 10 minutes, storm at 30), after_stop (lap 16 of 27, new mediums since
-#           lap 12, no more stops needed), coach (the coach's tools answer from a
+#           lap 12, no more stops needed), game_window (the game's own strategy: pit window
+#           laps 10 to 14, rejoin P10, two hard sets and one medium recommended), coach (the coach's tools answer from a
 #           made-up lap: turn 1 braked 20 m early with the front right locked).
 # tools:    tools the model must have called ("a|b": either one).
 # radio:    the radio command it must send (repeat, mute, unmute, less, more); it then
@@ -316,6 +317,37 @@ tools = ["compare_options|driver"]
 [[case]]
 question = "Mi fermo in questo giro?"
 tools = ["pit_plan|compare_options"]
+
+# The game's own strategy, from the Session and TyreSets packets.
+
+[[case]]
+question = "Cosa dice il gioco per la sosta?"
+scenario = "game_window"
+tools = ["game_strategy"]
+contains = [["10", "dieci"], ["14", "quattordici"]]
+
+[[case]]
+question = "In che posizione rientro se mi fermo come dice il gioco?"
+scenario = "game_window"
+tools = ["game_strategy"]
+contains = [["10", "decim"]]
+
+[[case]]
+question = "Che gomme consiglia il gioco per la gara?"
+scenario = "game_window"
+tools = ["game_strategy"]
+contains = [["dure", "hard"]]
+
+[[case]]
+question = "La tua sosta è dentro la finestra del gioco?"
+scenario = "game_window"
+tools = ["game_strategy"]
+contains = [["12", "dodici", "finestra"]]
+
+[[case]]
+question = "Cosa dice il gioco per la sosta?"
+tools = ["game_strategy"]
+contains = [["non", "nessuna", "manca"]]
 
 # Data the model must ask the tools for, not say it does not have.
 

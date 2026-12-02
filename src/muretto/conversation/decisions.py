@@ -82,6 +82,11 @@ def compare(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
     }
     loss = pit_loss_s(session.track_id)
     out["pit_loss_s"] = round(loss, 1)
+    if session.pit_window_ideal_lap is not None or session.pit_window_latest_lap is not None:
+        out["game_pit_window"] = {
+            "ideal_lap": session.pit_window_ideal_lap,
+            "latest_lap": session.pit_window_latest_lap,
+        }
     where = rejoin(state, loss)
     if where is not None:
         position, car, gap_s = where
@@ -156,3 +161,68 @@ def _wanted(args: dict[str, Any]) -> tuple[str, Any] | None:
         return stop_lap is None or lap + first.after_laps - 1 == stop_lap
 
     return label, keep
+
+
+def game_strategy(state: RaceState, args: dict[str, Any] | None = None) -> dict[str, Any]:
+    """What the game itself says about the strategy, next to the plan of the rules.
+
+    From the Session packet: the ideal and latest lap of the pit window and where the
+    player rejoins. From the TyreSets packet: the sets the game recommends for this
+    session, with the laps it expects from them. ``None`` where the game sends nothing
+    (it sends 0 when it has no window: none planned, already stopped, a time trial).
+    """
+    session, player = state.session, state.player
+    out: dict[str, Any] = {"game_pit_window": None}
+    ideal, latest = session.pit_window_ideal_lap, session.pit_window_latest_lap
+    if ideal is not None or latest is not None:
+        out["game_pit_window"] = {
+            "ideal_lap": ideal,
+            "latest_lap": latest,
+            "rejoin_position": session.pit_rejoin_position,
+        }
+    else:
+        out["note"] = "the game gives no pit window now (none planned, or already stopped)"
+    sets = player.tyre_sets
+    if sets is None:
+        out["recommended_sets"] = None
+    else:
+        grouped: dict[str, dict[str, Any]] = {}
+        for one in sets:
+            if not one.recommended or one.available is False:
+                continue
+            name = getattr(one.compound_visual, "value", None) or "?"
+            entry = grouped.setdefault(
+                name,
+                {
+                    "compound": name,
+                    "sets": 0,
+                    "usable_laps": one.usable_laps,
+                    "lap_delta_s": None if one.lap_delta_ms is None else one.lap_delta_ms / 1000,
+                },
+            )
+            entry["sets"] += 1
+        out["recommended_sets"] = list(grouped.values())
+    out["muretto_plan"] = _muretto_stop(state)
+    mine = out["muretto_plan"]
+    if mine and mine.get("end_of_lap") is not None and ideal is not None and latest is not None:
+        out["comparison"] = {
+            "muretto_stop_minus_game_ideal_laps": mine["end_of_lap"] - ideal,
+            "muretto_stop_inside_game_window": ideal <= mine["end_of_lap"] <= latest,
+        }
+    return out
+
+
+def _muretto_stop(state: RaceState) -> dict[str, Any] | None:
+    """The first stop of the plan of the rules; ``end_of_lap`` None when it needs no stop."""
+    try:
+        from muretto.strategy.rules.pits import all_plans
+    except ImportError:
+        return None
+    lap = state.player.current_lap
+    plans = all_plans(state)
+    if not plans or lap is None:
+        return None
+    first = plans[0].stops[0] if plans[0].stops else None
+    if first is None:
+        return {"end_of_lap": None, "note": "the plan needs no more stops"}
+    return {"end_of_lap": lap + first.after_laps - 1, "compound": first.compound.value}

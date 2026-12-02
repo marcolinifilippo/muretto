@@ -24,7 +24,7 @@ from typing import Any
 
 from muretto.core.types import CarState, RaceState, SafetyCarStatus
 
-from .decisions import compare
+from .decisions import compare, game_strategy
 from .textnorm import normalize
 
 log = logging.getLogger(__name__)
@@ -548,6 +548,13 @@ DEFAULT_TOOLS: tuple[Tool, ...] = (
             },
         },
         compare,
+    ),
+    Tool(
+        "game_strategy",
+        "The game's own strategy: its pit window, rejoin position, recommended tyre sets, "
+        "against the plan of the rules.",
+        {"type": "object", "properties": {}},
+        game_strategy,
     ),
     Tool(
         "weather",

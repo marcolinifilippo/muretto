@@ -21,7 +21,12 @@ def create_module(ctx: AppContext) -> Module:
     radio = ctx.config.section("radio", RadioConfig)
     audio = ctx.config.section("audio", AudioConfig)
     _, tts = build_speech(radio, ctx.config.driver.language)
-    return RadioModule(ctx, tts=tts, output=LocalOutput(audio.output_device))
+    output = LocalOutput(audio.output_device)
+    if audio.output == "discord":
+        from muretto.discord import build_output
+
+        output = build_output(ctx.config, output)  # falls back to the local output
+    return RadioModule(ctx, tts=tts, output=output)
 
 
 def register_cli(subparsers: argparse._SubParsersAction) -> None:

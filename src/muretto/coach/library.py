@@ -5,6 +5,7 @@
         6b9c3f0d1e2a4b55-car19-lap01.mulap      recorded here
         imported-6b9c3f0d1e2a4b55-car03-lap01.mulap
       references.json                            track folder -> chosen reference
+      proposals.json                             a faster lap waiting for a yes, and the declined
 
 A recorded lap is named after its session, car and lap: the same lap saved again
 (after a flashback) replaces the earlier file. When the folder grows past its limit
@@ -27,6 +28,7 @@ from muretto.coach.lapfile import SUFFIX, LapFile, LapFileError, read_lap, write
 from muretto.core.types import LapContext, LapTrace
 
 REFERENCES = "references.json"
+PROPOSALS = "proposals.json"
 _IMPORTED = "imported-"
 
 
@@ -188,6 +190,49 @@ class LapLibrary:
         self._write_references(references)
         return True
 
+    # -------------------------------------------------------------- proposals
+
+    def proposals(self) -> dict[str, Path]:
+        """Track folder -> a lap proposed as its reference, waiting for the driver's yes."""
+        return {
+            track: path
+            for track, relative in self._read_proposals()[0].items()
+            if (path := (self.root / Path(relative)).resolve()).is_file()
+        }
+
+    def was_declined(self, path: Path | str) -> bool:
+        return self._relative(self._inside(path)) in self._read_proposals()[1]
+
+    def propose(self, path: Path | str) -> str:
+        """Put a lap forward as the reference of its track; nothing changes until
+        ``accept``. A newer proposal replaces the one waiting. Returns the track folder."""
+        target = self._inside(path)
+        read_lap(target)
+        pending, declined = self._read_proposals()
+        pending[target.parent.name] = self._relative(target)
+        self._write_proposals(pending, declined)
+        return target.parent.name
+
+    def accept(self, track: str) -> Path | None:
+        """Make the lap proposed for a track its reference. None if nothing waits."""
+        path = self.proposals().get(track)
+        if path is None:
+            return None
+        self.set_reference(path)
+        pending, declined = self._read_proposals()
+        pending.pop(track, None)
+        self._write_proposals(pending, declined)
+        return path
+
+    def decline(self, track: str) -> bool:
+        """Drop the proposal for a track; the same lap is not proposed again."""
+        pending, declined = self._read_proposals()
+        relative = pending.pop(track, None)
+        if relative is None:
+            return False
+        self._write_proposals(pending, [*declined, relative])
+        return True
+
     # ----------------------------------------------------------------- space
 
     def size_bytes(self) -> int:
@@ -197,7 +242,7 @@ class LapLibrary:
         """Remove the oldest laps until the library fits its limit."""
         if self.max_bytes <= 0:
             return []
-        protected = set(self.references().values())
+        protected = set(self.references().values()) | set(self.proposals().values())
         files = sorted(self._files(None), key=lambda path: (path.stat().st_mtime, path.name))
         total = sum(path.stat().st_size for path in files)
         removed: list[Path] = []
@@ -241,5 +286,32 @@ class LapLibrary:
         self.root.mkdir(parents=True, exist_ok=True)
         target = self.root / REFERENCES
         temporary = target.with_name(target.name + ".tmp")
+        temporary.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        os.replace(temporary, target)
+
+    def _relative(self, path: Path) -> str:
+        return path.relative_to(self.root.resolve()).as_posix()
+
+    def _read_proposals(self) -> tuple[dict[str, str], list[str]]:
+        try:
+            raw = json.loads((self.root / PROPOSALS).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return {}, []
+        if not isinstance(raw, dict):
+            return {}, []
+        pending = raw.get("pending")
+        declined = raw.get("declined")
+        return (
+            {k: v for k, v in pending.items() if isinstance(v, str)}
+            if isinstance(pending, dict)
+            else {},
+            [v for v in declined if isinstance(v, str)] if isinstance(declined, list) else [],
+        )
+
+    def _write_proposals(self, pending: dict[str, str], declined: list[str]) -> None:
+        self.root.mkdir(parents=True, exist_ok=True)
+        target = self.root / PROPOSALS
+        temporary = target.with_name(target.name + ".tmp")
+        data = {"pending": dict(sorted(pending.items())), "declined": sorted(set(declined))}
         temporary.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
         os.replace(temporary, target)

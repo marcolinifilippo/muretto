@@ -4,6 +4,8 @@ muretto coach extract RECORDING     save the laps of a recorded session
 muretto coach laps [TRACK]          list the saved laps
 muretto coach reference [show [TRACK]]   show the reference laps
 muretto coach reference set LAP     make a lap the reference of its track
+muretto coach reference set --ghost RECORDING   the fastest time trial ghost lap in a recording
+muretto coach reference accept|decline [TRACK]  answer a faster ghost lap the coach proposed
 muretto coach reference clear TRACK
 muretto coach export LAP [-o FILE]  copy a lap out, to give it to someone
 muretto coach import FILE           take in someone else's lap
@@ -56,8 +58,24 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     show.add_argument("track", nargs="?", default=None, help="only this track folder")
     show.set_defaults(func=cmd_reference_show)
     choose = actions.add_parser("set", help="Make a lap the reference of its track")
-    choose.add_argument("lap", help="a lap file, or the start of its name")
+    choose.add_argument("lap", nargs="?", help="a lap file, or the start of its name")
+    choose.add_argument(
+        "--ghost",
+        type=Path,
+        metavar="RECORDING",
+        help="instead of a lap: the fastest time trial ghost lap in a recording",
+    )
     choose.set_defaults(func=cmd_reference_set)
+    accept = actions.add_parser("accept", help="Take the faster ghost lap that was proposed")
+    accept.add_argument(
+        "track", nargs="?", default=None, help="track folder (default: the only one)"
+    )
+    accept.set_defaults(func=cmd_reference_accept)
+    decline = actions.add_parser("decline", help="Keep the current reference, drop the proposal")
+    decline.add_argument(
+        "track", nargs="?", default=None, help="track folder (default: the only one)"
+    )
+    decline.set_defaults(func=cmd_reference_decline)
     clear = actions.add_parser("clear", help="Remove the reference of a track")
     clear.add_argument("track", help="track folder, as shown by 'muretto coach laps'")
     clear.set_defaults(func=cmd_reference_clear)
@@ -130,6 +148,7 @@ def _fail(message: str) -> int:
 
 
 def cmd_extract(args: argparse.Namespace) -> int:
+    from muretto.coach.ghost import is_ghost
     from muretto.coach.module import LapKeeper
     from muretto.telemetry.laps import traces_from_recording
 
@@ -145,8 +164,9 @@ def cmd_extract(args: argparse.Namespace) -> int:
         for trace in traces_from_recording(args.recording):
             seen += 1
             path = keeper.keep(trace)
-            if path is not None and trace.context.is_player:
-                print(f"  {_describe(trace.context, trace.complete)}  -> {path.name}")
+            if path is not None and (trace.context.is_player or is_ghost(trace)):
+                ghost = "" if trace.context.is_player else " [time trial ghost]"
+                print(f"  {_describe(trace.context, trace.complete)}{ghost}  -> {path.name}")
     except RecordingError as exc:
         return _fail(str(exc))
     print(f"{seen} laps in the recording, {len(keeper.kept)} kept in {library.root}")
@@ -196,22 +216,95 @@ def cmd_reference_show(args: argparse.Namespace) -> int:
     references = library.references()
     if args.track:
         references = {k: v for k, v in references.items() if k == args.track}
+    proposals = library.proposals()
+    if args.track:
+        proposals = {k: v for k, v in proposals.items() if k == args.track}
     if not references:
         print("No reference lap chosen. Use 'muretto coach reference set LAP'.")
-        return EXIT_OK
     for track, path in sorted(references.items()):
         print(f"{track}: {path.name}")
+    for track, path in sorted(proposals.items()):
+        print(
+            f"{track}: proposed {path.name} (a faster ghost lap): "
+            f"'muretto coach reference accept {track}' to take it"
+        )
     return EXIT_OK
 
 
 def cmd_reference_set(args: argparse.Namespace) -> int:
+    if (args.lap is None) == (args.ghost is None):
+        return _fail("give a lap, or --ghost RECORDING, not both and not neither")
     try:
-        _, library = _open(args)
-        path = library.find(args.lap)
+        config, library = _open(args)
+        if args.ghost is not None:
+            path = _fastest_ghost(library, config, args.ghost)
+        else:
+            path = library.find(args.lap)
         track = library.set_reference(path)
-    except (ConfigError, LookupError, LapFileError) as exc:
+    except (ConfigError, LookupError, LapFileError, RecordingError, OSError) as exc:
         return _fail(str(exc))
     print(f"Reference for {track}: {path.name}")
+    return EXIT_OK
+
+
+def _fastest_ghost(library: LapLibrary, config: CoachConfig, recording: Path) -> Path:
+    """Save the ghost laps of a recording and return the fastest usable one."""
+    from muretto.coach.ghost import is_ghost
+    from muretto.coach.module import LapKeeper
+    from muretto.coach.reference import full_data
+    from muretto.telemetry.laps import traces_from_recording
+
+    if not recording.is_file():
+        raise LookupError(f"{recording}: no such file")
+    keeper = LapKeeper(library, "all")
+    best: tuple[int, Path] | None = None
+    for trace in traces_from_recording(recording):
+        if not is_ghost(trace) or not full_data(trace):
+            continue
+        path = keeper.keep(trace)
+        lap_ms = trace.context.lap_time_ms
+        if path is not None and lap_ms is not None and (best is None or lap_ms < best[0]):
+            best = (lap_ms, path)
+    if best is None:
+        raise LookupError(f"{recording}: no complete ghost lap in it (is it a time trial?)")
+    return best[1]
+
+
+def _only_track(library: LapLibrary, track: str | None) -> str:
+    waiting = sorted(library.proposals())
+    if track is None:
+        if len(waiting) != 1:
+            raise LookupError(
+                "no ghost lap is waiting"
+                if not waiting
+                else f"say which track: {', '.join(waiting)}"
+            )
+        return waiting[0]
+    return track
+
+
+def cmd_reference_accept(args: argparse.Namespace) -> int:
+    try:
+        _, library = _open(args)
+        track = _only_track(library, args.track)
+        path = library.accept(track)
+    except (ConfigError, LookupError, LapFileError) as exc:
+        return _fail(str(exc))
+    if path is None:
+        return _fail(f"no ghost lap is waiting for {track}")
+    print(f"Reference for {track}: {path.name}")
+    return EXIT_OK
+
+
+def cmd_reference_decline(args: argparse.Namespace) -> int:
+    try:
+        _, library = _open(args)
+        track = _only_track(library, args.track)
+    except (ConfigError, LookupError) as exc:
+        return _fail(str(exc))
+    if not library.decline(track):
+        return _fail(f"no ghost lap is waiting for {track}")
+    print(f"Proposal for {track} dropped; the reference stays as it is")
     return EXIT_OK
 
 

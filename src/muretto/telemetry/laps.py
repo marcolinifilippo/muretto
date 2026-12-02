@@ -119,6 +119,8 @@ _CHANNELS: tuple[tuple[str, str], ...] = (
     ("wheel_slip_ratio", "linear"),
     ("wheel_slip_angle_deg", "linear"),
     ("wheel_lat_force_n", "linear"),
+    ("gap_ahead_s", "linear"),
+    ("safety_car", "step"),
 )
 _TIME = 0
 # Channels that are None as a whole when no sample of the lap has them.
@@ -132,6 +134,8 @@ _OPTIONAL = {
     "wheel_slip_ratio",
     "wheel_slip_angle_deg",
     "wheel_lat_force_n",
+    "gap_ahead_s",
+    "safety_car",
 }
 
 
@@ -468,6 +472,15 @@ class LapTraceBuilder:
             if extra
             else None,
             gamedata.wheels(extra.wheel_lat_force) if extra else None,
+            # The game sends 0 when it has no gap to give: the leader, a qualifying lap
+            # (seen: 0 for the whole lap), the standing start. Read as touching, that
+            # would call every one of those laps traffic.
+            (
+                lap.delta_to_car_in_front_ms / 1000
+                if lap.car_position > 1 and lap.delta_to_car_in_front_ms > 0
+                else None
+            ),
+            self._session.safety_car_status != 0 if self._session else None,
         )
         return _Sample(
             session_time_s=self._session_time,

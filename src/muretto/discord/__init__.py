@@ -23,9 +23,14 @@ def build_output(config: Config, fallback: AudioOutput) -> AudioOutput:
     A setup problem must not take the radio down with it: the engineer keeps talking on the
     local output while the log says what to fix.
     """
+    from muretto.core.config import ConfigError
     from muretto.discord.config import DiscordConfig
 
-    settings = config.section("discord", DiscordConfig)
+    try:
+        settings = config.section("discord", DiscordConfig)
+    except ConfigError as exc:
+        logger.error("Discord output not used: %s. Speaking on the local output", exc)
+        return fallback
     missing = settings.missing()
     if missing:
         logger.error(

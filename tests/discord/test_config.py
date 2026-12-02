@@ -42,6 +42,14 @@ def test_ids_must_be_numbers() -> None:
         config(guild_id="abc").section("discord", DiscordConfig)
 
 
+def test_a_config_mistake_does_not_take_the_radio_down(caplog) -> None:
+    fallback = FallbackOutput()
+    with caplog.at_level(logging.ERROR):
+        assert build_output(config(token="secret-token", channel_id=5), fallback) is fallback
+    assert "channel_id" in caplog.text and "user_id" in caplog.text
+    assert "secret-token" not in caplog.text
+
+
 def test_missing_keys_fall_back_to_local_with_an_error(caplog) -> None:
     fallback = FallbackOutput()
     with caplog.at_level(logging.ERROR):

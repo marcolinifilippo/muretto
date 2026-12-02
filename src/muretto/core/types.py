@@ -440,6 +440,9 @@ class LapContext:
 
     session_uid: int | None = None
     session_type: SessionType = SessionType.UNKNOWN
+    # True in one-shot qualifying: one flying lap per car, so there is nothing to
+    # compare with while it is run, only after. None where the game does not say.
+    one_shot_qualifying: bool | None = None
     track_id: int | None = None
     track_name: str | None = None
     track_length_m: float | None = None
@@ -568,7 +571,7 @@ _TRACE_CHANNELS = (
 class CoachFinding:
     """One thing the coach found in a lap, measured, not worded."""
 
-    kind: str  # "mistake", "time", "rival", "tyres" or "energy"; settings will follow
+    kind: str  # "mistake", "time", "rival", "stint", "tyres" or "energy"; settings will follow
     corner: str | None = None  # the corner's label, such as "7" or "16-17"
     loss_s: float | None = None  # time it cost against the reference
     cause: str | None = None  # stable key, such as "brakes_early"; None when unknown

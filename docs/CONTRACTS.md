@@ -353,7 +353,7 @@ Un giro di un'auto, ricampionato su una griglia fissa di distanza. Lo costruisce
 
 **LapContext**: con cosa è stato guidato il giro, per confrontare solo giri confrontabili.
 - auto: `car_index`, `lap`, `is_player`, `driver_name`, `team`
-- sessione: `session_uid`, `session_type`, `track_id`, `track_name`, `track_length_m`
+- sessione: `session_uid`, `session_type`, `one_shot_qualifying` (vero nella qualifica a tentativo unico: un solo giro lanciato per auto, quindi niente da confrontare finché lo si guida; `None` se il gioco non lo dice), `track_id`, `track_name`, `track_length_m`
 - esito, preso sulla linea: `lap_time_ms`, `sector_times_ms` (i tre settori del gioco, il terzo ricavato dal tempo del giro; `None` se non visti), `valid` (falso se il gioco ha annullato il giro), `pit_lane` (vero se l'auto è passata dalla corsia box)
 - meteo: `weather`, `track_temp_c`, `air_temp_c`
 - gomme e carburante a inizio giro: `compound_visual`, `compound_actual`, `tyre_age_laps`, `fuel_kg`
@@ -369,14 +369,14 @@ Il coach (area 9) confronta ogni giro del pilota con un riferimento e pubblica c
 
 **CoachSummary** (su `coach.summary`, dopo ogni giro del pilota che si è potuto confrontare)
 - `timestamp`, `session_uid`, `lap`, `track_name`
-- `reference`: `chosen` (scelto con `muretto coach reference set`), `fastest` (il giro più veloce della sessione con dati completi, di qualunque auto), `progressive` (un giro a metà tra il migliore del pilota e il riferimento o il più veloce, con `[coach] progressive`), `ideal` (il miglior passaggio in ogni curva tra i giri puliti della sessione), `best` (il giro migliore della sessione)
-- `reference_driver`, `reference_is_player`, `reference_lap`, `reference_lap_time_s`: di chi è il giro di riferimento, quando è un giro solo (non per l'ideale); `None` se non si sa
+- `reference`: `chosen` (scelto con `muretto coach reference set`), `session` (per ogni curva il passaggio più veloce delle altre auto della sessione, pulito e a parità di mescola, nell'ordine compagno di squadra, auto simili, altre; in gara solo gli ultimi 5 giri a gomme di età simile; dove nessuno è più veloce, il giro stesso), `fastest` (il giro più veloce della sessione con dati completi, di qualunque auto), `progressive` (un giro a metà tra il migliore del pilota e il riferimento o il più veloce, con `[coach] progressive`), `ideal` (il miglior passaggio in ogni curva tra i giri puliti della sessione), `best` (il giro migliore della sessione)
+- `reference_driver`, `reference_is_player`, `reference_lap`, `reference_lap_time_s`: di chi è il giro di riferimento, quando è un giro solo (non per l'ideale; per `session`, quando tutte le curve usano la stessa auto); `None` se non si sa. Con un riferimento per curva, ogni scoperta `mistake` e `time` porta il suo: `data.reference_driver`, `reference_lap`, `reference_is_player` (assenti dove il riferimento è il giro stesso)
 - `lap_delta_s`: differenza sul giro intero, sopra 0 più lento; `None` per un giro visto in parte
 - `differences`: cosa rende diversi giro e riferimento, tra `track`, `weather`, `compound`, `assists`, `car`, `wings`, `fuel`
 - `findings`: tuple di `CoachFinding`, la più importante per prima
 - `text`: poche righe in inglese per il modello linguistico, entro circa 400 token. Non contiene mai la traccia del giro.
 
-**CoachFinding**: `kind` (`mistake`, `time`, `rival`, `tyres` o `energy`; poi le regolazioni), `corner` (etichetta della curva: il numero ufficiale come `7` o `16-17`, oppure l'ordine), `loss_s` (tempo perso), `cause` (chiave, vedi sotto, `None` se nessuna regola la spiega), `data` (le misure dietro la scoperta).
+**CoachFinding**: `kind` (`mistake`, `time`, `rival`, `stint`, `tyres` o `energy`; poi le regolazioni), `corner` (etichetta della curva: il numero ufficiale come `7` o `16-17`, oppure l'ordine), `loss_s` (tempo perso), `cause` (chiave, vedi sotto, `None` se nessuna regola la spiega), `data` (le misure dietro la scoperta).
 
 Cause del tempo perso: `brakes_early`, `brakes_soft` (frena con molta meno pressione), `overshoots` (frena dopo ma arriva troppo veloce e passa più piano), `slow_apex`, `late_throttle`, `slow_exit`, `line`, `lift`: alza il piede o frena dove il riferimento resta in pieno, e `less_energy`: esce più lento da una curva nel cui tratto il riferimento ha speso almeno 0,1 MJ di energia elettrica in più (aggiunta in fondo alle altre cause). Un `lift` è una scoperta a sé, col numero della curva ufficiale dove succede (a Spa Eau Rouge è la `2`) e il tempo perso da lì alla fine del tratto. Le traduce la tabella `[terms.cause]` del catalogo. Tra le cause c'è anche `lockup`: una ruota bloccata in frenata per almeno 10 m più che nel riferimento, in una curva che perde tempo in ingresso; `data` ha `lock_wheel` e `lock_m`.
 
@@ -399,6 +399,7 @@ Scoperte `tyres` (fase C, solo per i giri del pilota), dopo quelle `time`. `loss
 | `coach.lap_loss` | NORMAL, in gara LOW | `cause`, `corner`, `loss_s` |
 | `coach.reference_driver` | NORMAL, in gara LOW | `driver`, `lap_time` (testo, come `1:31.5`) |
 | `coach.reference_own` | NORMAL, in gara LOW | `reference` (`chosen`, `fastest`, `ideal`, `best`, `progressive`) |
+| `coach.reference_corner` | come il consiglio | `corner`, `driver`, `reference_lap`: con chi è misurata la curva del consiglio, detto subito prima; solo se è un'altra auto |
 | `coach.reference_progressive` | NORMAL, in gara LOW | `driver` (verso chi), `lap_time` (il tempo a metà, testo) |
 | `coach.lap_loss_time` | NORMAL, in gara LOW | `corner`, `loss_s` |
 | `coach.ghost_faster` | NORMAL | `driver`, `lap_time` (testo, `1:12.662`), `track` (cartella). Il fantasma della prova a tempo è più veloce del riferimento della pista: si cambia solo con `muretto coach reference accept` |
@@ -432,3 +433,5 @@ Scoperte `tyres` (fase C, solo per i giri del pilota), dopo quelle `time`. `loss
 - 2026-12-01 (area 9, approvato da Filippo): sezione 14, scoperte `energy` e causa `less_energy` per la fase D del coach. Nessun tipo cambia.
 - 2026-12-02 (area 9, approvato da Filippo): sezione 13, il giro del fantasma della prova a tempo è un `LapTrace` di un'altra auto (prima: solo tempi); sezione 14, evento `coach.ghost_faster`. Nessun tipo né campo cambia.
 - 2026-12-02 (area 9, approvato da Filippo): sezione 13, `LapTrace` ha due canali nuovi, `gap_ahead_s` e `safety_car`, per scartare per curva traffico, scia e safety car dai riferimenti. `None` nei giri salvati prima. Nessun campo esistente cambia significato.
+- 2026-12-02 (area 9, approvato da Filippo): sezione 13, `LapContext.one_shot_qualifying` per la qualifica a tentativo unico. `None` nei giri salvati prima. Nessun campo esistente cambia significato.
+- 2026-12-02 (area 9, approvato da Filippo): sezione 14, riferimento `session` (per curva), scoperta `stint` (gara: il giro contro il migliore del pilota sulle stesse gomme), `reference_*` nei `data` delle scoperte ed evento `coach.reference_corner`. Nessun tipo cambia.

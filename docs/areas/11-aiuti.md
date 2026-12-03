@@ -26,7 +26,7 @@
 | `strategy` | avvisi di strategia: gomme, carburante, soste, meteo, safety car, penalità, danni, passo | A |
 | `gaps` | distacchi e traffico (`gap.*`, `overtake.*`, `session.traffic`) | A |
 
-Gli aiuti delle fasi B, C e D compaiono nel pannello fin dalla fase A, spenti e non attivabili ("in arrivo"), così la sezione non cambia forma dopo.
+Gli aiuti delle fasi B, C e D aggiungono la propria tabella `[aids.<tipo>]` e la propria riga nel pannello quando arrivano la loro fase: niente controlli che non fanno nulla.
 
 ### Sessioni
 
@@ -34,7 +34,7 @@ Tre colonne: **prova a tempo** (`time_trial`), **qualifica** (`qualifying`: anch
 
 ### Quanto parla
 
-Per ogni tipo e colonna un livello: `off`, `essential`, `normal`, `full`. Lo stesso significato di `[radio] verbosity` (soglia sulla priorità dell'evento). La loquacità della radio resta il tetto generale: vale il più silenzioso dei due. Gli eventi `CRITICAL` (safety car, bandiera rossa, gomme al limite) passano sempre, anche con `strategy = off`: è una regola di sicurezza della radio, non un aiuto.
+Per ogni tipo e colonna un livello: `auto` (predefinito: segue `[radio] verbosity`), `off`, `essential`, `normal`, `full`. I livelli hanno lo stesso significato di `[radio] verbosity` (soglia sulla priorità dell'evento). La loquacità della radio resta il tetto generale: vale il più silenzioso dei due. Gli eventi `CRITICAL` (safety car, bandiera rossa, gomme al limite) passano sempre, anche con `strategy = off`: è una regola di sicurezza della radio, non un aiuto.
 
 ### Configurazione
 
@@ -165,11 +165,19 @@ Le quattro fasi chiuse, ciascuna con "Fatto quando" soddisfatto, CI verde su mac
 
 ## Registro
 
-**Fatto** (3 dicembre 2026): scheda scritta e piano aggiornato. Nessun codice.
+**Fatto** (3 dicembre 2026): scheda scritta, piano aggiornato, **fase A scritta e testata in locale** (CI da guardare).
+
+- Modulo `src/muretto/aids/`: `config.py` (`[aids.coach]`, `[aids.strategy]`, `[aids.gaps]`, una chiave per colonna `time_trial`/`qualifying`/`race`; livelli `auto`, `off`, `essential`, `normal`, `full`; predefinito `auto` = comportamento di 1.1.0), `policy.py` (`AidsPolicy.allows`, `kind_of` dal prefisso di `type`, `column_of` dal tipo di sessione), `module.py` (segue la sessione da `state.updated`, `reload()`, `request_reload()` sicura da altri thread).
+- Aggancio nella radio (`radio:`): `on_engineer_event` chiede alla policy attiva prima di mettere in coda. `CRITICAL` passa sempre.
+- Aggancio nel pannello (`panel:`): la riga `reload` sullo stdin del launcher; `RunManager.reload()`; `SaveResult.reload_run`; se cambiano solo `aids.*` e `run` è acceso, il pannello gli manda `reload` invece di dire "riavvia" (se non si può, dice di riavviare). Scheda Impostazioni: una tabella "Aiuti" (aiuto × sessione) al posto di tre moduli.
+- `core:` minimo in `app.py`: `aids` in `RUNTIME_AREAS`, prima della radio (CONTRACTS, registro modifiche).
+- Verifica: `uv run pytest` (1658 test verdi), `uv run ruff check .`, `uv run ruff format --check .`. Tabella guardata nel browser su un pannello di prova.
+- **Non provato**: `run` vero con il gioco o con `muretto sim` e il cambio da pannello mentre gira; Windows.
+- Solo i tre aiuti della fase A hanno una tabella in `[aids]` (le altre righe arrivano con le fasi B, C, D, ognuna aggiunge la sua tabella e la sua riga nel pannello): la scheda diceva "in arrivo" nel pannello, non l'ho fatto per non mostrare controlli che non fanno niente.
 
 **Da fare**:
 
-1. Fase A: modulo `aids` con la policy, aggancio nella radio, schermata Aiuti del pannello, `reload` sullo stdin.
+1. Filippo prova la fase A dal vivo (vedi sotto) e dice se il comportamento va bene.
 2. Fase B, C, D come sopra, una alla volta.
 
 **Dubbi aperti**: le decisioni aperte qui sopra.

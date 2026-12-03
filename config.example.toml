@@ -210,6 +210,30 @@ min_loss_s = 0.15
 # session's fastest lap): a nearer target, to close the gap a step at a time.
 progressive = false
 
+# Driving aids: for each kind of aid and each kind of session, how much it speaks.
+# "auto" follows [radio] verbosity; "off" turns the aid off; "essential", "normal" and
+# "full" cap what it says (never louder than [radio] verbosity). Critical calls (safety
+# car, red flag, tyres at the limit) always come through. Practice counts as
+# qualifying, sprint and unknown sessions as race. Changes from the panel apply at once.
+
+[aids.coach]
+# Coach advice at the end of a lap.
+time_trial = "auto"
+qualifying = "auto"
+race = "auto"
+
+[aids.strategy]
+# Calls on tyres, fuel, pit stops, weather, safety car, penalties, damage and pace.
+time_trial = "auto"
+qualifying = "auto"
+race = "auto"
+
+[aids.gaps]
+# Gaps to the cars around you, overtakes and traffic.
+time_trial = "auto"
+qualifying = "auto"
+race = "auto"
+
 [panel]
 # The management page opened by "muretto panel": start and stop muretto, change
 # these settings, see the saved laps and the reports.

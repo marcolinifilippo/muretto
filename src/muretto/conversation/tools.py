@@ -486,13 +486,13 @@ WHO = {"type": "string", "description": "surname, team or 'me'"}
 DEFAULT_TOOLS: tuple[Tool, ...] = (
     Tool(
         "driver",
-        "Position, gap, tyres, last and best lap, stops of a driver, team or me.",
+        "Position, gap, tyres, laps, stops of a driver, team or me.",
         {"type": "object", "properties": {"who": WHO}, "required": ["who"]},
         _driver,
     ),
     Tool(
         "sectors",
-        "Sector times (last, best) of a driver, team or me, against mine.",
+        "Sector times (last, best) of a driver or team against mine: where I lose time to X.",
         {
             "type": "object",
             "properties": {"who": WHO, "sector": {"type": "integer", "enum": [1, 2, 3]}},
@@ -502,7 +502,7 @@ DEFAULT_TOOLS: tuple[Tool, ...] = (
     ),
     Tool(
         "fastest",
-        "Fastest lap or fastest sector 1, 2, 3 of the session.",
+        "Fastest lap or sector of the session.",
         {
             "type": "object",
             "properties": {"what": {"type": "string", "enum": ["lap", "1", "2", "3"]}},
@@ -534,14 +534,14 @@ DEFAULT_TOOLS: tuple[Tool, ...] = (
     ),
     Tool(
         "pit_plan",
-        "Pit plan of the rules or why none; stop advice under a safety car.",
+        "Pit plan of the rules, or why none.",
         {"type": "object", "properties": {}},
         _pit_plan,
     ),
     Tool(
         "compare_options",
-        "Numbers for a driver's decision: plan against alternative (tyres, earlier stop, no "
-        "stop), seconds lost, wear at the flag, rejoin position, gaps.",
+        "Pit and tyre decisions only (other tyres, earlier or no stop): seconds lost, wear, "
+        "rejoin position. Never for ERS or driving.",
         {
             "type": "object",
             "properties": {
@@ -554,8 +554,7 @@ DEFAULT_TOOLS: tuple[Tool, ...] = (
     ),
     Tool(
         "game_strategy",
-        "The game's own strategy: its pit window, rejoin position, recommended tyre sets, "
-        "against the plan of the rules.",
+        "The game's own strategy: pit window, rejoin, tyre sets.",
         {"type": "object", "properties": {}},
         game_strategy,
     ),
@@ -567,7 +566,7 @@ DEFAULT_TOOLS: tuple[Tool, ...] = (
     ),
     Tool(
         "energy",
-        "Fuel margin, ERS, DRS.",
+        "Fuel margin, ERS charge and mode, DRS now. Not where ERS is wasted: coach_energy.",
         {"type": "object", "properties": {}},
         _energy,
     ),

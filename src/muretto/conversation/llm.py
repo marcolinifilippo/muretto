@@ -43,7 +43,13 @@ ToolRunner = Callable[[str, dict[str, Any]], Any]
 # Tools that do the whole job: after them the model has nothing to say (the radio confirms a
 # command by itself), so no further request is made and nothing is spoken.
 SILENT_TOOLS = frozenset({"radio_control"})
-MAX_TOOL_ROUNDS = 3  # rounds of tool calls before the model must answer in words
+# Rounds of tool calls before the model must answer in words. One: the model calls all the
+# tools it needs together, and every further round sends the whole prompt again (Groq's free
+# plan allows 8000 tokens a minute, and one question used about 7500).
+MAX_TOOL_ROUNDS = 1
+# A model that reasons before it answers (gpt-oss) spends its reasoning tokens out of
+# max_tokens: without room for them the answer is cut in the middle of a word.
+REASONING_HEADROOM = 600
 
 # A first sentence saying the data is missing, from a model that asked no tool: the
 # tools are asked again, this time it has to call one before it may say so.
@@ -82,6 +88,7 @@ class _Tokens(list):
 
     cached: int = 0
     prompt: int = 0
+    finish: str | None = None  # why the model stopped: "stop", "length", "tool_calls"...
 
 
 class ChainClient:
@@ -103,6 +110,7 @@ class ChainClient:
         self.last_tokens = 0  # tokens of the latest question, all rounds of tool calls
         self.last_prompt_tokens = 0  # of those, the prompt (all rounds)
         self.last_cached_tokens = 0  # of the prompt, what the provider took from its cache
+        self.last_finish: str | None = None  # why the last response stopped ("length": cut)
 
     @property
     def providers(self) -> list[str]:
@@ -117,9 +125,11 @@ class ChainClient:
         max_tokens: int,
         tools: list[dict[str, Any]] | None = None,
         run_tool: ToolRunner | None = None,
+        require_tool: bool = False,
     ) -> Iterator[Chunk]:
         """The answer in pieces. With ``tools`` the model may ask for some first: each is run
-        through ``run_tool(name, args)`` and its result goes back to the model."""
+        through ``run_tool(name, args)`` and its result goes back to the model. With
+        ``require_tool`` it has to call at least one before it may answer in words."""
         if not self._providers:
             raise LLMError("no language model configured", offline=False)
         reasons: list[str] = []
@@ -128,9 +138,10 @@ class ChainClient:
         self.last_tokens = 0
         self.last_prompt_tokens = 0
         self.last_cached_tokens = 0
+        self.last_finish = None
         for provider in self._providers:
             try:
-                pieces = self._answer(provider, messages, max_tokens, tools, run_tool)
+                pieces = self._answer(provider, messages, max_tokens, tools, run_tool, require_tool)
             except _Skip as skip:
                 log.warning("llm %s skipped: %s", provider.label, skip)
                 reasons.append(f"{provider.label}: {skip}")
@@ -149,21 +160,24 @@ class ChainClient:
         max_tokens: int,
         tools: list[dict[str, Any]] | None,
         run_tool: ToolRunner | None,
+        require_tool: bool = False,
     ) -> Iterator[str]:
         """Rounds of tool calls, then the text of the answer (ready for its first piece)."""
         history = list(messages)
         self.last_tools = []
-        choice = "auto"
-        for round_number in range(MAX_TOOL_ROUNDS + 1):
-            offered = tools if tools and run_tool and round_number < MAX_TOOL_ROUNDS else None
+        choice = "required" if require_tool and tools and run_tool else "auto"
+        rounds = 0  # rounds of tool calls made
+        retried = False
+        for _ in range(MAX_TOOL_ROUNDS + 2):
+            offered = tools if tools and run_tool and rounds < MAX_TOOL_ROUNDS else None
             started = self._start(provider, history, max_tokens, offered, choice)
             choice = "auto"
             if not started.calls:
-                if offered and not self.last_tools:
+                if offered and not self.last_tools and not retried:
                     checked = _unless_lacking(started.pieces)
                     if checked is None:
                         log.info("Model said it lacks the data without the tools: asked again")
-                        choice = "required"
+                        choice, retried = "required", True
                         continue
                     return checked
                 return started.pieces
@@ -196,6 +210,7 @@ class ChainClient:
                         "content": json.dumps(result, ensure_ascii=False, default=str),
                     }
                 )
+            rounds += 1
             if all(call.name in SILENT_TOOLS for call in started.calls):
                 return iter(())
         raise _Skip("too many tool rounds")
@@ -225,7 +240,7 @@ class ChainClient:
         body: dict[str, Any] = {
             "model": provider.model,
             "messages": messages,
-            "max_tokens": max_tokens,
+            "max_tokens": max_tokens + (REASONING_HEADROOM if provider.reasoning_effort else 0),
             "temperature": 0.3,
             "stream": True,
             "stream_options": {"include_usage": True},
@@ -286,6 +301,9 @@ class ChainClient:
         finally:
             response.close()
             self._record(provider, response.headers, sum(tokens), tokens.cached, tokens.prompt)
+            self.last_finish = tokens.finish
+            if tokens.finish == "length":
+                log.warning("llm %s: answer cut at max_tokens", provider.label)
 
     def _record(
         self, provider: Provider, headers: Any, tokens: int, cached: int = 0, prompt: int = 0
@@ -347,6 +365,9 @@ def _event_text(event: dict, tokens: list[int]) -> str:
     choices = event.get("choices") or []
     if not choices:
         return ""
+    finish = choices[0].get("finish_reason")
+    if isinstance(finish, str) and isinstance(tokens, _Tokens):
+        tokens.finish = finish
     delta = choices[0].get("delta") or {}
     content = delta.get("content")
     return content if isinstance(content, str) else ""
@@ -400,17 +421,45 @@ def _chain(held: list[str], rest: Iterator[str]) -> Iterator[str]:
 
 
 _SENTENCE_END = re.compile(r"(?<=[.!?…])\s+")
+# A full stop glued to the next capital ("anteriore.Le gomme"): a model that said its
+# answer twice, with nothing between the copies.
+_GLUED = re.compile(r"(?<=[a-zà-ÿ0-9][.!?…])(?=[A-ZÀ-Ý][a-zà-ÿ])")
+_ENDS_SENTENCE = re.compile(r"[.!?…][\"')»]*$")
 
 
-def sentences(chunks: Iterable[str]) -> Iterator[str]:
-    """Join streamed pieces and yield each sentence as soon as it is complete."""
+def _key(sentence: str) -> str:
+    return re.sub(r"\W+", " ", sentence).strip().casefold()
+
+
+def sentences(chunks: Iterable[str], complete: Callable[[], bool] = lambda: True) -> Iterator[str]:
+    """Join streamed pieces and yield each sentence as soon as it is complete.
+
+    A sentence already yielded is not yielded again: some models say their answer
+    twice. ``complete()`` is asked at the end: False when the model was cut at its token
+    limit, and then an unfinished last sentence is dropped (half a sentence on the radio
+    is worse than none)."""
+    seen: set[str] = set()
     buffer = ""
+
+    def fresh(sentence: str) -> Iterator[str]:
+        for part in _GLUED.split(sentence):
+            part = part.strip()
+            if part and _key(part) not in seen:
+                seen.add(_key(part))
+                yield part
+
     for chunk in chunks:
         buffer += chunk
         parts = _SENTENCE_END.split(buffer)
         for done in parts[:-1]:
-            if done.strip():
-                yield done.strip()
+            yield from fresh(done)
         buffer = parts[-1]
-    if buffer.strip():
-        yield buffer.strip()
+    tail = buffer.strip()
+    if not tail:
+        return
+    parts = [p for p in _GLUED.split(tail) if p.strip()]
+    for part in parts[:-1]:
+        yield from fresh(part)
+    last = parts[-1].strip() if parts else ""
+    if complete() or _ENDS_SENTENCE.search(last):
+        yield from fresh(last)

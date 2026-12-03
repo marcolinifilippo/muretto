@@ -68,7 +68,7 @@ class FakeLLM:
         self.tool_results = []
         self.offered = None
 
-    def stream(self, messages, max_tokens, tools=None, run_tool=None):
+    def stream(self, messages, max_tokens, tools=None, run_tool=None, require_tool=False):
         self.calls.append(messages)
         self.offered = tools
         for name, args in self.tool_calls:

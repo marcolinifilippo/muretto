@@ -44,6 +44,7 @@ class Case:
     radio: str | None = None  # the radio command the model must send (and then say nothing)
     contains: list[list[str]] = field(default_factory=list)
     absent: list[str] = field(default_factory=list)
+    smoke: bool = False  # in the short run
 
 
 @dataclass(frozen=True, slots=True)
@@ -238,6 +239,8 @@ def check_model_answer(case: Case, text: str) -> str:
     """Empty string if the answer is right, else why it is not."""
     lowered = text.casefold()
     problems = []
+    if not text.strip():
+        problems.append("empty answer")
     for group in case.contains:
         if not any(word.casefold() in lowered for word in group):
             problems.append(f"missing one of {group}")
@@ -269,6 +272,7 @@ def run_case(case: Case, client: ChainClient | None, lang: str, tools: bool = Tr
             120,
             registry.specs() if registry else None,
             (lambda name, args: registry.call(name, args, state)) if registry else None,
+            require_tool=True,
         ):
             if first is None:
                 first = time.perf_counter() - started
@@ -278,6 +282,8 @@ def run_case(case: Case, client: ChainClient | None, lang: str, tools: bool = Tr
     text = clean_answer("".join(pieces).strip())
     problems = [check_model_answer(case, text)] if text or not case.radio else []
     called = tuple(client.last_tools)
+    if tools and not called:
+        problems.append("answered without calling any tool")
     for name in case.tools:  # "a|b": either one
         if not any(option in called for option in name.split("|")):
             problems.append(f"did not call the tool {name}")

@@ -375,9 +375,8 @@ def lap_setup(_state: RaceState, _args: dict[str, Any]) -> dict[str, Any]:
 ENERGY_TOOL = Tool(
     name="coach_energy",
     description=(
-        "Driving coach: where the battery went in the player's last lap: deployed and "
-        "recovered, where it was used badly, the corners that used most. For 'where do I "
-        "get the energy wrong'."
+        "Driving coach: where the battery was spent or wasted in my last lap, corner by "
+        "corner. For 'where do I use too much ERS', 'where do I get the energy wrong'."
     ),
     parameters={"type": "object", "properties": {}},
     run=lap_energy,
@@ -385,9 +384,7 @@ ENERGY_TOOL = Tool(
 SETUP_TOOL = Tool(
     name="coach_setup",
     description=(
-        "Driving coach: brake bias and on-throttle differential: advice from the last "
-        "laps' lockups and wheelspin, and what the last change did. For 'what should I "
-        "change', 'did the change help'."
+        "Driving coach: brake bias and differential advice, and what the last change did."
     ),
     parameters={"type": "object", "properties": {}},
     run=lap_setup,
@@ -395,19 +392,15 @@ SETUP_TOOL = Tool(
 LAP_LOSSES = Tool(
     name="coach_lap_losses",
     description=(
-        "Driving coach: the one mistake of the player's last lap (problem, impact, time "
-        "cost) and the lap it is compared with. For 'where am I losing time', 'what am I "
-        "doing wrong', 'who are you comparing me with'."
+        "Driving coach: the one mistake of my last lap (cost) and whom it is compared with. "
+        "For 'where do I lose time', 'what do I do wrong', 'compared with whom'."
     ),
     parameters={"type": "object", "properties": {}},
     run=lap_losses,
 )
 CORNER = Tool(
     name="coach_corner_detail",
-    description=(
-        "Driving coach: one corner of the player's last lap against the reference: "
-        "braking, slowest speed, throttle, exit, time lost, tyres."
-    ),
+    description=("Driving coach: one corner of my last lap against the reference."),
     parameters={
         "type": "object",
         "properties": {"corner": {"type": "string", "description": "corner number, e.g. 15"}},

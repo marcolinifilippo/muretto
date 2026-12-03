@@ -144,8 +144,9 @@ class SessionCoach:
             self.why = f"lap {lap} not compared: {problem}"
         else:
             self.why = (
-                f"lap {lap} is clean but the coach has no other clean lap to compare it with "
-                "(it needs two clean laps of the session, or a saved one for this track)"
+                f"lap {lap} is clean but no other car of the session was faster in any corner "
+                "(in qualifying and race only other cars count; in a time trial, the chosen "
+                "reference or the driver's own laps)"
             )
         earlier = [f"lap {n} ({r.text()})" for n, r in sorted(self.dropped.items()) if n != lap]
         if earlier:

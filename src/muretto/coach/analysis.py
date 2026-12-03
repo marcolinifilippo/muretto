@@ -47,6 +47,7 @@ def review(
     order: Sequence[str] = ORDER,
     thresholds: Thresholds | None = None,
     corners: CornerMap | None = None,
+    by_session: bool = True,
 ) -> LapComparison | None:
     """Compare ``lap`` with its reference. None when there is nothing to compare with.
 
@@ -61,7 +62,13 @@ def review(
     if not corners.corners:
         return None
     reference = reference or choose(
-        lap, own_laps, corners, chosen=chosen, order=order, others=track_laps
+        lap,
+        own_laps,
+        corners,
+        chosen=chosen,
+        order=order,
+        others=track_laps,
+        by_session=by_session,
     )
     if reference is None:
         return None

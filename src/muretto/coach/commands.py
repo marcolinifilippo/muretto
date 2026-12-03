@@ -392,7 +392,15 @@ def cmd_review(args: argparse.Namespace) -> int:
     print(f"{name}: turns {', '.join(c.label for c in corners.corners)}")
     for lap in mine:
         others = [t for t in traces if not t.context.is_player]
-        result = review(lap, mine, others, corners=corners, chosen=chosen, order=order)
+        result = review(
+            lap,
+            mine,
+            others,
+            corners=corners,
+            chosen=chosen,
+            order=order,
+            by_session=args.against is None,
+        )
         context = lap.context
         head = f"{_session(context)} lap {context.lap:>2} {_lap_time(context.lap_time_ms)}"
         if context.valid is False:
@@ -426,7 +434,7 @@ def cmd_compare(args: argparse.Namespace) -> int:
     laps = library.laps(track)
     own = [t for entry, t in laps if entry.origin == "recorded" and t.context.is_player]
     others = [trace for _, trace in laps]
-    result = review(lap, own, others, chosen=chosen, order=order)
+    result = review(lap, own, others, chosen=chosen, order=order, by_session=args.against is None)
     if result is None:
         return _fail("nothing to compare this lap with (a lap through the pits, or no other lap)")
     print(f"{_describe(lap.context, lap.complete)}  {_against(result)}")

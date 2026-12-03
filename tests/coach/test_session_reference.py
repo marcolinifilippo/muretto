@@ -10,6 +10,7 @@ from muretto.coach import peers
 from muretto.coach import reference as r
 from muretto.coach.analysis import review
 from muretto.coach.corners import Corner, CornerMap
+from muretto.coach.library import LapLibrary
 from muretto.coach.session import SessionCoach
 from muretto.coach.stint import same_set_of_tyres, stint_reference
 from muretto.coach.summary import corner_reference_event, summarize
@@ -264,6 +265,7 @@ def test_the_race_summary_has_the_stint_comparison():
     coach = SessionCoach()
     for lap, age, pace in ((4, 1, 9.5), (5, 2, 9.7)):
         coach.add(me(pace, pace, lap=lap, tyre_age_laps=age, **race))
+    coach.add(other(9.0, 9.0, car=3, lap=6, tyre_age_laps=3, **race))  # the car to compare with
     summary = coach.add(me(10.2, 9.8, lap=6, tyre_age_laps=3, **race))
     stint = next(f for f in summary.findings if f.kind == "stint")
     assert stint.data["reference_lap"] == 4 and stint.data["delta_s"] > 0.8
@@ -307,3 +309,41 @@ def test_in_a_time_trial_the_reference_is_the_chosen_lap_not_the_other_cars():
     imported = other(9.2, 9.2, car=9, name="Friend", session_uid=77, **trial)
     found = r.choose(mine, [mine], CORNERS, others=[ghost], chosen=imported)
     assert found.kind == r.CHOSEN and found.laps[0] is imported
+
+
+# ------------------------------------------- the chosen reference is for time trials only
+
+
+def test_in_a_race_or_qualifying_only_the_other_cars_are_a_reference():
+    imported = other(9.0, 9.0, car=9, name="Friend", session_uid=77)
+    for kind in (SessionType.RACE, SessionType.QUALIFYING, SessionType.SPRINT):
+        session = {"session_type": kind}
+        mine = me(10.0, 10.0, lap=3, **session)
+        earlier = me(9.0, 11.0, lap=2, **session)
+        slower = other(11.0, 11.0, car=3, lap=3, **session)
+        # The chosen lap, the driver's best and the ideal lap do not count here...
+        assert r.choose(mine, [mine, earlier], CORNERS, chosen=imported, others=[slower]) is None
+        # ...and nobody faster in any corner means no reference at all.
+        rival = other(9.0, 9.0, car=4, lap=3, **session)
+        found = r.choose(mine, [mine, earlier], CORNERS, chosen=imported, others=[rival])
+        assert found.kind == r.SESSION and found.laps[0] is rival
+
+
+def test_in_practice_the_chosen_lap_is_not_used_but_the_drivers_own_laps_are():
+    imported = other(9.0, 9.0, car=9, name="Friend", session_uid=77)
+    mine = me(10.0, 10.0, lap=3)
+    earlier = me(9.0, 11.0, lap=2)
+    found = r.choose(mine, [mine, earlier], CORNERS, chosen=imported)
+    assert found.kind == r.IDEAL
+
+
+def test_a_race_after_a_time_trial_does_not_use_the_ghost_or_the_old_comparison(tmp_path):
+    library = LapLibrary(tmp_path)
+    ghost = other(9.0, 9.0, car=4, name="Ghost", session_uid=5, session_type=SessionType.TIME_TRIAL)
+    library.set_reference(library.save(ghost))
+    race = {"session_type": SessionType.RACE, "session_uid": 8}
+    coach = SessionCoach(library)
+    assert coach.add(me(10.0, 10.0, lap=1, **race)) is None
+    assert coach.chosen is not None  # loaded for the track, but not a race reference
+    assert coach.add(me(10.0, 10.0, lap=2, **race)) is None
+    assert coach.last_comparison is None

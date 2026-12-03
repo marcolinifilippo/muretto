@@ -136,6 +136,7 @@ class CoachModule:
         self.coach = SessionCoach(self.library, progressive=self.config.progressive)
         self._failures = 0
         self._told_reference: tuple | None = None  # the reference last said on the radio
+        self._told_why: str | None = None  # the reason last logged for a lap not compared
         self._told_setup: set[tuple] = set()  # setting advice and effects already said
         self._queue: asyncio.Queue[LapTrace | None] = asyncio.Queue()  # None: stop
         self._task: asyncio.Task[None] | None = None
@@ -202,10 +203,17 @@ class CoachModule:
                 logger.exception("Coach analysis failed (further failures not logged)")
             return
         if summary is None:
+            # The tools answer from the session coach's last comparison: reset with the
+            # session, so a race never talks about the comparison of a time trial.
+            coach_tools.latest.comparison = self.coach.last_comparison
             coach_tools.latest.why = self.coach.why
-            if self.coach.why:
+            # Said once: every lap another car ends comes through here with the same reason.
+            if trace.context.is_player and self.coach.why and self.coach.why != self._told_why:
                 logger.info("Coach: lap %d not compared: %s", trace.context.lap, self.coach.why)
+            if trace.context.is_player:
+                self._told_why = self.coach.why
             return
+        self._told_why = None
         coach_tools.latest.why = None
         worst = next((f for f in summary.findings if f.kind == "time"), None)
         logger.info(

@@ -44,3 +44,14 @@ Aggiorna il Registro della tua scheda:
 - **Richieste ad altre aree**: cosa ti manca.
 
 Scrivi il Registro in modo che una chat nuova possa ripartire leggendo solo quello.
+
+## Procedura di release
+
+Dalla 1.1.0 in poi i tag sono nella forma `vX.Y.Z` (l'ultima uscita come `v1.1` resta com'è, non va rinominata).
+
+1. Parti da `main` aggiornato, con la CI verde, su un ramo `release/X.Y.Z`.
+2. Alza `version` in `pyproject.toml` a `X.Y.Z` e aggiorna i Registri e `docs/PLAN.md` se serve. Apri la PR, aspetta `gh pr checks` verde (macOS e Windows) e fai il merge.
+3. Il tag è `vX.Y.Z` e deve essere **identico** alla `version` di `pyproject.toml` (tag `v1.2.0` ↔ `version = "1.2.0"`). Controlla prima di crearlo, sul commit di merge in `main`.
+4. Crea la release su GitHub con `gh release create vX.Y.Z --verify-tag --title "Muretto X.Y.Z" --notes-file <file>`. Deve essere una release normale: **mai** `--prerelease` e mai in bozza permanente.
+5. Le note sono in italiano e per l'amico che installa Muretto: cosa cambia in parole semplici, come aggiornare, cosa provare. Niente nomi di file o di aree.
+6. Dopo la release cancella il ramo `release/X.Y.Z` in locale e su GitHub.

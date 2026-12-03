@@ -39,6 +39,10 @@ Fuori dalla prima versione: consigli sull'assetto da box, funzioni specifiche de
 | Ordine | Prima il Mac di Filippo, poi Windows e la guida per l'amico |
 | Coach di guida | Obiettivo principale dal 16/11/2026 (area 9). `telemetry` costruisce a ogni giro un `LapTrace` per auto su una griglia di 5 m e lo pubblica su `lap.completed`; il coach tiene i giri in `laps/` (file `.mulap`) e li confronta. Al modello arriva solo un riassunto di poche righe. Solo Python standard, niente `numpy` |
 | Pannello | Dal 2/12/2026 (area 10): pagina web locale, comando `muretto panel`, server `aiohttp` sempre acceso che avvia e ferma `muretto run` come processo figlio. Ascolta su `127.0.0.1`; dalla rete di casa solo con PIN. Chiavi e token mai inviati al browser. Interfaccia in italiano. La dashboard dell'area 5 diventa la scheda "In pista". Su Windows `Avvia Muretto.cmd` lancia il pannello |
+| Riferimento del coach | Dal 3/12/2026 (1.1.0): il riferimento scelto (fantasma accettato, giro importato) vale **solo in prova a tempo**. In qualifica, sprint e gara si confronta solo con le altre auto della sessione più veloci in quella curva (`session_reference`); se nessuna lo è, nessun consiglio e nessun "Ti confronto con". In prova libera valgono i giri propri, non il riferimento scelto. `muretto coach review --with` resta libero |
+| Domande al modello | Dal 3/12/2026: ogni domanda chiama almeno uno strumento (`tool_choice=required` al primo giro) e dopo gli strumenti la risposta non li rimanda (un solo giro di strumenti: la quota Groq è 8.000 token al minuto). Per i modelli che ragionano (gpt-oss) `max_tokens` ha 600 token in più per il ragionamento |
+| Eval | `muretto ask eval` gira di default su poche domande (`smoke`), 20 s una dall'altra, con la chiave `MURETTO_EVAL_GROQ_KEY`; la chiave del gioco in `config.toml` solo dopo conferma o con `--use-game-key` |
+| Versione | 1.1.0 (pannello, Discord solo Mac, correzioni di coach e domande). L'aggiornamento da 1.0.2 passa dallo script vecchio, che non conosce l'extra `panel`: `Avvia Muretto.cmd` allinea le librerie a ogni avvio |
 
 ## 3. Le due postazioni
 

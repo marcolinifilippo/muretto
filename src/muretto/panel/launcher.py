@@ -2,7 +2,8 @@
 
     python -m muretto.panel.launcher CONFIG
 
-Reads standard input: the line ``stop``, or the end of the input (the panel is gone),
+Reads standard input: the line ``reload`` makes ``run`` read the ``[aids]`` settings
+again; the line ``stop``, or the end of the input (the panel is gone),
 interrupts ``run`` as Ctrl+C would, so it stops cleanly and writes its report. This
 works the same on macOS and Windows, where there is no gentle signal to send.
 """
@@ -17,8 +18,13 @@ import threading
 
 def _watch_stdin() -> None:
     for line in sys.stdin:
-        if line.strip() == "stop":
+        command = line.strip()
+        if command == "stop":
             break
+        if command == "reload":
+            from muretto.aids.module import request_reload
+
+            request_reload()
     _thread.interrupt_main()
 
 

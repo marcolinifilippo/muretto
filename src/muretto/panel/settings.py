@@ -35,9 +35,11 @@ class SaveResult:
     restart_run: bool
     restart_panel: bool
     backup: str | None
+    reload_run: bool = False  # only [aids] changed: a running ``run`` can read it again
 
 
 def _section_classes() -> dict[str, type]:
+    from muretto.aids.config import AidsConfig
     from muretto.coach.config import CoachConfig
     from muretto.conversation.config import ConversationConfig, LLMConfig
     from muretto.dashboard.config import DashboardConfig
@@ -55,6 +57,7 @@ def _section_classes() -> dict[str, type]:
         "llm": LLMConfig,
         "strategy": StrategyConfig,
         "coach": CoachConfig,
+        "aids": AidsConfig,
         "report": ReportConfig,
         "dashboard": DashboardConfig,
         "discord": DiscordConfig,
@@ -216,11 +219,13 @@ class SettingsStore:
         }
         self._check(text, old_secrets | new_secrets)
         backup = self._write(text)
+        others = [c for c in changed if not c.startswith(("panel.", "aids."))]
         return SaveResult(
             changed=changed,
-            restart_run=running and any(not c.startswith("panel.") for c in changed),
+            restart_run=running and bool(others),
             restart_panel=any(c.startswith("panel.") for c in changed),
             backup=backup,
+            reload_run=running and not others and any(c.startswith("aids.") for c in changed),
         )
 
     @staticmethod

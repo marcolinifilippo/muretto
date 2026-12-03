@@ -106,6 +106,18 @@ class RunManager:
                 await self._reader
             return True
 
+    async def reload(self) -> bool:
+        """Tell a running ``run`` to read the aids settings again. False if not running."""
+        proc = self._proc
+        if proc is None or self.state != RUNNING or proc.stdin is None:
+            return False
+        try:
+            proc.stdin.write(b"reload\n")
+            await proc.stdin.drain()
+        except (OSError, RuntimeError):
+            return False
+        return True
+
     async def restart(self) -> None:
         await self.stop()
         await self.start()

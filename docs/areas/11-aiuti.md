@@ -1,0 +1,177 @@
+# Area 11 — Aiuti alla guida
+
+**Obiettivo**: le funzioni che aiutano a guidare un giro migliore (consigli del coach, bip di frenata, riferimenti ai cartelli, consigli sull'ERS) diventano "aiuti" che si accendono, si spengono e si regolano dal pannello, separatamente per prova a tempo, qualifica e gara. Poi si aggiungono tre aiuti nuovi: i bip di frenata, i riferimenti a terra e l'ERS (dati degli altri e piano energetico).
+
+È una decisione di Filippo del 3 dicembre 2026, versione 1.2.0. Ramo `area/11-aiuti`. Si lavora a fasi (A, B, C, D); a fine di ogni fase si fermano test e CI e Filippo prova dal vivo prima di passare alla successiva.
+
+**Dipende da**: aree 0 (config, bus), 1 (stato e `lap_distance_m`), 2 (eventi di strategia), 3 (radio, uscita audio), 4 (strumenti del modello), 8 (uscita Discord), 9 (coach, riferimenti, energia), 10 (pannello).
+
+## Principi
+
+- **Le regole calcolano, il modello parla**: bip, punti di frenata e piano ERS sono calcolati dal codice. Il modello riceve al massimo le conclusioni (strumenti), come per il coach.
+- **I bip sono suoni generati**, mai sintesi vocale (la voce è troppo lenta e variabile per un punto di frenata).
+- **Dato mancante = `None`**: nessun aiuto inventa un numero. Senza riferimento, senza calibrazione o senza dati dell'auto, l'aiuto tace.
+- **Confini**: il codice nuovo sta in `src/muretto/aids/`. Dove serve un aggancio nelle altre aree (radio, coach, pannello, telemetria) è una modifica minima, in un commit a parte col prefisso dell'area (`radio:`, `coach:`, `panel:`) e elencata nel Registro; per `core` vale la regola solita (`core:` e `docs/CONTRACTS.md`).
+
+## Fase A — Personalizzare l'aiuto dal pannello
+
+### Tipi di aiuto
+
+| Chiave | Cosa governa | Fase |
+|---|---|---|
+| `coach` | consigli del coach a fine giro (`coach.*`) | A |
+| `braking_beeps` | conto alla rovescia di bip prima della frenata | B |
+| `landmarks` | "frena subito prima del cartello dei 50" | C |
+| `ers` | consigli sull'ERS, avviso sulla batteria di chi segue (`ers.*`) | D |
+| `strategy` | avvisi di strategia: gomme, carburante, soste, meteo, safety car, penalità, danni, passo | A |
+| `gaps` | distacchi e traffico (`gap.*`, `overtake.*`, `session.traffic`) | A |
+
+Gli aiuti delle fasi B, C e D compaiono nel pannello fin dalla fase A, spenti e non attivabili ("in arrivo"), così la sezione non cambia forma dopo.
+
+### Sessioni
+
+Tre colonne: **prova a tempo** (`time_trial`), **qualifica** (`qualifying`: anche le prove libere, che il gioco tratta come "giro lanciato"), **gara** (`race`: anche lo sprint). Una sessione `unknown` usa la colonna della gara.
+
+### Quanto parla
+
+Per ogni tipo e colonna un livello: `off`, `essential`, `normal`, `full`. Lo stesso significato di `[radio] verbosity` (soglia sulla priorità dell'evento). La loquacità della radio resta il tetto generale: vale il più silenzioso dei due. Gli eventi `CRITICAL` (safety car, bandiera rossa, gomme al limite) passano sempre, anche con `strategy = off`: è una regola di sicurezza della radio, non un aiuto.
+
+### Configurazione
+
+Sezione `[aids]` di `config.toml`, una sottotabella per tipo con una chiave per colonna:
+
+```toml
+[aids.coach]
+time_trial = "normal"
+qualifying = "normal"
+race = "essential"
+```
+
+Valori predefiniti uguali al comportamento di 1.1.0, così chi non tocca nulla non nota differenze (`[coach] speak_in_race` resta valido come tetto per la colonna gara, ma si sposta nella sezione Aiuti del pannello). Le chiavi di `[coach]` e `[radio]` che governano la stessa cosa restano e non cambiano significato.
+
+### Come si applica
+
+- **Un solo punto di decisione**: `aids.policy.allows(event, session_type) -> bool`, chiamata dalla radio prima di mettere un evento `engineer.event` in coda. L'evento si assegna a un tipo di aiuto dal prefisso di `type` (tabella in `aids/kinds.py`, controllata da un test come quella dei contratti: un tipo di evento senza aiuto fa fallire il test).
+- **Senza riavvio**: il pannello scrive `config.toml` come sempre e manda a `run` la riga `reload` sullo stdin (oggi solo `stop`); `run` rilegge soltanto `[aids]`. Se `run` non è avviato dal pannello, o è un `run` vecchio, vale "serve riavviare".
+- **Pannello**: scheda Impostazioni, modulo "Aiuti" con una tabella tipo × sessione di menu a tendina e una riga di spiegazione per aiuto. Lo schema generico dei moduli nasce da `config.example.toml`; la tabella ha una vista propria, perché una griglia non è un modulo per sezione.
+
+### Fatto quando (A)
+
+- Dal pannello si spegne `gaps` in gara, si salva, e da quel momento nessun `gap.*` viene detto senza riavviare `run` (test con bus finto e policy; prova dal vivo).
+- `coach` spento in prova a tempo: nessun consiglio a fine giro, ma l'analisi e i giri salvati continuano; le domande al modello sul coach continuano a rispondere.
+- Un `[aids]` sbagliato non viene scritto dal pannello e non ferma `run` (valori sconosciuti = errore di config chiaro all'avvio).
+- Con `[aids]` assente il comportamento è identico a 1.1.0 (test).
+
+## Fase B — Bip di frenata
+
+Prima della frenata di ogni curva, un conto alla rovescia di bip: tre bip, il terzo esattamente nel punto di frenata. Suoni di `conversation/beeps.py` (`tone`), generati.
+
+### Dove si frena
+
+- **Prova a tempo**: il riferimento scelto (`LapLibrary`, fantasma accettato o importato).
+- **Qualifica e gara**: la stessa logica per curva delle altre auto (`session_reference`, area 9), oppure il proprio giro migliore, a scelta (`reference_for_beeps = "session" | "best"`).
+- Il punto di frenata di una curva è la distanza di giro dove nel giro di riferimento il freno supera la soglia che il coach usa per `brake_m`. Si calcola una volta per giro e per riferimento, sulla mappa delle curve del coach.
+- Senza riferimento per quella pista o curva: niente bip per quella curva.
+
+### Il bip deve arrivare in tempo
+
+Il bip suonato nel punto di frenata arriva in ritardo di quanto ci mette l'uscita: a 250 km/h, 100 ms sono 7 m. Quindi:
+
+- `delay_s` = ritardo dell'uscita attiva + correzione dell'utente (`[aids] beep_lead_s`, regolabile dal pannello con un cursore in ms).
+- Il bip parte quando la distanza alla frenata, calcolata con la velocità attuale e `delay_s`, è uguale a quella dell'intervallo previsto. Con velocità diverse (giro più lento del riferimento) l'intervallo tra i bip resta quello in tempo, non in metri.
+- **Misura del ritardo, onestà sui limiti**: locale = latenza del dispositivo di uscita dichiarata dal sistema più il tempo di avvio misurato del clip; Discord = tempo che passa tra l'invio dei frame e l'RTT del canale vocale (misurabili da noi), ma non il percorso fino alle cuffie della Xbox, che non si misura da software. Per quella parte conta la **prova "bip di calibrazione"**: dal pannello suona un conto alla rovescia su un punto di riferimento che il pilota riconosce (un bip finale a intervalli regolari) e lui sposta il cursore finché il terzo bip coincide con quello che sente; il valore resta in `config.toml`.
+- Il campionamento della posizione oggi è `publish_hz = 5` (circa 17 m a 300 km/h). Si estrapola dalle ultime due letture e dal tempo trascorso. Se non basta si valuta un canale più veloce per sola posizione e velocità (sarebbe una modifica `core:`, da concordare).
+
+### Precedenza sulla voce
+
+- La radio, prima di far partire una frase, chiede a `aids` se nei prossimi secondi (durata stimata della frase) c'è una zona di frenata. Se sì, la frase aspetta (ma scade con `valid_for_s` come sempre).
+- Un bip ha la precedenza anche su una frase già in corso: la ferma con `stop()` e poi la frase riparte dalla coda (stessa regola di "interrompe" delle `CRITICAL`, qui solo per i bip).
+- Gli eventi `CRITICAL` non aspettano.
+
+### Quali curve
+
+`[aids] beep_corners = "all" | "worst"`. `worst`: le curve dove nei giri recenti perdo di più (dalle scoperte del coach, ultimi 5 giri puliti, al massimo 5 curve). `all`: tutte.
+
+### Fatto quando (B)
+
+- Test sintetici: dato un giro di riferimento e una posizione che avanza, i bip cadono entro 1 m (a velocità costante) dal punto calcolato, con e senza ritardo.
+- Con frase lunga in coda e frenata tra 2 s, la frase aspetta; con `CRITICAL` no.
+- Filippo prova dal vivo: tre bip, terzo nel punto di frenata, con uscita locale e con Discord, e regola il cursore con la prova di calibrazione. Le prove a tempo del 2/12 (Monaco, Spa) danno riferimento e giri di prova.
+
+## Fase C — Riferimenti a terra
+
+Il gioco non manda la posizione dei cartelli (pacchetti Session, LapData, Motion: nessuno ha i cartelli). Proposta: **calibrazione fatta dal pilota**.
+
+- Durante un giro lento il pilota preme una UDP Action quando passa un cartello. `aids` salva la distanza sul giro (`lap_distance_m`), la curva più vicina (mappa del coach) e il cartello (150, 100, 50 in ordine di pressione verso la curva).
+- Salvataggio per pista in `laps/landmarks.json`, esportabile come file unico per l'amico (come lo zip dei giri; dal pannello, scheda Giri).
+- **Attenzione al tasto**: l'Action 2 è già "ripeti l'ultimo messaggio" (`[radio] repeat_action`, CONTRACTS sezione 9). Si propone `[aids] landmark_action = 5`, da assegnare nel gioco. Se Filippo preferisce proprio la 2 serve spostare `repeat_action`. **Decisione aperta.**
+- Dove c'è la calibrazione il coach dice il punto di frenata rispetto al cartello ("frena dieci metri dopo il cento"); dove manca, in metri rispetto a dove si frena adesso. Il testo è del catalogo (`aids.toml`), i numeri del codice.
+- **Fonte esterna dei cartelli**: prima di scrivere codice si cerca una fonte affidabile e con licenza compatibile; se la si trova, si propone a Filippo (e va in `docs/SOURCES.md`) prima di usarla. Nessun codice AGPL/GPL.
+
+### Fatto quando (C)
+
+- Si calibra una pista con un giro lento e le pressioni; il file si esporta e si importa; il consiglio cita il cartello più vicino al punto di frenata.
+- Senza calibrazione il consiglio è in metri rispetto al punto di frenata attuale.
+
+## Fase D — ERS
+
+### Prima di tutto: quali regole usa il gioco
+
+Si verifica sulle registrazioni (`recordings/20261202-124004.murec.gz`, Bahrain qualifica e gara) prima di scrivere regole: modalità di erogazione 2025 (nel codice `ErsMode`: none, medium, hotlap, overtake), contatori dell'energia a giro, limite di energia per giro (oggi 4 MJ nel codice), batteria piena in qualifica. Nelle prove a tempo il gioco non simula l'energia (a Spa: "the game does not simulate the energy here"): lì il piano ERS dice che non c'è e non inventa niente. Se le regole del gioco 2025 non coincidono con quelle già nel coach, si scrive qui cosa cambia.
+
+### D1. ERS degli altri
+
+- Strumento per i piloti (`drivers` e nuovo strumento `ers_of`): per ogni auto batteria (%, MJ), modalità, energia spesa e recuperata nel giro. Le auto dell'IA sono pubbliche (CarStatus); online solo con telemetria pubblica, altrimenti la risposta è `"dato privato"`.
+- `CarState` ha già `ers_store_pct` e `ers_mode`; mancano spesa e recupero nel giro in corso (`ers_deployed_lap_mj`, `ers_harvested_lap_mj`, `None` se non noti): è una modifica `core:` con `docs/CONTRACTS.md`, da fare all'inizio della fase.
+- Domande da far funzionare: "Quanto ERS ha Verstappen?", "Chi ha più batteria tra me e chi mi sta dietro?". Sono casi del `muretto ask eval`.
+- **Battaglia**: se l'auto dietro è entro un secondo (soglia in `[aids]`) e ha molta più batteria di me (differenza oltre una soglia), evento `ers.rival_more_battery` alla radio, con isteresi per non ripeterlo. Aiuto `ers`.
+
+### D2. Piano ERS
+
+Per ogni rettilineo dove serve spendere (modalità sorpasso), fino a che livello di batteria, e dove recuperare: "sul rettilineo principale sorpasso fino al 25%, poi medio fino alla 4".
+
+- Calcolato dai giri del pilota (`LapTrace`: velocità, gas, `ers_store_pct`, `ers_mode`, `ers_deployed_mj`, `ers_harvested_mj`): guadagno di tempo per MJ speso su ogni rettilineo, recupero per giro, limite di energia per giro.
+- **Qualifica**: giro singolo, batteria piena da spendere: dove conviene spendere tutto. **Gara**: bilancio sul giro (spesa ≈ recupero), con attacco e difesa. Due piani diversi.
+- Strumento del modello `coach_energy_plan` e risposta a "Come uso l'ERS su questa pista?". Il piano si calcola nel codice e si legge, mai calcolato dal modello.
+- Servono giri propri con energia simulata sulla pista. Meno di tre giri puliti: il piano dice "troppi pochi dati" invece di un numero.
+
+### Fatto quando (D)
+
+- "Quanto ERS ha Verstappen?" e "Chi ha più batteria tra me e chi mi sta dietro?" rispondono con i dati veri nella gara di Bahrain riprodotta (`muretto replay`); online privato risponde "dato privato".
+- L'avviso di battaglia parte nel replay quando serve e non si ripete.
+- Il piano per Bahrain (qualifica e gara) ha almeno un rettilineo con livello di spesa e un punto di recupero, e il guadagno per MJ è confrontabile con i giri veri.
+- Prova a tempo: "non simula l'energia", nessun numero.
+
+## Fuori dallo scopo
+
+Aiuti diversi per pilota o per auto, profili salvati, un editor di cartelli sulla mappa, modificare l'ERS del gioco (il programma non guida).
+
+## Dati di prova
+
+- `recordings/20261202-124004.murec.gz` (Bahrain, qualifica e gara): ERS degli altri e piano ERS.
+- Prove a tempo del 2/12 (`recordings/20261202-*.murec.gz`, Monaco e Spa): bip e riferimenti.
+
+## Fatto quando (area)
+
+Le quattro fasi chiuse, ciascuna con "Fatto quando" soddisfatto, CI verde su macOS e Windows, e Registro aggiornato. Windows non provato dal vivo: lo si dice.
+
+## Decisioni aperte
+
+1. **UDP Action dei cartelli** (fase C): 5 invece della 2, che è già "ripeti".
+2. **`CRITICAL` sempre ammessi** anche con aiuto spento (fase A): proposto sì.
+3. **Prove libere** nella colonna della qualifica (fase A): proposto sì.
+4. **Canale più veloce della posizione** per i bip (fase B): si decide dopo la misura del campionamento a 5 Hz.
+5. **Fonte dei cartelli** (fase C): da cercare e proporre prima.
+
+## Registro
+
+**Fatto** (3 dicembre 2026): scheda scritta e piano aggiornato. Nessun codice.
+
+**Da fare**:
+
+1. Fase A: modulo `aids` con la policy, aggancio nella radio, schermata Aiuti del pannello, `reload` sullo stdin.
+2. Fase B, C, D come sopra, una alla volta.
+
+**Dubbi aperti**: le decisioni aperte qui sopra.
+
+**Richieste ad altre aree**: aggancio nella radio (area 3) per policy e precedenza dei bip; per il pannello (area 10) una vista per la tabella degli aiuti e il comando `reload`; campi `ers_deployed_lap_mj` e `ers_harvested_lap_mj` in `CarState` (`core:`, fase D).

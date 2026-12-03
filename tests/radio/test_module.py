@@ -147,6 +147,29 @@ async def test_engineer_event_is_rendered_and_spoken(radio) -> None:
     assert h.spoken == ["Russell a 1.4."]
 
 
+async def test_an_aid_that_is_off_is_not_spoken_but_critical_is(radio) -> None:
+    from muretto.aids.config import AidsConfig
+    from muretto.aids.module import active_policy
+    from muretto.core.types import SessionType
+
+    h = await radio()
+    policy = active_policy()
+    saved = policy.config, policy.session_type
+    policy.config = AidsConfig(gaps={"race": "off"}, strategy={"race": "off"})
+    policy.session_type = SessionType.RACE
+    try:
+        await h.bus.publish(ENGINEER_EVENT, event("gap.ahead_closing", Priority.HIGH, "gap",
+                                                  driver="Russell", gap_s=1.43))  # fmt: skip
+        await h.bus.publish(ENGINEER_EVENT, event("tyre.wear_high", Priority.HIGH, "tyre",
+                                                  wear_pct=62.0))  # fmt: skip
+        await h.bus.publish(ENGINEER_EVENT, event("safety_car.deployed", Priority.CRITICAL, "sc"))
+        await h.wait_for(1)
+        await asyncio.sleep(0.2)
+        assert h.spoken == ["Safety car!"]
+    finally:
+        policy.config, policy.session_type = saved
+
+
 async def test_most_urgent_goes_first(radio) -> None:
     output = FakeOutput(play_s=0.2)
     h = await radio(output=output)

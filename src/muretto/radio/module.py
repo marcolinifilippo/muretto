@@ -15,6 +15,7 @@ import time
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+from muretto.aids.module import active_policy
 from muretto.core.bus import (
     ENGINEER_EVENT,
     GAME_EVENT,
@@ -120,6 +121,9 @@ class RadioModule:
     # --- bus handlers (quick, never block) --------------------------------
 
     def on_engineer_event(self, event: EngineerEvent) -> None:
+        if not active_policy().allows(event):
+            logger.debug("Engineer event '%s' not spoken: aid is off here", event.type)
+            return
         try:
             text = self._catalog.render(event.type, event.data, self._lang)
         except CatalogError as exc:

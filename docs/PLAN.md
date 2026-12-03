@@ -38,6 +38,7 @@ Fuori dalla prima versione: consigli sull'assetto da box, funzioni specifiche de
 | Comando | `argparse`. Le aree si collegano con `create_module` e `register_cli` (CONTRACTS, sezione 11) |
 | Ordine | Prima il Mac di Filippo, poi Windows e la guida per l'amico |
 | Coach di guida | Obiettivo principale dal 16/11/2026 (area 9). `telemetry` costruisce a ogni giro un `LapTrace` per auto su una griglia di 5 m e lo pubblica su `lap.completed`; il coach tiene i giri in `laps/` (file `.mulap`) e li confronta. Al modello arriva solo un riassunto di poche righe. Solo Python standard, niente `numpy` |
+| Pannello | Dal 2/12/2026 (area 10): pagina web locale, comando `muretto panel`, server `aiohttp` sempre acceso che avvia e ferma `muretto run` come processo figlio. Ascolta su `127.0.0.1`; dalla rete di casa solo con PIN. Chiavi e token mai inviati al browser. Interfaccia in italiano. La dashboard dell'area 5 diventa la scheda "In pista". Su Windows `Avvia Muretto.cmd` lancia il pannello |
 
 ## 3. Le due postazioni
 
@@ -83,6 +84,7 @@ Ogni macroarea è una chat di Claude Code, con la sua scheda in `docs/areas/`.
 | 7 | Windows e guide | `07-windows-e-guide.md` | tutte le precedenti |
 | 8 | Uscita Discord (facoltativa) | `08-discord.md` | 0, 3 |
 | 9 | Coach di guida | `09-coach.md` | 0, 1, 3, 4, 6 |
+| 10 | Pannello di gestione | `10-pannello.md` | 0, 5, 6, 7, 9 |
 
 ### Ordine di lavoro
 
@@ -94,6 +96,7 @@ Ogni macroarea è una chat di Claude Code, con la sua scheda in `docs/areas/`.
 6. **Area 7**.
 7. **Area 8**, quando si vuole dopo l'area 3. Inizia con una prova tecnica.
 8. **Area 9**, a fasi (dalla A alla F, ognuna utile da sola): parte dopo le aree 1, 3, 4 e 6.
+9. **Area 10**: prima stato e impostazioni (Filippo le prova), poi riferimenti e giri, sessioni e report.
 
 ### Traguardi
 

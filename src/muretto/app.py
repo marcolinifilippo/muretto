@@ -32,6 +32,7 @@ RUNTIME_AREAS = (
     "conversation",
     "dashboard",
     "report",
+    "panel",
 )
 # Areas that may add subcommands.
 CLI_AREAS = (*RUNTIME_AREAS, "sim", "setup")

@@ -209,3 +209,17 @@ min_loss_s = 0.15
 # Compare with a lap halfway between your best and the reference (or the
 # session's fastest lap): a nearer target, to close the gap a step at a time.
 progressive = false
+
+[panel]
+# The management page opened by "muretto panel": start and stop muretto, change
+# these settings, see the saved laps and the reports.
+
+# The port of the page on this computer (http://localhost:8780).
+port = 8780
+# Open the page in the browser when "muretto panel" starts.
+open_browser = true
+# Let phones and other computers on the home network open the page. It needs a PIN:
+# without one the page stays on this computer. Restart the panel after changing it.
+lan_access = false
+# The PIN asked from other devices on the network: 4 to 12 digits.
+pin_secret = ""

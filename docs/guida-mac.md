@@ -52,6 +52,13 @@ La prima volta che Muretto ascolta, macOS chiede se consentire le connessioni in
 uv run muretto run
 ```
 
+In alternativa apri il **pannello** (una pagina nel browser da cui avvii e fermi l'ingegnere, cambi le impostazioni, gestisci i giri e leggi i report):
+
+```bash
+uv sync --all-extras
+uv run muretto panel --start
+```
+
 Avvia la sessione sulla Xbox: dopo qualche secondo senti l'ingegnere. Se non arriva nulla, controlla IP, porta, formato e che Mac e Xbox siano sulla stessa rete (non una rete "ospiti"). I problemi sono gli stessi della guida Windows, punto 8.
 
 ## 7. Aggiornare

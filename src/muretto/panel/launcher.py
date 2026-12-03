@@ -1,0 +1,41 @@
+"""Entry point the panel uses to run ``muretto run`` as a child process.
+
+    python -m muretto.panel.launcher CONFIG
+
+Reads standard input: the line ``stop``, or the end of the input (the panel is gone),
+interrupts ``run`` as Ctrl+C would, so it stops cleanly and writes its report. This
+works the same on macOS and Windows, where there is no gentle signal to send.
+"""
+
+from __future__ import annotations
+
+import _thread
+import signal
+import sys
+import threading
+
+
+def _watch_stdin() -> None:
+    for line in sys.stdin:
+        if line.strip() == "stop":
+            break
+    _thread.interrupt_main()
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    from muretto import cli
+
+    # A process started in the background of a shell inherits an ignored SIGINT, and then
+    # the interrupt below would do nothing. Make sure it is delivered.
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+    threading.Thread(target=_watch_stdin, daemon=True, name="panel-stop").start()
+    command = ["--config", args[0], "run"] if args else ["run"]
+    try:
+        return cli.main(command)
+    except KeyboardInterrupt:
+        return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

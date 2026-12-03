@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-$Extras = @('--extra', 'radio', '--extra', 'conversation', '--extra', 'dashboard')
+$Extras = @('--extra', 'radio', '--extra', 'conversation', '--extra', 'dashboard', '--extra', 'panel')
 
 function Write-Step([string]$Text) {
     Write-Host ''

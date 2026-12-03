@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Muretto — pannello</title>
+<style>
+  :root { --bg:#101215; --card:#1a1d22; --line:#2a2e35; --text:#e8e8e8; --dim:#9aa0a8;
+          --ok:#3ecf6e; --bad:#ff5d5d; --warn:#f2b84b; --accent:#4da3ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.4 system-ui, sans-serif; }
+  header { display:flex; align-items:center; gap:12px; padding:12px 16px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  header h1 { font-size:20px; margin:0 12px 0 0; }
+  nav { display:flex; gap:4px; flex-wrap:wrap; }
+  nav button { background:none; border:0; color:var(--dim); padding:8px 12px; font-size:16px; border-radius:8px; cursor:pointer; }
+  nav button.on { background:var(--card); color:var(--text); }
+  main { max-width:900px; margin:0 auto; padding:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin-bottom:16px; }
+  .card h2 { font-size:17px; margin:0 0 10px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .b { background:var(--accent); color:#06121f; border:0; border-radius:8px; padding:10px 16px; font-size:16px; font-weight:600; cursor:pointer; }
+  .b.red { background:var(--bad); color:#210606; }
+  .b.grey { background:#2c3138; color:var(--text); }
+  a.b { text-decoration:none; display:inline-block; }
+  .b:disabled { opacity:.45; cursor:default; }
+  .pill { display:inline-block; padding:2px 10px; border-radius:99px; font-size:14px; font-weight:600; }
+  .pill.ok { background:#12331f; color:var(--ok); } .pill.bad { background:#3a1717; color:var(--bad); }
+  .pill.warn { background:#3a2d10; color:var(--warn); } .pill.off { background:#2c3138; color:var(--dim); }
+  .dim { color:var(--dim); } small { color:var(--dim); }
+  pre { background:#0b0c0e; border:1px solid var(--line); border-radius:8px; padding:10px; overflow:auto; max-height:280px; font:13px/1.35 ui-monospace, Menlo, Consolas, monospace; white-space:pre-wrap; word-break:break-word; margin:8px 0 0; }
+  .msg { padding:10px 12px; border-radius:8px; margin:8px 0; }
+  .msg.err { background:#3a1717; color:#ffb3b3; } .msg.good { background:#12331f; color:#a6f0c0; } .msg.note { background:#3a2d10; color:#f7d78f; }
+  label.f { display:block; padding:12px 0; border-top:1px solid var(--line); }
+  label.f:first-of-type { border-top:0; }
+  .name { font-weight:600; font-family:ui-monospace, Menlo, Consolas, monospace; font-size:15px; }
+  .help { color:var(--dim); font-size:14px; margin:2px 0 6px; }
+  input[type=text], input[type=number], input[type=password], select { width:100%; max-width:420px; background:#0b0c0e; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:9px 10px; font-size:16px; }
+  input[type=checkbox] { width:22px; height:22px; vertical-align:middle; }
+  details.sec { border:1px solid var(--line); border-radius:12px; margin-bottom:12px; background:var(--card); }
+  details.sec > summary { padding:14px 16px; font-weight:600; cursor:pointer; }
+  details.sec > .body { padding:0 16px 12px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; }
+  .kv b { display:block; font-size:13px; color:var(--dim); font-weight:400; }
+  #login { max-width:340px; margin:80px auto; }
+  img.qr { width:200px; height:200px; border-radius:8px; }
+  .hide { display:none !important; }
+</style>
+</head>
+<body>
+<div id="login" class="card hide">
+  <h2>Muretto</h2>
+  <p class="dim">Scrivi il PIN del pannello.</p>
+  <input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN">
+  <p><button class="b" id="pinGo">Entra</button></p>
+  <div id="pinMsg"></div>
+</div>
+
+<div id="app" class="hide">
+<header>
+  <h1>Muretto</h1>
+  <nav id="tabs"></nav>
+</header>
+<main>
+  <section id="tab-stato"></section>
+  <section id="tab-pista" class="hide"></section>
+  <section id="tab-giri" class="hide"></section>
+  <section id="tab-sessioni" class="hide"></section>
+  <section id="tab-impostazioni" class="hide"></section>
+</main>
+</div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+function el(tag, attrs, ...kids) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === "class") node.className = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) node.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat()) node.append(kid instanceof Node ? kid : document.createTextNode(kid ?? ""));
+  return node;
+}
+
+async function api(path, method = "GET", body) {
+  const opts = { method, headers: {}, credentials: "same-origin" };
+  if (method !== "GET") opts.headers["X-Muretto"] = "1";
+  if (body !== undefined) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+  const res = await fetch(path, opts);
+  let data = {};
+  try { data = await res.json(); } catch (_) {}
+  if (res.status === 401 && data.error === "pin" && path !== "/api/login") { showLogin(); throw new Error("pin"); }
+  if (!res.ok) { const e = new Error(data.error || ("Errore " + res.status)); e.data = data; throw e; }
+  return data;
+}
+
+// ------------------------------------------------------------------ pages
+const TABS = [["stato", "Stato"], ["pista", "In pista"], ["giri", "Giri"], ["sessioni", "Sessioni"], ["impostazioni", "Impostazioni"]];
+let current = "stato", timer = null;
+
+function showLogin() { $("app").classList.add("hide"); $("login").classList.remove("hide"); clearInterval(timer); $("pin").focus(); }
+$("pinGo").onclick = async () => {
+  try { await api("/api/login", "POST", { pin: $("pin").value }); $("pin").value = ""; $("login").classList.add("hide"); start(); }
+  catch (e) { $("pinMsg").replaceChildren(el("div", { class: "msg err" }, e.message)); }
+};
+$("pin").addEventListener("keydown", (e) => { if (e.key === "Enter") $("pinGo").click(); });
+
+function start() {
+  $("app").classList.remove("hide");
+  $("tabs").replaceChildren(...TABS.map(([id, name]) => el("button", { class: id === current ? "on" : "", onclick: () => select(id) }, name)));
+  select(current);
+}
+function select(id) {
+  current = id;
+  for (const [t] of TABS) $("tab-" + t).classList.toggle("hide", t !== id);
+  [...$("tabs").children].forEach((b, i) => b.classList.toggle("on", TABS[i][0] === id));
+  clearInterval(timer);
+  if (id === "stato") { refreshStatus(); timer = setInterval(refreshStatus, 2000); }
+  if (id === "impostazioni") loadSettings();
+  if (id === "pista") loadPista();
+  if (id === "giri") loadGiri();
+  if (id === "sessioni") loadSessioni();
+}
+if (location.hash.length > 1) { const wanted = location.hash.slice(1); if (TABS.some(([t]) => t === wanted)) current = wanted; }
+function fail(box, e) { if (e.message !== "pin") box.replaceChildren(el("div", { class: "msg err" }, e.message)); }
+function lapTime(ms) { if (!ms) return "-:--.---"; const m = Math.floor(ms / 60000); return m + ":" + ((ms % 60000) / 1000).toFixed(3).padStart(6, "0"); }
+function when(ts) { return new Date(ts * 1000).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" }); }
+function mb(bytes) { return (bytes / 1e6).toFixed(1) + " MB"; }
+
+// ------------------------------------------------------------------ In pista
+async function loadPista() {
+  const box = $("tab-pista");
+  try {
+    const [cfg, st] = await Promise.all([api("/api/settings"), api("/api/status")]);
+    const dash = cfg.values.dashboard || {};
+    if (!dash.enabled) {
+      box.replaceChildren(el("div", { class: "card" }, el("h2", {}, "In pista"),
+        el("p", { class: "dim" }, "La dashboard dal vivo e' spenta."),
+        el("button", { class: "b", onclick: enableDashboard }, "Accendila (serve riavviare Muretto)")));
+      return;
+    }
+    const notes = [];
+    if (st.run.state !== "running") notes.push(el("div", { class: "msg note" }, "Muretto e' spento: la dashboard si riempie quando lo avvii."));
+    box.replaceChildren(...notes, el("iframe", { src: "/live", style: "width:100%;height:80vh;border:1px solid var(--line);border-radius:12px;background:#000", title: "In pista" }));
+  } catch (e) { fail(box, e); }
+}
+async function enableDashboard() {
+  try {
+    const r = await api("/api/settings", "PUT", { dashboard: { enabled: true, host: "127.0.0.1" } });
+    $("tab-pista").replaceChildren(el("div", { class: "msg " + (r.restart_run ? "note" : "good") }, r.restart_run ? "Fatto. Riavvia Muretto dalla scheda Stato per vederla." : "Fatto."));
+  } catch (e) { fail($("tab-pista"), e); }
+}
+
+// ------------------------------------------------------------------ Giri
+const SOURCES = { ghost: "fantasma", own: "tuo", imported: "importato", other: "altra auto" };
+const AIDS = { traction_control: "trazione", anti_lock_brakes: "ABS", braking_assist: "frenata", steering_assist: "sterzo", automatic_gears: "cambio auto", racing_line: "traiettoria" };
+function aidsText(a) {
+  if (!a) return "aiuti n.d.";
+  const on = Object.entries(AIDS).filter(([k]) => a[k] && a[k] !== "off").map(([k, n]) => n + (typeof a[k] === "string" ? " " + a[k] : ""));
+  return on.length ? "aiuti: " + on.join(", ") : "senza aiuti";
+}
+function lapLine(l) {
+  return el("div", {}, el("b", {}, lapTime(l.time_ms)), " ", l.driver, " · giro " + l.lap, " · ", SOURCES[l.source] || l.source,
+    l.compound ? " · " + l.compound : "", l.session ? " · " + l.session : "", l.valid === false ? " · non valido" : "", !l.complete ? " · parziale" : "",
+    el("div", { class: "dim" }, aidsText(l.assists)));
+}
+async function post(path, body, then) {
+  try { await api(path, "POST", body); } catch (e) { if (e.message !== "pin") alert(e.message); }
+  if (then) then();
+}
+async function loadGiri() {
+  const box = $("tab-giri");
+  try {
+    const d = await api("/api/laps");
+    const parts = [el("div", { class: "card" }, el("h2", {}, "Giri salvati"),
+      el("div", { class: "row" },
+        el("span", { class: "dim" }, d.tracks.reduce((n, t) => n + t.laps.length, 0) + " giri, " + mb(d.total_bytes)),
+        el("a", { class: "b grey", style: "text-decoration:none;display:inline-block", href: "/api/laps/export" }, "Esporta tutto (zip)"),
+        el("button", { class: "b grey", onclick: () => $("zipIn").click() }, "Importa zip o giro"),
+        el("input", { id: "zipIn", type: "file", accept: ".zip,.mulap", class: "hide", onchange: importFile })),
+      el("div", { id: "importMsg" }))];
+    if (!d.tracks.length) parts.push(el("p", { class: "dim" }, "Nessun giro salvato. Si salvano da soli mentre guidi."));
+    for (const t of d.tracks) {
+      const lapsList = el("div", { class: "hide" }, t.laps.map((l) => el("div", { class: "row", style: "padding:8px 0;border-top:1px solid var(--line)" },
+        el("div", { style: "flex:1;min-width:220px" }, lapLine(l), l.is_reference ? el("span", { class: "pill ok" }, "riferimento") : ""),
+        l.is_reference ? "" : el("button", { class: "b grey", onclick: () => post("/api/laps/reference", { lap: l.id }, loadGiri) }, "Imposta"),
+        el("a", { class: "b grey", style: "text-decoration:none", href: "/api/laps/export?lap=" + encodeURIComponent(l.id) }, "Esporta"),
+        l.is_reference ? "" : el("button", { class: "b red", onclick: () => confirm("Cancellare questo giro?") && post("/api/laps/delete", { lap: l.id }, loadGiri) }, "Cancella"))));
+      parts.push(el("div", { class: "card" }, el("h2", {}, t.name),
+        t.reference ? [el("div", { class: "dim" }, "Riferimento attuale"), lapLine(t.reference),
+          el("div", { style: "margin-top:8px" }, el("button", { class: "b grey", onclick: () => post("/api/laps/reference/clear", { track: t.track }, loadGiri) }, "Togli il riferimento"))]
+          : el("div", { class: "dim" }, "Nessun riferimento."),
+        t.proposal ? el("div", { class: "msg note" }, el("div", {}, "Proposta: un giro fantasma piu' veloce"), lapLine(t.proposal),
+          el("div", { class: "row", style: "margin-top:8px" },
+            el("button", { class: "b", onclick: () => post("/api/laps/proposal", { track: t.track, action: "accept" }, loadGiri) }, "Accetta"),
+            el("button", { class: "b grey", onclick: () => post("/api/laps/proposal", { track: t.track, action: "decline" }, loadGiri) }, "Rifiuta"))) : "",
+        el("div", { style: "margin-top:12px" }, el("button", { class: "b grey", onclick: (e) => { lapsList.classList.toggle("hide"); e.target.textContent = lapsList.classList.contains("hide") ? "Mostra i giri (" + t.laps.length + ")" : "Nascondi i giri"; } }, "Mostra i giri (" + t.laps.length + ")"),
+          " ", el("a", { class: "b grey", style: "text-decoration:none;display:inline-block", href: "/api/laps/export?track=" + encodeURIComponent(t.track) }, "Esporta la pista")),
+        lapsList));
+    }
+    box.replaceChildren(...parts);
+  } catch (e) { fail(box, e); }
+}
+async function importFile(ev) {
+  const file = ev.target.files[0]; if (!file) return;
+  const out = $("importMsg"); out.replaceChildren(el("div", { class: "msg note" }, "Importo " + file.name + "..."));
+  try {
+    const res = await fetch("/api/laps/import", { method: "POST", headers: { "X-Muretto": "1" }, body: file, credentials: "same-origin" });
+    const j = await res.json();
+    if (!res.ok) throw new Error(j.error || "Errore " + res.status);
+    out.replaceChildren(el("div", { class: "msg " + (j.failed.length ? "note" : "good") }, "Importati " + j.imported.length + " giri." + (j.failed.length ? " Non validi: " + j.failed.join(", ") + "." : "")));
+    setTimeout(loadGiri, 1500);
+  } catch (e) { out.replaceChildren(el("div", { class: "msg err" }, e.message)); }
+}
+
+// ------------------------------------------------------------------ Sessioni
+const KINDS = { race: "gara", practice: "prove libere", qualifying: "qualifica", sprint: "sprint", time_trial: "prova a tempo", unknown: "sessione" };
+async function loadSessioni() {
+  const box = $("tab-sessioni");
+  try {
+    const d = await api("/api/sessions");
+    const parts = [el("div", { class: "card" }, el("h2", {}, "Consumo di oggi (modello linguistico)"),
+      d.usage.providers.length ? d.usage.providers.map((p) => el("div", { style: "margin:10px 0" },
+        el("b", {}, p.provider), " ", p.requests + " richieste" + (p.limit ? " su " + p.limit : "") + " · " + p.tokens + " token",
+        p.limit ? el("div", { style: "background:#0b0c0e;border-radius:6px;height:10px;margin-top:6px;overflow:hidden" },
+          el("div", { style: "height:100%;width:" + Math.min(100, p.pct) + "%;background:" + (p.pct >= 80 ? "var(--bad)" : p.pct >= 50 ? "var(--warn)" : "var(--ok)") })) :
+          el("div", { class: "help" }, "Limite non noto: mettilo in daily_requests nella sezione del fornitore.")))
+        : el("span", { class: "dim" }, "Nessuna richiesta oggi."))];
+    if (!d.sessions.length) parts.push(el("p", { class: "dim" }, "Nessuna sessione registrata."));
+    for (const s of d.sessions) {
+      const detail = el("div", { class: "hide" });
+      parts.push(el("div", { class: "card" },
+        el("h2", {}, (KINDS[s.session_type] || s.session_type || "Sessione") + " · " + (s.track || "pista sconosciuta")),
+        el("div", { class: "dim" }, when(s.started_at) + " · " + s.laps + " giri registrati · " + mb(s.size_bytes) + (s.status !== "complete" ? " · " + (s.status === "partial" ? "non finita" : s.status) : "")),
+        el("div", { class: "row", style: "margin-top:10px" },
+          s.has_report ? el("a", { class: "b", style: "text-decoration:none", href: "/report/" + encodeURIComponent(s.name), target: "_blank", rel: "noopener" }, "Apri il report")
+            : el("button", { class: "b grey", onclick: async (e) => { e.target.disabled = true; e.target.textContent = "Lo preparo..."; await post("/api/sessions/" + encodeURIComponent(s.name) + "/report", {}, loadSessioni); } }, "Crea il report"),
+          el("button", { class: "b grey", onclick: () => showConversation(s.name, detail) }, "Domande e risposte")),
+        detail));
+    }
+    box.replaceChildren(...parts);
+  } catch (e) { fail(box, e); }
+}
+async function showConversation(name, box) {
+  box.classList.remove("hide"); box.replaceChildren(el("p", { class: "dim" }, "Carico..."));
+  try {
+    const d = await api("/api/sessions/" + encodeURIComponent(name) + "/conversation");
+    box.replaceChildren(...(d.rows.length ? d.rows.map((r) => el("div", { style: "margin-top:10px;border-top:1px solid var(--line);padding-top:8px" },
+      el("div", { class: "dim" }, when(r.at)),
+      r.question ? el("div", {}, el("b", {}, "Tu: "), r.question) : el("div", { class: "dim" }, "(domanda non registrata)"),
+      el("div", {}, el("b", {}, "Muretto: "), r.answer || "(nessuna risposta)"))) : [el("p", { class: "dim" }, "In questa sessione non hai fatto domande.")]));
+  } catch (e) { fail(box, e); }
+}
+
+// ------------------------------------------------------------------ Stato
+const STATE_TEXT = { stopped: ["Spento", "off"], running: ["Acceso", "ok"], stopping: ["Si sta fermando", "warn"], failed: ["Fermato con un errore", "bad"] };
+function ago(seconds) {
+  if (seconds < 90) return Math.round(seconds) + " s";
+  if (seconds < 5400) return Math.round(seconds / 60) + " min";
+  return (seconds / 3600).toFixed(1) + " ore";
+}
+let doctorOutput = null, busy = false;
+
+async function act(action) {
+  busy = true; render(lastStatus);
+  try { await api("/api/run/" + action, "POST"); } catch (e) { flash(e.message); }
+  busy = false; refreshStatus();
+}
+let lastStatus = null;
+function flash(text) { $("tab-stato").prepend(el("div", { class: "msg err" }, text)); }
+
+async function refreshStatus() {
+  try { lastStatus = await api("/api/status"); render(lastStatus); }
+  catch (e) { if (e.message !== "pin") $("tab-stato").replaceChildren(el("div", { class: "msg err" }, "Il pannello non risponde. Si e' chiuso?")); }
+}
+
+function render(s) {
+  if (!s) return;
+  const [label, cls] = STATE_TEXT[s.run.state] || [s.run.state, "off"];
+  const running = s.run.state === "running", stopping = s.run.state === "stopping";
+  const t = s.telemetry;
+  const parts = [];
+  if (s.config.error) parts.push(el("div", { class: "msg err" }, "config.toml non e' valido: " + s.config.error + " Correggilo dalle Impostazioni."));
+
+  parts.push(el("div", { class: "card" },
+    el("h2", {}, "Muretto"),
+    el("div", { class: "row" },
+      el("span", { class: "pill " + cls }, label),
+      running ? el("span", { class: "dim" }, "da " + ago(s.now - s.run.started_at)) : "",
+      s.run.state === "failed" ? el("span", { class: "dim" }, "(codice " + s.run.exit_code + ")") : ""),
+    el("div", { class: "row", style: "margin-top:12px" },
+      el("button", { class: "b", disabled: busy || running || stopping, onclick: () => act("start") }, "Avvia"),
+      el("button", { class: "b red", disabled: busy || !running, onclick: () => act("stop") }, "Ferma"),
+      el("button", { class: "b grey", disabled: busy || !running, onclick: () => act("restart") }, "Riavvia"))));
+
+  let telemetry;
+  if (running) {
+    telemetry = t.receiving
+      ? [el("span", { class: "pill ok" }, "Riceve dal gioco"), el("span", { class: "dim" }, [t.session_type, t.track].filter(Boolean).join(" · "))]
+      : [el("span", { class: "pill warn" }, "Nessun dato dal gioco"),
+         el("span", { class: "dim" }, t.last_packet_age_s != null ? "ultimo pacchetto " + ago(t.last_packet_age_s) + " fa" : "nessun pacchetto ricevuto finora")];
+  } else if (t.port_free === false) {
+    telemetry = [el("span", { class: "pill bad" }, "Porta " + t.port + " occupata"),
+      el("span", { class: "dim" }, t.port_owner ? "dal programma " + t.port_owner : "da un altro programma")];
+  } else {
+    telemetry = [el("span", { class: "pill off" }, "Muretto e' spento"), el("span", { class: "dim" }, t.port_free ? "porta " + t.port + " libera" : "")];
+  }
+  parts.push(el("div", { class: "card" }, el("h2", {}, "Telemetria"), el("div", { class: "row" }, ...telemetry),
+    running && !t.receiving ? el("p", { class: "help" }, "Controlla che il gioco mandi la telemetria a questo computer, sulla porta " + t.port + ".") : ""));
+
+  parts.push(el("div", { class: "card" }, el("h2", {}, "Errori recenti"),
+    s.problems.length ? el("pre", {}, s.problems.join("\n")) : el("span", { class: "dim" }, "Nessuno.")));
+
+  parts.push(el("div", { class: "card" }, el("h2", {}, "Controllo"),
+    el("div", { class: "row" }, el("button", { class: "b grey", disabled: busy, onclick: runDoctor }, "Controlla"),
+      el("small", {}, "Esegue 'muretto doctor': porta, configurazione, chiavi, audio.")),
+    doctorOutput ? [doctorOutput.running ? el("div", { class: "msg note" }, "Muretto e' acceso: la riga sulla porta UDP risulta occupata perche' la usa lui.") : "",
+      el("pre", {}, doctorOutput.lines.join("\n"))] : ""));
+
+  parts.push(el("div", { class: "card" }, el("h2", {}, "Ultime righe del log"),
+    s.log.length ? el("pre", { id: "logbox" }, s.log.join("\n")) : el("span", { class: "dim" }, "Niente da mostrare: avvia Muretto.")));
+
+  const old = document.querySelector("#logbox");
+  const atEnd = !old || old.scrollTop + old.clientHeight >= old.scrollHeight - 20;
+  $("tab-stato").replaceChildren(...parts);
+  const box = document.querySelector("#logbox");
+  if (box && atEnd) box.scrollTop = box.scrollHeight;
+}
+async function runDoctor() {
+  busy = true; doctorOutput = { lines: ["Controllo in corso..."] }; render(lastStatus);
+  try { doctorOutput = await api("/api/doctor", "POST"); }
+  catch (e) { doctorOutput = { lines: [e.message] }; }
+  busy = false; render(lastStatus);
+}
+
+// ------------------------------------------------------------------ Impostazioni
+let settings = null, devices = null, pending = {};
+
+async function loadSettings() {
+  pending = {};
+  const box = $("tab-impostazioni");
+  box.replaceChildren(el("p", { class: "dim" }, "Carico..."));
+  try {
+    settings = await api("/api/settings");
+    devices = null;
+    api("/api/audio/devices").then((d) => { devices = d; renderSettings(); }).catch(() => {});
+    renderSettings();
+  } catch (e) { if (e.message !== "pin") box.replaceChildren(el("div", { class: "msg err" }, e.message)); }
+}
+
+function setPending(section, key, value) { (pending[section] ||= {})[key] = value; updateSave(); }
+function updateSave() { const b = $("saveBtn"); if (b) b.disabled = !Object.keys(pending).length; }
+
+function control(section, f) {
+  const current = settings.values[section]?.[f.key];
+  const id = "f-" + section + "-" + f.key;
+  const send = (v) => setPending(section, f.key, v);
+  if (f.kind === "bool") return el("input", { type: "checkbox", id, checked: !!current, onchange: (e) => send(e.target.checked) });
+  if (f.kind === "int" || f.kind === "float")
+    return el("input", { type: "number", id, value: current ?? "", step: f.kind === "int" ? "1" : "any",
+      oninput: (e) => { if (e.target.value !== "") send(Number(e.target.value)); } });
+  if (f.kind === "id") return el("input", { type: "text", inputmode: "numeric", pattern: "[0-9]*", id, value: current ?? "", oninput: (e) => send(e.target.value.trim()) });
+  if (f.kind === "choice") return el("select", { id, onchange: (e) => send(e.target.value) },
+    f.choices.map((c) => el("option", { value: c, selected: c === current }, c === "" ? "(nessuno)" : c)));
+  if (f.kind === "list") return el("input", { type: "text", id, value: (current || []).join(", "),
+    oninput: (e) => send(e.target.value.split(",").map((x) => x.trim()).filter(Boolean)) });
+  if (f.kind === "device") {
+    const list = (devices && devices[f.devices]) || [];
+    const names = list.map((d) => d.name);
+    if (current && !names.includes(current)) names.push(current);
+    return el("div", {},
+      el("select", { id, onchange: (e) => send(e.target.value) },
+        el("option", { value: "", selected: !current }, "Predefinito del sistema"),
+        names.map((n) => el("option", { value: n, selected: n === current }, n))),
+      devices && devices.error && f.devices === "outputs" ? el("div", { class: "help" }, devices.error) : "",
+      f.devices === "outputs" ? el("div", { style: "margin-top:8px" }, el("button", { class: "b grey", onclick: (e) => testVoice(e.target, id) }, "Prova voce")) : "");
+  }
+  if (f.kind === "secret") {
+    const isSet = !!(current && current.set);
+    const input = el("input", { type: "password", id, autocomplete: "new-password",
+      placeholder: isSet ? "Impostata. Scrivi per sostituirla." : "Non impostata",
+      oninput: (e) => { if (e.target.value) send(e.target.value); else { delete (pending[section] || {})[f.key]; updateSave(); } } });
+    return el("div", {}, input, isSet ? el("div", { style: "margin-top:6px" },
+      el("button", { class: "b grey", onclick: () => { if (confirm("Cancellare il valore salvato?")) { send({ clear: true }); input.value = ""; input.placeholder = "Verra' cancellata al salvataggio"; } } }, "Cancella")) : "");
+  }
+  return el("input", { type: "text", id, value: current ?? "", oninput: (e) => send(e.target.value) });
+}
+
+async function testVoice(button, selectId) {
+  const select = document.getElementById(selectId);
+  button.disabled = true; button.textContent = "Parlo...";
+  try { await api("/api/audio/test", "POST", select ? { device: select.value } : {}); notice("good", "Hai sentito la voce?"); }
+  catch (e) { notice("err", e.message); }
+  button.disabled = false; button.textContent = "Prova voce";
+}
+function notice(kind, text) { const n = $("notice"); if (n) n.replaceChildren(el("div", { class: "msg " + kind }, text)); }
+
+function renderSettings() {
+  const box = $("tab-impostazioni");
+  const open = new Set([...box.querySelectorAll("details[open]")].map((d) => d.dataset.name));
+  const parts = [el("div", { id: "notice" })];
+  if (settings.error) parts.push(el("div", { class: "msg err" }, settings.error));
+  if (!settings.file_exists) parts.push(el("div", { class: "msg note" }, "config.toml non esiste ancora: lo creo dal file di esempio al primo salvataggio."));
+  for (const sec of settings.schema) {
+    parts.push(el("details", { class: "sec", "data-name": sec.name, open: open.has(sec.name) },
+      el("summary", {}, sec.title, " ", el("small", {}, "[" + sec.name + "]")),
+      el("div", { class: "body" },
+        sec.help ? el("div", { class: "help" }, sec.help) : "",
+        sec.fields.map((f) => el("label", { class: "f", for: "f-" + sec.name + "-" + f.key },
+          el("div", { class: "name" }, f.key),
+          f.help ? el("div", { class: "help" }, f.help) : "",
+          control(sec.name, f))))));
+  }
+  parts.push(lanCard());
+  parts.push(el("div", { class: "row", style: "position:sticky;bottom:0;background:var(--bg);padding:12px 0" },
+    el("button", { class: "b", id: "saveBtn", disabled: !Object.keys(pending).length, onclick: save }, "Salva"),
+    el("button", { class: "b grey", onclick: loadSettings }, "Annulla le modifiche")));
+  box.replaceChildren(...parts);
+  refreshLan();
+}
+
+function lanCard() { return el("div", { class: "card", id: "lan" }, el("h2", {}, "Accesso dal telefono"), el("span", { class: "dim" }, "...")); }
+async function refreshLan() {
+  const card = $("lan"); if (!card) return;
+  try {
+    const l = await api("/api/lan");
+    card.replaceChildren(el("h2", {}, "Accesso dal telefono"),
+      l.active
+        ? [el("p", {}, "Attivo sulla rete di casa. Apri questo indirizzo dal telefono e scrivi il PIN:"),
+           l.url ? el("p", {}, el("b", {}, l.url)) : el("p", { class: "dim" }, "Non trovo l'indirizzo di questo computer sulla rete."),
+           l.qr ? el("img", { class: "qr", src: l.qr, alt: "QR code" }) : ""]
+        : el("p", { class: "dim" }, l.pin_set
+            ? "Non attivo. Per attivarlo spunta lan_access nella sezione Pannello, salva e riavvia il pannello."
+            : "Non attivo. Serve prima un PIN: scrivilo in pin_secret nella sezione Pannello, spunta lan_access, salva e riavvia il pannello."));
+  } catch (e) { /* the page already says what is wrong */ }
+}
+
+async function save() {
+  const b = $("saveBtn"); b.disabled = true;
+  try {
+    const r = await api("/api/settings", "PUT", pending);
+    pending = {};
+    const notes = [];
+    if (!r.changed.length) notes.push("Niente da salvare.");
+    else notes.push("Salvato (" + r.changed.length + (r.changed.length === 1 ? " valore" : " valori") + ")." + (r.backup ? " Copia di sicurezza: " + r.backup + "." : ""));
+    if (r.restart_run) notes.push("Per usare i nuovi valori riavvia Muretto dalla scheda Stato.");
+    if (r.restart_panel) notes.push("Per le impostazioni del Pannello chiudi il pannello (Ctrl+C) e riaprilo.");
+    settings = await api("/api/settings");
+    renderSettings();
+    notice(r.restart_run || r.restart_panel ? "note" : "good", notes.join(" "));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  } catch (e) { if (e.message !== "pin") { notice("err", e.message); window.scrollTo({ top: 0, behavior: "smooth" }); } b.disabled = false; }
+}
+
+// ------------------------------------------------------------------ start
+api("/api/status").then(start).catch((e) => { if (e.message !== "pin") document.body.prepend(el("div", { class: "msg err" }, e.message)); });
+</script>
+</body>
+</html>

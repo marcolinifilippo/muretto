@@ -16,6 +16,7 @@ telemetry = []
 radio = ["sounddevice>=0.5"]
 conversation = ["sounddevice>=0.5"]
 dashboard = ["aiohttp>=3.10"]
+panel = ["aiohttp>=3.10", "tomlkit>=0.13", "segno>=1.6"]
 report = []
 discord = ["discord.py[voice]>=2.7,<2.8"]
 

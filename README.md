@@ -34,6 +34,7 @@ On Windows muretto lowers its own process priority (`[system] low_priority`), do
 | `muretto setup` | Guided first-run configuration (keys, audio devices, telemetry check) |
 | `muretto doctor` | Checks environment, configuration, UDP port and phrase catalog |
 | `muretto run` | Starts the engineer with every module that exists. For now it follows the race and logs what it sees and what the engineer would say |
+| `muretto panel` | Opens the management page in the browser (needs `uv sync --extra panel`): start and stop the engineer, see what it receives, change every setting, manage reference laps, open reports. `--start` also starts the engineer |
 | `muretto record` | Saves the game's raw telemetry to a file in `recordings/` |
 | `muretto sim` | Sends a simulated race over UDP: safety car, rain, pit stops, button presses |
 | `muretto replay FILE` | Sends a recorded session again over UDP, as if the game were running |

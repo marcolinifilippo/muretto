@@ -126,3 +126,26 @@ def test_run_reports_a_broken_config(tmp_path, capsys):
     path.write_text("[telemetry]\nport = 0\n", encoding="utf-8")
     assert cli.main(["--config", str(path), "run"]) == cli.EXIT_FAILED
     assert "port must be between" in capsys.readouterr().err
+
+
+def test_the_version_printed_is_the_one_of_the_project():
+    import tomllib
+    from pathlib import Path
+
+    import muretto
+
+    project = Path(__file__).parent.parent / "pyproject.toml"
+    declared = tomllib.loads(project.read_text(encoding="utf-8"))["project"]["version"]
+    assert muretto.__version__ == declared == "1.1.0"
+
+
+def test_the_windows_scripts_install_the_extras_the_panel_and_the_radio_need():
+    from pathlib import Path
+
+    root = Path(__file__).parent.parent
+    common = (root / "windows" / "common.ps1").read_text(encoding="utf-8")
+    launcher = (root / "Avvia Muretto.cmd").read_text(encoding="utf-8")
+    for extra in ("radio", "conversation", "dashboard", "panel"):
+        assert f"'--extra', '{extra}'" in common
+        assert f"--extra {extra}" in launcher
+    assert "discord" not in common and "discord" not in launcher  # a Mac-only extra

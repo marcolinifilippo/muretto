@@ -361,7 +361,7 @@ def test_a_model_that_lacks_the_data_without_asking_the_tools_is_asked_again():
     assert text == "Hai il 62 per cento di ERS."
     first, second, third = opener.bodies
     assert first["tool_choice"] == "auto" and second["tool_choice"] == "required"
-    assert third["tool_choice"] == "auto"
+    assert "tools" not in third  # the rounds are used up: it has to answer in words
     assert client.last_tools == ["energy"]
 
 
@@ -410,3 +410,50 @@ def test_tokens_of_every_round_are_counted_for_the_question():
     client = ChainClient([provider("groq")], opener=opener)
     "".join(c.text for c in client.stream(MESSAGES, 80, TOOLS, lambda n, a: {}))
     assert client.last_tokens == 350
+
+
+def test_a_required_tool_is_asked_for_in_the_first_round_only():
+    opener = SequenceOpener(
+        FakeResponse(sse_call("sectors", "{}")), FakeResponse(sse("Russell fa 39.5."))
+    )
+    client = ChainClient([provider("groq")], opener=opener)
+    text = "".join(c.text for c in client.stream(MESSAGES, 80, TOOLS, lambda n, a: {}, True))
+    assert text == "Russell fa 39.5."
+    first, second = opener.bodies
+    assert first["tool_choice"] == "required"
+    assert "tools" not in second  # one round of tools: the answer does not resend them
+
+
+def test_a_reasoning_model_gets_room_to_think_before_the_answer():
+    plain, thinking = provider("groq"), provider("gemini")
+    thinking = Provider(*(thinking.name, thinking.model, thinking.base_url, "k", 0, "low"))
+    opener = SequenceOpener(FakeResponse(sse("Ok.")), FakeResponse(sse("Ok.")))
+    ChainClient([plain], opener=opener).complete(MESSAGES, 120)
+    ChainClient([thinking], opener=opener).complete(MESSAGES, 120)
+    assert opener.bodies[0]["max_tokens"] == 120
+    assert opener.bodies[1]["max_tokens"] > 120 and opener.bodies[1]["reasoning_effort"] == "low"
+
+
+def test_an_answer_cut_at_the_token_limit_is_known_and_half_a_sentence_is_dropped():
+    text = {"choices": [{"delta": {"content": "Spingi. Potresti consider"}}]}
+    stop = {"choices": [{"delta": {}, "finish_reason": "length"}]}
+    cut = [f"data: {json.dumps(e)}\n".encode() for e in (text, stop)] + [b"data: [DONE]\n"]
+    client = ChainClient([provider("groq")], opener=SequenceOpener(FakeResponse(cut)))
+    out = list(
+        sentences(
+            (c.text for c in client.stream(MESSAGES, 80)), lambda: client.last_finish != "length"
+        )
+    )
+    assert client.last_finish == "length"
+    assert out == ["Spingi."]
+
+
+def test_a_sentence_said_twice_is_said_once():
+    twice = "Le gomme anteriori sono usurate.Le gomme anteriori sono usurate."
+    assert list(sentences([twice])) == ["Le gomme anteriori sono usurate."]
+    separate = "Spingi. Spingi. Box."
+    assert list(sentences(iter(separate.split(" ")[i] + " " for i in range(3)))) == [
+        "Spingi.",
+        "Box.",
+    ]
+    assert list(sentences(["Vai a 1.8 s. Poi 2.5 s."])) == ["Vai a 1.8 s.", "Poi 2.5 s."]

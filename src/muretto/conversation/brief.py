@@ -12,7 +12,7 @@ from collections.abc import Sequence
 
 from muretto.core.types import CarState, RaceState
 
-MAX_TOKENS = 600
+MAX_TOKENS = 450
 # A rough estimate good enough for a limit: about four characters per token.
 CHARS_PER_TOKEN = 4
 UNKNOWN = "unknown"

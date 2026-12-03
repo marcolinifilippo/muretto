@@ -94,6 +94,10 @@ try {
     & robocopy $new $Root /E /NFL /NDL /NJH /NJS /NP @exclude | Out-Null
     if ($LASTEXITCODE -ge 8) { throw 'Copia dei file non riuscita.' }
 
+    # The libraries are the ones the NEW version needs: take its list, not the one this
+    # (older) script was started with.
+    . (Join-Path $Root 'windows\common.ps1')
+
     Write-Step 'Aggiornamento delle librerie'
     Sync-Project $uv $Root
 

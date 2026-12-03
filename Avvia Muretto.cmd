@@ -4,6 +4,10 @@ title Muretto
 cd /d "%~dp0"
 set "PATH=%USERPROFILE%\.local\bin;%PATH%"
 set PYTHONUTF8=1
+rem Same libraries as the install script (windows\common.ps1): after an update from 1.0.2,
+rem whose script did not know the panel, this brings in what the panel needs. Quick when up to date.
+uv sync --locked --quiet --extra radio --extra conversation --extra dashboard --extra panel
+if errorlevel 1 echo Non riesco ad aggiornare le librerie: provo ad avviare lo stesso.
 if not exist config.toml (
     echo Prima configurazione di Muretto...
     uv run --no-sync muretto setup

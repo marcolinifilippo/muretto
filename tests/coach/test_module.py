@@ -210,3 +210,16 @@ async def test_a_faster_ghost_is_proposed_on_the_radio_and_the_reference_stays(t
     assert told.data["driver"] == "Rival" and told.data["lap_time"] == "1:10.000"
     assert module.library.reference("sample-circuit") == own.resolve()
     assert list(module.library.proposals()) == ["sample-circuit"]
+
+
+async def test_why_a_lap_was_not_compared_is_logged_once(tmp_path, caplog):
+    import logging
+
+    caplog.set_level(logging.INFO, logger="muretto.coach.module")
+    module, bus = make_module(tmp_path)
+    await module.start()
+    await bus.publish(LAP_COMPLETED, lap(1, player=True, pit=True))
+    for number in range(2, 8):  # laps ended by other cars: the reason has not changed
+        await bus.publish(LAP_COMPLETED, lap(number, car=number))
+    await module.stop()
+    assert sum("not compared" in r.message for r in caplog.records) == 1

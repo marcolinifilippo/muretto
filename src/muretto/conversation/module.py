@@ -62,6 +62,9 @@ SYSTEM_PROMPTS = {
         "strumenti. Ciò che non è nei 'Dati di gara' (altri piloti, giri, settori, qualifica, "
         "ERS, danni, meteo, piano soste, strategia del gioco) chiedilo allo strumento: mai "
         "'non ho il dato' senza averlo chiamato; se manca anche lì, dillo e basta. "
+        "Confronto con un altro pilota: sectors; senza settori usa driver o pace e dì cosa "
+        "hai, mai rifiutare. Guida (dove perdo tempo, curve, frenata, ERS sprecato, "
+        "differenziale): strumenti coach, non compare_options. "
         "Comandi radio (ripeti, silenzio, parla di meno o di più): radio_control, poi nessuna "
         "parola. Decisioni del pilota (altre gomme, fermarsi prima o ora, undercut, andare in "
         "fondo senza sosta): non accettarle né bocciarle e non dire 'segui il piano'; chiama "
@@ -75,7 +78,10 @@ SYSTEM_PROMPTS = {
         "Do not compute or invent numbers: use only the 'Race data' and the tools. What is "
         "not in the 'Race data' (other drivers, laps, sectors, qualifying, ERS, damage, "
         "weather, pit plan, the game's own strategy) ask the tool: never say you lack a "
-        "value without having called it; if the tool lacks it too, say so. Radio commands "
+        "value without having called it; if the tool lacks it too, say so. Against another "
+        "driver: sectors; without sectors use driver or pace and say what you have, never "
+        "refuse. Driving (where I lose time, corners, braking, wasted ERS, differential): "
+        "coach tools, not compare_options. Radio commands "
         "(repeat, mute, talk less or more): radio_control, then no words. Driver decisions "
         "(other tyres, stopping earlier or now, an undercut, going to the end with no stop): "
         "neither accept nor reject them and do not say 'follow the plan'; call "
@@ -354,9 +360,11 @@ class ConversationModule:
                     self._max_tokens,
                     self._tools.specs(),
                     lambda name, args: self._tools.call(name, args, self.state),
+                    require_tool=True,  # every question is about data: look before answering
                 )
                 chunks = (c.text for c in stream)
-                for sentence in sentences(chunks):
+                cut = lambda: getattr(self._llm, "last_finish", None) != "length"  # noqa: E731
+                for sentence in sentences(chunks, cut):
                     loop.call_soon_threadsafe(queue.put_nowait, sentence)
             except BaseException as exc:  # handed to the event loop below
                 loop.call_soon_threadsafe(queue.put_nowait, exc)

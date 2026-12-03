@@ -10,12 +10,12 @@ class FakeClient:
         self.providers = ["groq"]
         self.last_provider = "groq"
 
-    last_tools = ()
+    last_tools = ("driver",)
     last_tokens = 0
     last_cached_tokens = 0
     last_prompt_tokens = 0
 
-    def stream(self, messages, max_tokens, tools=None, run_tool=None):
+    def stream(self, messages, max_tokens, tools=None, run_tool=None, require_tool=False):
         if self.error:
             raise self.error
         for command in self.radio:
@@ -95,6 +95,13 @@ def test_the_coach_scenario_gives_the_coach_tools_a_lap():
         result = evals.default_registry().call("coach_lap_losses", {}, evals.scenario("coach"))
         assert result["mistake"]["corner"] == "1"
         cases = [c for c in evals.load_cases("it") if c.scenario == "coach"]
-        assert len(cases) == 5
+        assert len(cases) == 7
     finally:
         coach_tools.latest.comparison = None
+
+
+def test_an_answer_without_any_tool_fails():
+    client = FakeClient("Mancano 15 giri.")
+    client.last_tools = ()
+    result = evals.run_case(evals.Case(question="Come va la gara?"), client, "it")
+    assert not result.ok and "without calling any tool" in result.detail

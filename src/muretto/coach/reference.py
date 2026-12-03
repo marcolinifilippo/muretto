@@ -207,6 +207,20 @@ def _same_drs(lap: LapTrace, other: LapTrace, corner_map: CornerMap, position: i
     return abs(mine - theirs) < MIN_DISTURBED_M
 
 
+def order_for(session_type: SessionType | None, order: Sequence[str]) -> tuple[str, ...]:
+    """The order of references that make sense in this kind of session.
+
+    The chosen reference (an accepted ghost, an imported lap) is for time trials only:
+    in qualifying, sprint and race the driver is compared with the other cars of the
+    session, corner by corner, and with nothing else (no own best lap, and never the
+    standing start of lap 1). Practice and unknown sessions keep the rest of the order."""
+    if session_type is SessionType.TIME_TRIAL:
+        return tuple(order)
+    if session_type in (SessionType.QUALIFYING, SessionType.SPRINT, SessionType.RACE):
+        return (SESSION,)
+    return tuple(kind for kind in order if kind != CHOSEN)
+
+
 def choose(
     lap: LapTrace,
     own_laps: Iterable[LapTrace],
@@ -216,15 +230,19 @@ def choose(
     order: Sequence[str] = ORDER,
     others: Iterable[LapTrace] = (),
     progressive: bool = False,
+    by_session: bool = True,
 ) -> Reference | None:
     """The first reference of ``order`` that can be made, or None.
+
+    ``by_session``: the kind of session limits the order (``order_for``). Off for a
+    reference asked for by hand (``muretto coach review --with``).
 
     ``own_laps`` are the driver's laps of the track; ``lap`` may be among them.
     ``others``: laps of the other cars (and saved laps), for the fastest lap.
     """
     own = [other for other in own_laps if clean(other) and _comparable_own(lap, other)]
     progressive = progressive or PROGRESSIVE in order  # "progressive" in the order: a flag
-    for kind in order:
+    for kind in order_for(lap.context.session_type, order) if by_session else order:
         if kind == CHOSEN and chosen is not None and not same_lap(chosen.context, lap.context):
             return _maybe_halfway(
                 Reference.of(chosen, corner_map, CHOSEN), lap, own, corner_map, progressive

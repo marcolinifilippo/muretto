@@ -12,6 +12,7 @@
 #           laps 10 to 14, rejoin P10, two hard sets and one medium recommended), coach (the coach's tools answer from a
 #           made-up lap: turn 1 braked 20 m early with the front right locked).
 # tools:    tools the model must have called ("a|b": either one).
+# smoke:    in the short run, the default of "muretto ask eval" (--all runs every case).
 # radio:    the radio command it must send (repeat, mute, unmute, less, more); it then
 #           says at most a few words.
 # contains: groups of alternatives; each group needs at least one (case ignored).
@@ -25,6 +26,7 @@
 
 [[case]]
 question = "Quanto distacco ho dalla macchina davanti?"
+smoke = true
 tools = ["driver"]
 contains = [["russell"], ["1.8", "1,8", "uno virgola otto", "uno e otto", "1 secondo e 8"]]
 
@@ -39,6 +41,7 @@ contains = [["nessuno", "in testa", "primo", "leader", "davanti a tutti"]]
 
 [[case]]
 question = "Come stanno le gomme?"
+smoke = true
 contains = [["medie", "medium"], ["11", "undici"]]
 
 [[case]]
@@ -192,6 +195,7 @@ scenario = "damaged"
 
 [[case]]
 question = "Ripeti"
+smoke = true
 radio = "repeat"
 
 [[case]]
@@ -214,6 +218,7 @@ radio = "more"
 
 [[case]]
 question = "Qual è la strategia?"
+smoke = true
 tools = ["pit_plan|game_strategy"]
 contains = [["soft", "morbid"]]
 absent = ["riassunto", "riga", "strategy"]
@@ -266,6 +271,7 @@ absent = ["segui il piano", "seguire il piano", "consiglio di seguire"]
 
 [[case]]
 question = "Va bene se mi fermo un giro prima per mettere le medie?"
+smoke = true
 tools = ["compare_options"]
 absent = ["segui il piano", "seguire il piano", "consiglio di seguire", "non è previsto"]
 
@@ -305,6 +311,7 @@ tools = ["pit_plan|compare_options"]
 
 [[case]]
 question = "Cosa dice il gioco per la sosta?"
+smoke = true
 scenario = "game_window"
 tools = ["game_strategy"]
 contains = [["10", "dieci"], ["14", "quattordici"]]
@@ -400,6 +407,7 @@ scenario = "damaged"
 
 [[case]]
 question = "Dove sto perdendo tempo?"
+smoke = true
 scenario = "coach"
 contains = [["1"], ["fren", "stacc", "blocc"]]
 absent = ["curva 7", "curva 15"]
@@ -425,3 +433,27 @@ scenario = "coach"
 tools = ["coach_setup"]
 # One lap only: the coach has no repeated lockups to base advice on and says so.
 contains = [["niente", "nessun", "non ", "per ora", "ancora"]]
+
+# --- The questions of the Sakhir race (2/12/2026), answered wrongly or not at all --------
+
+[[case]]
+question = "Dove perdo tempo rispetto a Verstappen?"
+smoke = true
+tools = ["sectors|driver|pace"]
+# It was refused ("manca il dato dei settori"): with no sectors the laps are there.
+absent = ["manca il dato", "non posso", "non ho"]
+
+[[case]]
+question = "Dove consumo troppo ERS?"
+scenario = "coach"
+smoke = true
+tools = ["coach_energy"]
+contains = [["energia", "batteria", "megajoule", "mj", "ers"]]
+
+[[case]]
+question = "Rispetto a chi?"
+scenario = "coach"
+smoke = true
+tools = ["coach_lap_losses|coach_corner_detail"]
+# Alone, with no earlier question: it was answered with nothing at all.
+contains = [["leclerc", "migliore", "riferimento", "verstappen"]]

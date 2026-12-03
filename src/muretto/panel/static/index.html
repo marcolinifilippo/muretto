@@ -39,6 +39,11 @@
   details.sec { border:1px solid var(--line); border-radius:12px; margin-bottom:12px; background:var(--card); }
   details.sec > summary { padding:14px 16px; font-weight:600; cursor:pointer; }
   details.sec > .body { padding:0 16px 12px; }
+  table.aids { width:100%; border-collapse:collapse; margin-top:10px; }
+  table.aids th, table.aids td { text-align:left; padding:6px 8px 6px 0; vertical-align:middle; }
+  table.aids th { font-size:12px; color:var(--dim, #8a93a3); font-weight:600; }
+  table.aids select { width:100%; }
+  @media (max-width:640px) { table.aids, table.aids tbody, table.aids tr, table.aids td { display:block; } table.aids thead { display:none; } table.aids td:first-child { font-weight:600; padding-top:12px; } }
   .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; }
   .kv b { display:block; font-size:13px; color:var(--dim); font-weight:400; }
   #login { max-width:340px; margin:80px auto; }
@@ -402,7 +407,13 @@ function renderSettings() {
   const parts = [el("div", { id: "notice" })];
   if (settings.error) parts.push(el("div", { class: "msg err" }, settings.error));
   if (!settings.file_exists) parts.push(el("div", { class: "msg note" }, "config.toml non esiste ancora: lo creo dal file di esempio al primo salvataggio."));
+  const aids = settings.schema.filter((x) => x.name.startsWith("aids."));
+  let aidsDone = false;
   for (const sec of settings.schema) {
+    if (sec.name.startsWith("aids.")) {
+      if (!aidsDone) { parts.push(aidsCard(aids, open.has("aids"))); aidsDone = true; }
+      continue;
+    }
     parts.push(el("details", { class: "sec", "data-name": sec.name, open: open.has(sec.name) },
       el("summary", {}, sec.title, " ", el("small", {}, "[" + sec.name + "]")),
       el("div", { class: "body" },
@@ -418,6 +429,31 @@ function renderSettings() {
     el("button", { class: "b grey", onclick: loadSettings }, "Annulla le modifiche")));
   box.replaceChildren(...parts);
   refreshLan();
+}
+
+const SESSION_NAMES = { time_trial: "Prova a tempo", qualifying: "Qualifica", race: "Gara" };
+const LEVEL_NAMES = { auto: "Come la radio", off: "Spento", essential: "Solo l'essenziale", normal: "Normale", full: "Tutto" };
+const AID_NAMES = { coach: "Consigli del coach a fine giro", strategy: "Avvisi di strategia", gaps: "Distacchi e traffico" };
+// One card for all the aids: a row per aid, a column per kind of session.
+function aidsCard(sections, isOpen) {
+  const columns = Object.keys(SESSION_NAMES);
+  return el("details", { class: "sec", "data-name": "aids", open: isOpen },
+    el("summary", {}, "Aiuti ", el("small", {}, "[aids]")),
+    el("div", { class: "body" },
+      el("div", { class: "help" }, "Per ogni aiuto e per ogni tipo di sessione: spento, o quanto parla. \"Come la radio\" segue la loquacita' della radio; gli altri livelli non la superano. Gli avvisi critici (safety car, bandiera rossa, gomme al limite) passano sempre. Le prove libere contano come qualifica, sprint e gara come gara. Si applica subito, senza riavviare."),
+      el("table", { class: "aids" },
+        el("thead", {}, el("tr", {}, el("th", {}, "Aiuto"), columns.map((c) => el("th", {}, SESSION_NAMES[c])))),
+        el("tbody", {}, sections.map((sec) => {
+          const kind = sec.name.slice(5);
+          return el("tr", {}, el("td", {}, AID_NAMES[kind] || kind),
+            columns.map((c) => {
+              const f = sec.fields.find((x) => x.key === c);
+              const current = settings.values[sec.name]?.[c];
+              return el("td", {}, f ? el("select", { "aria-label": (AID_NAMES[kind] || kind) + ", " + SESSION_NAMES[c],
+                onchange: (e) => setPending(sec.name, c, e.target.value) },
+                f.choices.map((l) => el("option", { value: l, selected: l === current }, LEVEL_NAMES[l] || l))) : "");
+            }));
+        })))));
 }
 
 function lanCard() { return el("div", { class: "card", id: "lan" }, el("h2", {}, "Accesso dal telefono"), el("span", { class: "dim" }, "...")); }
@@ -444,6 +480,7 @@ async function save() {
     const notes = [];
     if (!r.changed.length) notes.push("Niente da salvare.");
     else notes.push("Salvato (" + r.changed.length + (r.changed.length === 1 ? " valore" : " valori") + ")." + (r.backup ? " Copia di sicurezza: " + r.backup + "." : ""));
+    if (r.reloaded) notes.push("Gli aiuti sono gia' attivi, non serve riavviare.");
     if (r.restart_run) notes.push("Per usare i nuovi valori riavvia Muretto dalla scheda Stato.");
     if (r.restart_panel) notes.push("Per le impostazioni del Pannello chiudi il pannello (Ctrl+C) e riaprilo.");
     settings = await api("/api/settings");

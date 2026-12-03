@@ -140,3 +140,18 @@ def test_discord_ids_survive_the_browser(tmp_path):
     assert values["guild_id"] == str(big) and values["token"] == {"set": True}
     with pytest.raises(SettingsError):
         store.save({"discord": {"user_id": "abc"}})
+
+
+def test_changing_only_aids_asks_a_running_run_to_reload_not_restart(store):
+    result = store.save({"aids.gaps": {"race": "off"}}, running=True)
+    assert result.changed == ["aids.gaps.race"]
+    assert result.reload_run and not result.restart_run
+    result = store.save({"aids.gaps": {"race": "auto"}, "driver": {"name": "Pip"}}, running=True)
+    assert result.restart_run and not result.reload_run
+
+
+def test_a_wrong_aid_level_is_not_written(store):
+    before = store.path.read_text(encoding="utf-8")
+    with pytest.raises(SettingsError):
+        store.save({"aids.coach": {"race": "loud"}})
+    assert store.path.read_text(encoding="utf-8") == before

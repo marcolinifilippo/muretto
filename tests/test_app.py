@@ -64,6 +64,7 @@ def test_real_areas_are_importable(ctx):
     assert set(modules) | set(missing) == {
         "telemetry",
         "strategy",
+        "aids",
         "radio",
         "conversation",
         "dashboard",

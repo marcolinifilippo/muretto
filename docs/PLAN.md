@@ -42,6 +42,7 @@ Fuori dalla prima versione: consigli sull'assetto da box, funzioni specifiche de
 | Riferimento del coach | Dal 3/12/2026 (1.1.0): il riferimento scelto (fantasma accettato, giro importato) vale **solo in prova a tempo**. In qualifica, sprint e gara si confronta solo con le altre auto della sessione più veloci in quella curva (`session_reference`); se nessuna lo è, nessun consiglio e nessun "Ti confronto con". In prova libera valgono i giri propri, non il riferimento scelto. `muretto coach review --with` resta libero |
 | Domande al modello | Dal 3/12/2026: ogni domanda chiama almeno uno strumento (`tool_choice=required` al primo giro) e dopo gli strumenti la risposta non li rimanda (un solo giro di strumenti: la quota Groq è 8.000 token al minuto). Per i modelli che ragionano (gpt-oss) `max_tokens` ha 600 token in più per il ragionamento |
 | Eval | `muretto ask eval` gira di default su poche domande (`smoke`), 20 s una dall'altra, con la chiave `MURETTO_EVAL_GROQ_KEY`; la chiave del gioco in `config.toml` solo dopo conferma o con `--use-game-key` |
+| Aiuti | Dal 3/12/2026 (1.2.0, area 11): consigli del coach, bip di frenata, riferimenti ai cartelli, consigli ERS, avvisi di strategia e distacchi sono "aiuti" accesi/spenti e regolati dal pannello per prova a tempo, qualifica e gara (`[aids]`). Bip di frenata: suoni generati, mai voce, con anticipo per il ritardo dell'uscita e precedenza sulla voce. Cartelli: calibrazione del pilota con una UDP Action (non la 2, che è "ripeti"). ERS: dati degli altri e piano energetico, solo dove il gioco simula l'energia. Si lavora a fasi A-D con stop e prova dal vivo a fine fase |
 | Versione | 1.1.0 (pannello, Discord solo Mac, correzioni di coach e domande). L'aggiornamento da 1.0.2 passa dallo script vecchio, che non conosce l'extra `panel`: `Avvia Muretto.cmd` allinea le librerie a ogni avvio |
 
 ## 3. Le due postazioni
@@ -89,6 +90,7 @@ Ogni macroarea è una chat di Claude Code, con la sua scheda in `docs/areas/`.
 | 8 | Uscita Discord (facoltativa) | `08-discord.md` | 0, 3 |
 | 9 | Coach di guida | `09-coach.md` | 0, 1, 3, 4, 6 |
 | 10 | Pannello di gestione | `10-pannello.md` | 0, 5, 6, 7, 9 |
+| 11 | Aiuti alla guida | `11-aiuti.md` | 0, 1, 2, 3, 4, 8, 9, 10 |
 
 ### Ordine di lavoro
 
@@ -101,6 +103,7 @@ Ogni macroarea è una chat di Claude Code, con la sua scheda in `docs/areas/`.
 7. **Area 8**, quando si vuole dopo l'area 3. Inizia con una prova tecnica.
 8. **Area 9**, a fasi (dalla A alla F, ognuna utile da sola): parte dopo le aree 1, 3, 4 e 6.
 9. **Area 10**: prima stato e impostazioni (Filippo le prova), poi riferimenti e giri, sessioni e report.
+10. **Area 11** (1.2.0), a fasi con prova dal vivo a fine di ciascuna: A personalizzare gli aiuti dal pannello, B bip di frenata, C riferimenti ai cartelli, D ERS.
 
 ### Traguardi
 

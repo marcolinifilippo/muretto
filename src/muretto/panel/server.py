@@ -309,11 +309,17 @@ async def put_settings(request: web.Request) -> web.Response:
         result = panel.store.save(body, running=panel.runner.state == RUNNING)
     except SettingsError as exc:
         return web.json_response({"error": panel.scrub(str(exc))}, status=400)
+    restart_run = result.restart_run
+    reloaded = False
+    if result.reload_run:
+        reloaded = await panel.runner.reload()
+        restart_run = not reloaded  # a run that cannot be told must be restarted
     return web.json_response(
         {
             "ok": True,
             "changed": result.changed,
-            "restart_run": result.restart_run,
+            "reloaded": reloaded,
+            "restart_run": restart_run,
             "restart_panel": result.restart_panel,
             "backup": result.backup,
         }

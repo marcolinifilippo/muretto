@@ -60,6 +60,21 @@ async def test_a_run_that_ignores_stop_is_killed():
     assert any("killed" in line for line in run.tail())
 
 
+async def test_reload_goes_to_a_running_run_only():
+    echo = "import sys\nfor line in sys.stdin: print('got', line.strip(), flush=True)"
+    manager = RunManager([sys.executable, "-c", echo])
+    assert not await manager.reload()
+    await manager.start()
+    assert await manager.reload()
+    for _ in range(50):
+        if any("got reload" in line for line in manager.tail()):
+            break
+        await asyncio.sleep(0.1)
+    assert any("got reload" in line for line in manager.tail())
+    await manager.stop()
+    assert not await manager.reload()
+
+
 async def test_restart():
     run = RunManager([sys.executable, "-c", WAITS_FOR_STOP], stop_timeout_s=5)
     await run.start()

@@ -32,6 +32,10 @@ SECTION_TITLES = {
     "llm.gemini": "Gemini",
     "strategy": "Strategia",
     "coach": "Coach di guida",
+    "aids": "Aiuti",
+    "aids.coach": "Aiuto: consigli del coach",
+    "aids.strategy": "Aiuto: avvisi di strategia",
+    "aids.gaps": "Aiuto: distacchi e traffico",
     "report": "Report",
     "dashboard": "Dashboard",
     "logging": "Log",
@@ -39,7 +43,13 @@ SECTION_TITLES = {
     "panel": "Pannello",
 }
 
+AID_LEVELS = ["auto", "off", "essential", "normal", "full"]
 CHOICES: dict[tuple[str, str], list[str]] = {
+    **{
+        (f"aids.{kind}", column): AID_LEVELS
+        for kind in ("coach", "strategy", "gaps")
+        for column in ("time_trial", "qualifying", "race")
+    },
     ("driver", "language"): ["it", "en"],
     ("logging", "level"): ["DEBUG", "INFO", "WARNING", "ERROR"],
     ("radio", "verbosity"): ["essential", "normal", "full"],

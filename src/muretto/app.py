@@ -27,6 +27,7 @@ logger = logging.getLogger(__name__)
 RUNTIME_AREAS = (
     "telemetry",
     "strategy",
+    "aids",
     "radio",
     "coach",
     "conversation",

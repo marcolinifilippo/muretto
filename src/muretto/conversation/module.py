@@ -146,7 +146,12 @@ def _doubtful(quality: Any) -> bool:
     return isinstance(logprob, float) and logprob < DOUBT_LOGPROB
 
 
+MIC_TRIES = 3  # attempts to open the microphone before telling the driver
+
+
 class ConversationModule:
+    mic_retry_s = 1.0  # pause between two attempts to open the microphone
+
     def __init__(
         self,
         ctx: Any,
@@ -183,6 +188,7 @@ class ConversationModule:
         self._tasks: set[asyncio.Task] = set()
         self._ticker: asyncio.Task | None = None
         self._mic_open = False
+        self._opening = False  # a try to open the microphone is running
         # Timings of the last question, for measurements: seconds from stop.
         self.last_timing: dict[str, float] = {}
 
@@ -206,14 +212,32 @@ class ConversationModule:
         self._spawn(self._open_mic())
 
     async def _open_mic(self) -> None:
+        """Open the microphone, trying again before giving up (the first open can time out
+        on the Mac), and tell the driver over the radio if it never opens."""
         opener = getattr(self._mic, "open", None)
-        if opener is None:
+        if opener is None or self._opening:
             return
+        self._opening = True
         try:
-            await asyncio.to_thread(opener)
-            log.info("Microphone ready: %s", getattr(self._mic, "device_name", "?"))
-        except Exception as exc:
-            log.error("Microphone not available: %s", exc)
+            last: Exception | None = None
+            for attempt in range(1, MIC_TRIES + 1):
+                try:
+                    await asyncio.to_thread(opener)
+                except Exception as exc:
+                    last = exc
+                    log.warning(
+                        "Microphone did not open (try %d of %d): %s", attempt, MIC_TRIES, exc
+                    )
+                    if attempt < MIC_TRIES:
+                        await asyncio.sleep(self.mic_retry_s)
+                    continue
+                suffix = f" (after {attempt} tries)" if attempt > 1 else ""
+                log.info("Microphone ready: %s%s", getattr(self._mic, "device_name", "?"), suffix)
+                return
+            log.error("Microphone not available: %s", last)
+            await self._say_phrase("conversation.mic_unavailable")
+        finally:
+            self._opening = False
 
     def _mic_ready(self) -> bool:
         return getattr(self._mic, "is_open", True)

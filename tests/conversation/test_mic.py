@@ -140,3 +140,42 @@ def test_open_failure_is_a_mic_error():
 
     with pytest.raises(MicError, match="device busy"):
         LocalMic(sd=BrokenSD()).start()
+
+
+def test_a_late_stream_of_an_open_that_timed_out_is_closed_not_used():
+    import threading
+
+    release = threading.Event()
+
+    class SlowSD(FakeSD):
+        slow = True
+
+        def RawInputStream(self, callback, **kwargs):
+            if self.slow:
+                self.slow = False
+                stream = FakeStream(callback, **kwargs)
+                real_start = stream.start
+
+                def slow_start():
+                    release.wait(5)
+                    real_start()
+
+                stream.start = slow_start
+                self.streams.append(stream)
+                return stream
+            return super().RawInputStream(callback, **kwargs)
+
+    sd = SlowSD()
+    mic = LocalMic(sd=sd, timeout_s=0.1)
+    with pytest.raises(MicError, match="did not open"):
+        mic.open()
+    mic.open()  # the second try works
+    assert mic.is_open
+    release.set()  # the first stream finally opens...
+    import time
+
+    deadline = time.monotonic() + 2
+    while not sd.streams[0].closed and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert sd.streams[0].closed  # ...and is closed at once
+    assert not sd.streams[1].closed

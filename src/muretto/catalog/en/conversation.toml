@@ -9,3 +9,6 @@ variants = ["I didn't catch that, say it again."]
 [conversation.no_answer]
 variants = ["I couldn't get an answer in time, ask again."]
 
+
+[conversation.mic_unavailable]
+variants = ["The microphone will not open, I can't hear you. Restart Muretto."]

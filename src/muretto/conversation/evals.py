@@ -16,6 +16,8 @@ from pathlib import Path
 from muretto.core.testing import sample_race_state
 from muretto.core.types import (
     ForecastSample,
+    GameEvent,
+    GameEventType,
     RaceState,
     SafetyCarStatus,
     SessionType,
@@ -26,6 +28,7 @@ from muretto.core.types import (
     Wheels,
 )
 
+from .events import recent as recent_events
 from .llm import ChainClient, LLMError
 from .module import build_messages, clean_answer
 from .timing import with_best_lap_gaps
@@ -78,10 +81,13 @@ SPECIAL = (
     "rain_forecast",
     "after_stop",
     "game_window",
+    "events",
+    "rival_damage",
 )
 
 
 def scenario(name: str) -> RaceState | None:
+    recent_events.clear()  # the events of a case are not those of the next
     if name == "no_state":
         return None
     if name in SPECIAL:
@@ -168,9 +174,40 @@ def _game_window() -> RaceState:
     return dataclasses.replace(state, session=session, player=player, cars=cars)
 
 
+def _events() -> RaceState:
+    """The sample race with a few events: a contact Verstappen-Norris on lap 3, a five second
+    penalty for Verstappen on lap 4, Ocon out on lap 6."""
+    state = sample_race_state()
+    index = {c.driver_name: c.index for c in state.cars}
+
+    def add(kind: GameEventType, lap: int, car: str, **data: object) -> None:
+        recent_events.add(
+            GameEvent(type=kind, timestamp=float(lap), car_index=index[car], data=data), lap
+        )
+
+    add(GameEventType.COLLISION, 3, "Verstappen", other_car_index=index["Norris"])
+    add(GameEventType.PENALTY_ISSUED, 4, "Verstappen", penalty="time_penalty", time_s=5)
+    add(GameEventType.RETIREMENT, 6, "Ocon", reason_code=1)
+    return state
+
+
+def _rival_damage() -> RaceState:
+    """The sample race where the car ahead (Russell) has the front left wing at 35% and the
+    floor at 8%."""
+    state = sample_race_state()
+    ahead = state.car_ahead
+    hurt = dataclasses.replace(ahead, front_left_wing_damage_pct=35.0, floor_damage_pct=8.0)
+    cars = tuple(hurt if c.index == ahead.index else c for c in state.cars)
+    return dataclasses.replace(state, cars=cars)
+
+
 def _special_scenario(name: str) -> RaceState:
     if name == "after_stop":
         return _after_stop()
+    if name == "events":
+        return _events()
+    if name == "rival_damage":
+        return _rival_damage()
     if name == "game_window":
         return _game_window()
     state = sample_race_state()

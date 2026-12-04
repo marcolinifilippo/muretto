@@ -457,3 +457,40 @@ smoke = true
 tools = ["coach_lap_losses|coach_corner_detail"]
 # Alone, with no earlier question: it was answered with nothing at all.
 contains = [["leclerc", "migliore", "riferimento", "verstappen"]]
+
+# --- The questions of the races of 3/12/2026 (Losail and Abu Dhabi) ----------------------
+
+[[case]]
+question = "Gomme pilota dietro."
+tools = ["driver"]
+# Qwen wrote the tool call as text and the radio read it aloud: no tags in the answer.
+contains = [["antonelli"]]
+absent = ["<", "tool_call", "function=", "parameter"]
+
+[[case]]
+question = "In che settore consumo troppo le gomme?"
+scenario = "coach"
+smoke = true
+tools = ["coach_tyres"]
+contains = [["settore", "curva"]]
+
+[[case]]
+question = "Dove posso ridurre il consumo delle gomme?"
+scenario = "coach"
+tools = ["coach_tyres"]
+# Not coach_lap_losses: that one is about time.
+contains = [["curva", "settore", "frenata", "uscita"]]
+
+[[case]]
+question = "Stato dell'ala del pilota davanti"
+scenario = "rival_damage"
+tools = ["driver"]
+contains = [["35", "trentacinque"]]
+absent = ["non ho"]
+
+[[case]]
+question = "Con chi ha fatto l'incidente Verstappen?"
+scenario = "events"
+smoke = true
+tools = ["events"]
+contains = [["norris"]]

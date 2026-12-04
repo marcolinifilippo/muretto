@@ -25,6 +25,7 @@ from typing import Any
 from muretto.core.types import CarState, RaceState, SafetyCarStatus
 
 from .decisions import compare, game_strategy
+from .events import KINDS, recent
 from .textnorm import normalize
 
 log = logging.getLogger(__name__)
@@ -34,6 +35,8 @@ Run = Callable[[RaceState, dict[str, Any]], dict[str, Any]]
 NAME_CUTOFF = 0.75
 RECENT_LAPS = 5
 MAX_LAPS = 10
+DEFAULT_EVENTS = 6
+MAX_EVENTS_SHOWN = 15
 
 
 @dataclass(frozen=True, slots=True)
@@ -256,6 +259,8 @@ def _driver(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
             "pit_stops": car.pit_stops,
             "pit_status": getattr(car.pit_status, "value", None),
         }
+        if not car.is_player:  # mine are in the damage tool
+            item["damage_pct"] = _car_damage(car)
         if car.is_player:
             item["car_ahead"] = _around(state, state.car_ahead)
             item["car_behind"] = _around(state, state.car_behind)
@@ -274,7 +279,24 @@ def _around(state: RaceState, car: CarState | None) -> dict[str, Any] | None:
         "driver": _name(state, car),
         "position": car.position,
         "gap_s": _gap_between(state, car),
+        "damage": _car_damage(car),
     }
+
+
+def _car_damage(car: CarState) -> dict[str, Any] | str:
+    """The damage of a car from CarDamage: wings and floor are crash damage, engine and
+    gearbox wear. A driver who restricts their telemetry has none of it: private."""
+    values = {
+        "front_left_wing": car.front_left_wing_damage_pct,
+        "front_right_wing": car.front_right_wing_damage_pct,
+        "rear_wing": car.rear_wing_damage_pct,
+        "floor": car.floor_damage_pct,
+        "engine_wear": car.engine_damage_pct,
+        "gearbox_wear": car.gearbox_damage_pct,
+    }
+    if all(v is None for v in values.values()):
+        return "private data: this driver's telemetry is restricted, say it is private"
+    return {key: value for key, value in values.items() if value is not None}
 
 
 def _sector_block(car: CarState, mine: CarState, wanted: list[int]) -> dict[str, Any]:
@@ -422,6 +444,48 @@ def _damage(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _events(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
+    who = args.get("who")
+    indexes: set[int] | None = None
+    if who and normalize(str(who)) not in ME:
+        cars, _ = resolve(state, who)
+        if not cars:
+            return _unknown(who, state)
+        indexes = {c.index for c in cars}
+    elif who:
+        indexes = {state.player.index}
+    kind = args.get("kind") if args.get("kind") in KINDS else None
+    try:
+        limit = min(max(int(args.get("limit") or DEFAULT_EVENTS), 1), MAX_EVENTS_SHOWN)
+    except (TypeError, ValueError):
+        limit = DEFAULT_EVENTS
+    names = {c.index: _name(state, c) for c in state.cars}
+    found = []
+    for record in recent.find(indexes, kind, limit):
+        first, second = record.car_index, record.other_index
+        if record.kind == "contact" and indexes and first not in indexes:
+            first, second = second, first  # the driver asked about comes first
+        item: dict[str, Any] = {"kind": record.kind, "lap": record.lap}
+        if first is not None:
+            item["driver"] = names.get(first, f"car {first}")
+        if second is not None:
+            key = "overtook" if record.kind == "overtake" else "with"
+            item[key] = names.get(second, f"car {second}")
+        detail = dict(record.detail)
+        also = detail.pop("also_involved", None)
+        if also is not None:
+            detail["also_involved"] = names.get(also, f"car {also}")
+        item.update({k: v for k, v in detail.items() if v is not None})
+        found.append(item)
+    result: dict[str, Any] = {"events": found, "newest_first": True}
+    if not found:
+        result["note"] = (
+            "nothing of that kind recorded: muretto only knows the events since it started "
+            "listening, and a contact is only logged when the game reports it"
+        )
+    return result
+
+
 def _pit_plan(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
     from .strategy_view import plan_change, strategy_lines
 
@@ -489,6 +553,19 @@ DEFAULT_TOOLS: tuple[Tool, ...] = (
         "Position, gap, tyres, laps, stops of a driver, team or me.",
         {"type": "object", "properties": {"who": WHO}, "required": ["who"]},
         _driver,
+    ),
+    Tool(
+        "events",
+        "Latest events: contacts, penalties, retirements, overtakes, safety car; of a driver "
+        "or all.",
+        {
+            "type": "object",
+            "properties": {
+                "who": {"type": "string", "description": "surname, team or 'me'"},
+                "kind": {"type": "string", "enum": list(KINDS)},
+            },
+        },
+        _events,
     ),
     Tool(
         "sectors",

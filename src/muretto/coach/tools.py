@@ -301,7 +301,9 @@ def use_sample() -> LapComparison:
         replace(w, front_right=-0.7) if w is not None and 420 <= d < 450 else w
         for d, w in zip(lap.distance_m, lap.wheel_slip_ratio or (), strict=True)
     ]
-    lap = replace(lap, wheel_slip_ratio=tuple(ratios))
+    third = lap.context.lap_time_ms - 12_000 if lap.context.lap_time_ms else None
+    context = replace(lap.context, sector_times_ms=(6_000, 6_000, third) if third else None)
+    lap = replace(lap, wheel_slip_ratio=tuple(ratios), context=context)
     corners = corner_map([reference])
     comparison = review(
         lap, [], reference=Reference.of(reference, corners, "best"), corners=corners
@@ -516,9 +518,8 @@ SETUP_TOOL = Tool(
 TYRES_TOOL = Tool(
     name="coach_tyres",
     description=(
-        "Driving coach, tyres: where and in which phase (braking, mid-corner, exit) my last "
-        "lap wore the tyres most, by corner and by sector. For 'where do I use the tyres too "
-        "much', 'which sector wears them', 'where can I save tyre'."
+        "Driving coach: where and in which phase (braking, mid-corner, exit) my tyres wear "
+        "most, by corner and sector. For 'where do I use the tyres too much'."
     ),
     parameters={"type": "object", "properties": {}},
     run=lap_tyres,

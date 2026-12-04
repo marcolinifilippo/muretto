@@ -24,12 +24,14 @@ from collections.abc import Callable
 from typing import Any
 
 from muretto.core.bus import (
+    GAME_EVENT,
     PTT_PRESSED,
     PTT_RELEASED,
     RADIO_CONTROL,
     RADIO_MESSAGE,
     RADIO_SPOKEN,
     SESSION_ENDED,
+    SESSION_STARTED,
     STATE_UPDATED,
 )
 from muretto.core.catalog import CatalogError
@@ -41,6 +43,7 @@ from . import hearing
 from .beeps import start_beep, stop_beep
 from .brief import build_brief
 from .config import ConversationConfig
+from .events import recent as recent_events
 from .llm import ChainClient, LLMError, sentences
 from .ptt import PushToTalk, Recording
 from .strategy_view import strategy_lines
@@ -186,6 +189,8 @@ class ConversationModule:
             PTT_PRESSED: self._on_pressed,
             PTT_RELEASED: self._on_released,
             SESSION_ENDED: self._on_session_ended,
+            SESSION_STARTED: self._on_session_started,
+            GAME_EVENT: self._on_game_event,
             RADIO_SPOKEN: self._on_spoken,
         }
         self._unsubscribe = [self._bus.subscribe(t, h) for t, h in handlers.items()]
@@ -243,6 +248,13 @@ class ConversationModule:
 
     def _on_released(self, _: object = None) -> None:
         self._ptt.release(self._clock())
+
+    def _on_session_started(self, _: object = None) -> None:
+        recent_events.clear()
+
+    def _on_game_event(self, event: Any) -> None:
+        player = self.state.player if self.state is not None else None
+        recent_events.add(event, player.current_lap if player is not None else None)
 
     def _on_session_ended(self, _: object = None) -> None:
         self._ptt.cancel(self._clock())

@@ -69,7 +69,9 @@ class Forwarder:
         if not self._targets:
             return
         self._transport, _ = await loop.create_datagram_endpoint(
-            lambda: _SendProtocol(self._failed), family=socket.AF_INET
+            lambda: _SendProtocol(self._failed),
+            local_addr=("0.0.0.0", 0),  # Windows needs a bound socket, any free port
+            family=socket.AF_INET,
         )
         logger.info(
             "Forwarding every packet to %s",

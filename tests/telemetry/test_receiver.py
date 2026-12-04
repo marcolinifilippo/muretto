@@ -60,3 +60,141 @@ async def test_stop_frees_the_port():
     again = UdpReceiver("127.0.0.1", port, lambda *_: None)
     await again.start()
     await again.stop()
+
+
+class _Sink:
+    """A UDP socket on a free local port that keeps what it receives."""
+
+    def __init__(self) -> None:
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.setblocking(False)
+        self.port = self.sock.getsockname()[1]
+        self.got: list[bytes] = []
+
+    def drain(self) -> None:
+        while True:
+            try:
+                self.got.append(self.sock.recvfrom(65535)[0])
+            except BlockingIOError:
+                return
+
+    def close(self) -> None:
+        self.sock.close()
+
+
+async def _until(condition, timeout_s: float = 2.0) -> None:
+    async with asyncio.timeout(timeout_s):
+        while not condition():
+            await asyncio.sleep(0.005)
+
+
+async def test_every_packet_is_forwarded_unchanged_to_every_destination():
+    one, two = _Sink(), _Sink()
+    seen: list[bytes] = []
+    receiver = UdpReceiver(
+        "127.0.0.1",
+        0,
+        lambda data, _: seen.append(data),
+        [("127.0.0.1", one.port), ("127.0.0.1", two.port)],
+    )
+    await receiver.start()
+    packets = [bytes([n]) * (20 + n) for n in range(50)]
+    try:
+        send(receiver.port, *packets)
+        await wait_for(lambda: len(seen) == 50)
+        await _until(lambda: (one.drain(), two.drain(), len(one.got) == 50 == len(two.got))[2])
+    finally:
+        await receiver.stop()
+        one.close()
+        two.close()
+    assert one.got == packets
+    assert two.got == packets
+    assert seen == packets
+    assert receiver.stats.forwarded == 100
+    assert receiver.stats.forward_errors == 0
+
+
+async def test_a_destination_that_is_not_there_does_not_stop_anything():
+    gone = _Sink()
+    dead_port = gone.port
+    gone.close()  # nobody listens there any more: the sends get "port unreachable"
+    alive = _Sink()
+    seen: list[bytes] = []
+    receiver = UdpReceiver(
+        "127.0.0.1",
+        0,
+        lambda data, _: seen.append(data),
+        [("127.0.0.1", dead_port), ("127.0.0.1", alive.port)],
+    )
+    await receiver.start()
+    try:
+        for round_ in range(5):
+            send(receiver.port, *[bytes([round_, n]) for n in range(20)])
+            await asyncio.sleep(0.02)
+        await wait_for(lambda: len(seen) == 100)
+        await _until(lambda: (alive.drain(), len(alive.got) == 100)[1])
+    finally:
+        await receiver.stop()
+        alive.close()
+    assert len(seen) == 100  # the receiving never noticed
+    assert receiver.stats.handler_errors == 0
+
+
+async def test_a_name_that_does_not_resolve_is_skipped_and_the_rest_still_goes():
+    alive = _Sink()
+    seen: list[bytes] = []
+    receiver = UdpReceiver(
+        "127.0.0.1",
+        0,
+        lambda data, _: seen.append(data),
+        [("no-such-host.invalid", 20778), ("127.0.0.1", alive.port)],
+    )
+    await receiver.start()
+    try:
+        send(receiver.port, b"hello")
+        await wait_for(lambda: seen)
+        await _until(lambda: (alive.drain(), bool(alive.got))[1])
+    finally:
+        await receiver.stop()
+        alive.close()
+    assert alive.got == [b"hello"]
+
+
+async def test_forwarding_happens_before_the_handler_runs():
+    sink = _Sink()
+    order: list[str] = []
+    receiver = UdpReceiver(
+        "127.0.0.1", 0, lambda data, _: order.append("handler"), [("127.0.0.1", sink.port)]
+    )
+    real_send = receiver._forwarder.send
+    receiver._forwarder.send = lambda data: (order.append("forward"), real_send(data))[1]
+    await receiver.start()
+    try:
+        send(receiver.port, b"x")
+        await wait_for(lambda: len(order) == 2)
+    finally:
+        await receiver.stop()
+        sink.close()
+    assert order == ["forward", "handler"]
+
+
+async def test_a_slow_destination_cannot_make_the_receiver_wait():
+    import time
+
+    sink = _Sink()
+    seen: list[bytes] = []
+    receiver = UdpReceiver(
+        "127.0.0.1", 0, lambda data, _: seen.append(data), [("127.0.0.1", sink.port)]
+    )
+    await receiver.start()
+    try:
+        started = time.perf_counter()
+        send(receiver.port, *[b"p" * 1200 for _ in range(3000)])  # nobody reads the sink
+        await wait_for(lambda: len(seen) >= 500, timeout_s=5)
+        elapsed = time.perf_counter() - started
+    finally:
+        await receiver.stop()
+        sink.close()
+    assert elapsed < 3
+    assert receiver.stats.handler_errors == 0

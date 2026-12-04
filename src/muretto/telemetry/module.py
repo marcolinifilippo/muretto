@@ -20,6 +20,7 @@ from muretto.core.bus import (
     SESSION_STARTED,
     STATE_UPDATED,
 )
+from muretto.core.config import parse_destinations
 from muretto.core.types import GameEventType, LapTrace, RaceState, SessionInfo, SessionType
 from muretto.telemetry import monitor
 from muretto.telemetry.events import EventTranslator
@@ -47,7 +48,12 @@ class TelemetryModule:
         self.events = EventTranslator()
         self.laps = LapTraceBuilder()
         self._lap_failures = 0
-        self.receiver = UdpReceiver(self._config.host, self._config.port, self._on_packet)
+        self.receiver = UdpReceiver(
+            self._config.host,
+            self._config.port,
+            self._on_packet,
+            parse_destinations(self._config.forward),
+        )
         self._dirty = False
         self._tasks: list[asyncio.Task[None]] = []
         # Events are published as they come, not at the pace of the state.

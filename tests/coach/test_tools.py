@@ -119,3 +119,57 @@ def test_the_energy_of_the_last_lap():
 def test_no_energy_where_the_game_does_not_simulate_it(spa):
     # The Spa time trial: battery at 100% all lap, nothing spent.
     assert "does not simulate" in call("coach_energy")["note"]
+
+
+def _with_sectors(comparison, times):
+    from dataclasses import replace
+
+    context = replace(comparison.lap.context, sector_times_ms=times)
+    return replace(comparison, lap=replace(comparison.lap, context=context))
+
+
+def test_tyres_by_corner_and_sector():
+    comparison = coach_tools.use_sample()
+    coach_tools.latest.comparison = _with_sectors(comparison, (6000, 6000, 4962))
+    try:
+        assert "coach_tyres" in default_registry().names()
+        result = call("coach_tyres")
+        assert result["hardest_worked_tyre"] in WHEEL_NAMES
+        top = result["corners_costing_most"][0]
+        assert top["phase"] and top["work_kj"] is not None
+        assert top["sector"] in (1, 2, 3)
+        assert result["sectors"] and result["heaviest_sector"] in (1, 2, 3)
+        assert sum(s["share_of_lap_pct"] for s in result["sectors"]) == pytest.approx(
+            100.0, abs=1.0
+        )
+        # the lockup of the sample lap is told as a braking phase
+        assert any("locked" in e for c in result["lockups_and_wheelspin"] for e in c["events"])
+        assert comparison.tyres is not None
+    finally:
+        coach_tools.latest.comparison = None
+
+
+def test_tyres_without_sector_times_still_gives_corners():
+    comparison = coach_tools.use_sample()
+    try:
+        coach_tools.latest.comparison = _with_sectors(comparison, None)
+        result = call("coach_tyres")
+        assert result["corners_costing_most"] and result["sectors"] is None
+        assert "no sector times" in result["note"]
+    finally:
+        coach_tools.latest.comparison = None
+
+
+WHEEL_NAMES = ("front left", "front right", "rear left", "rear right")
+
+
+def test_tyres_before_any_lap_says_so():
+    coach_tools.latest.comparison = None
+    assert "no lap compared yet" in call("coach_tyres")["note"]
+
+
+def test_lap_losses_tool_says_it_is_not_for_tyres():
+    from muretto.coach.tools import LAP_LOSSES, TYRES_TOOL
+
+    assert "coach_tyres" in LAP_LOSSES.description
+    assert "tyre" in TYRES_TOOL.description

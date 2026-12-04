@@ -1,8 +1,9 @@
 """The coach's tools for the language model (see ``muretto.conversation.tools``).
 
 The model picks a tool, the coach gives the measured figures, the model words the
-answer. Four tools:
-- ``coach_lap_losses``: where the last lap lost time, the costliest corners first;
+answer. Five tools:
+- ``coach_lap_losses``: where the last lap lost time (never for the tyres);
+- ``coach_tyres``: where and in which phase the tyres are worked hardest, by corner and sector;
 - ``coach_energy``: where the battery went, and where it was used badly;
 - ``coach_setup``: brake bias and differential, advice and the effect of a change;
 - ``coach_corner_detail``: everything measured in one corner of the last lap.
@@ -37,7 +38,7 @@ from muretto.coach.summary import (
     setup_findings,
     whose_lap,
 )
-from muretto.coach.tyres import WHEELS
+from muretto.coach.tyres import WHEELS, lap_work
 from muretto.conversation.tools import Tool, register
 from muretto.core.types import RaceState
 
@@ -346,6 +347,129 @@ def lap_energy(_state: RaceState, _args: dict[str, Any]) -> dict[str, Any]:
 
 
 MAX_ENERGY_CORNERS = 3
+MAX_TYRE_CORNERS = 4
+
+
+def sector_ends(comparison: LapComparison) -> tuple[float, float] | None:
+    """Where sector 1 and sector 2 end, in metres of the lap, from the time at each
+    point of the trace and the game's sector times. None where either is missing."""
+    lap = comparison.lap
+    times = lap.context.sector_times_ms
+    if times is None or any(t is None or t <= 0 for t in times[:2]):
+        return None
+    ends = []
+    for limit_s in (times[0] / 1000, (times[0] + times[1]) / 1000):
+        point = next(
+            (
+                d
+                for d, t in zip(lap.distance_m, lap.time_s, strict=True)
+                if t is not None and t >= limit_s
+            ),
+            None,
+        )
+        if point is None:
+            return None
+        ends.append(point)
+    return ends[0], ends[1]
+
+
+def _phases(measures: Any) -> list[str]:
+    """In which phase of the corner a wheel is worked: the metres lost to each one."""
+    found = []
+    if (measures.lock_m or 0.0) >= MIN_EVENT_M:
+        found.append("braking (locking)")
+    if (measures.slide_m or 0.0) >= MIN_EVENT_M:
+        found.append("mid-corner (sliding sideways)")
+    if (measures.spin_m or 0.0) >= MIN_EVENT_M:
+        found.append("exit (wheelspin on the throttle)")
+    return found or ["mid-corner (sideways load, no sliding past the limit)"]
+
+
+def lap_tyres(_state: RaceState, _args: dict[str, Any]) -> dict[str, Any]:
+    """Where and in which phase the last lap worked the tyres hardest, by corner and sector."""
+    comparison = latest.comparison
+    if comparison is None:
+        return {"note": _no_lap_note()}
+    tyres = comparison.tyres
+    total = lap_work(tyres) if tyres is not None else None
+    if tyres is None or total is None:
+        return {
+            **_head(comparison),
+            "note": "no tyre analysis: it needs the wheel data of the driver's own lap",
+        }
+    wheel = max(WHEELS, key=lambda name: getattr(total, name))
+    ranked = sorted(
+        range(len(tyres)), key=lambda k: tyres[k].wheel(wheel).work_kj or 0.0, reverse=True
+    )
+    worst = getattr(total, wheel)
+    corners = []
+    for k in ranked[:MAX_TYRE_CORNERS]:
+        measures = tyres[k].wheel(wheel)
+        ref = comparison.reference_tyres[k] if comparison.reference_tyres else None
+        corners.append(
+            {
+                "corner": tyres[k].corner.label,
+                "sector": _sector_of(comparison, tyres[k].corner.apex_m),
+                "work_kj": _round(measures.work_kj, 1),
+                "share_of_lap_pct": _round(measures.work_kj / worst * 100, 1)
+                if measures.work_kj is not None and worst
+                else None,
+                "reference_work_kj": _round(ref.wheel(wheel).work_kj, 1) if ref else None,
+                "phase": _phases(measures),
+                "lock_m": _round(measures.lock_m, 0),
+                "wheelspin_m": _round(measures.spin_m, 0),
+                "slide_m": _round(measures.slide_m, 0),
+            }
+        )
+    by_sector: dict[int, float] = {}
+    for corner in tyres:
+        sector = _sector_of(comparison, corner.corner.apex_m)
+        work = corner.wheel(wheel).work_kj
+        if sector is not None and work is not None:
+            by_sector[sector] = by_sector.get(sector, 0.0) + work
+    sectors = [
+        {
+            "sector": sector,
+            "work_kj": round(work, 1),
+            "share_of_lap_pct": round(work / worst * 100, 1) if worst else None,
+        }
+        for sector, work in sorted(by_sector.items())
+    ]
+    events = [
+        {"corner": c.corner.label, "events": _events(comparison, k)}
+        for k, c in enumerate(tyres)
+        if _events(comparison, k)
+    ]
+    return {
+        **_head(comparison),
+        "hardest_worked_tyre": WHEEL_TEXT[wheel],
+        "work_kj_by_tyre": {WHEEL_TEXT[n]: round(getattr(total, n)) for n in WHEELS},
+        "wear_pct_of_the_lap": _lap_wear(comparison),
+        "corners_costing_most": corners,
+        "sectors": sectors or None,
+        "heaviest_sector": max(sectors, key=lambda s: s["work_kj"])["sector"] if sectors else None,
+        "lockups_and_wheelspin": events[:MAX_TYRE_CORNERS] or None,
+        "how_to_read": (
+            "work_kj is the energy the tyre spends sliding sideways, the index of how much a "
+            "corner costs the tyre; phases come from lockups, sliding and wheelspin metres"
+        ),
+        **({} if sectors else {"note": "no sector times for this lap: corners only"}),
+    }
+
+
+def _sector_of(comparison: LapComparison, metres: float) -> int | None:
+    ends = sector_ends(comparison)
+    if ends is None:
+        return None
+    return 1 if metres < ends[0] else 2 if metres < ends[1] else 3
+
+
+def _lap_wear(comparison: LapComparison) -> dict[str, float] | None:
+    context = comparison.lap.context
+    start, end = context.tyre_wear_start_pct, context.tyre_wear_end_pct
+    if start is None or end is None or end.max <= 0 or context.pit_lane:
+        return None
+    return {WHEEL_TEXT[n]: round(getattr(end, n) - getattr(start, n), 1) for n in WHEELS}
 
 
 def lap_setup(_state: RaceState, _args: dict[str, Any]) -> dict[str, Any]:
@@ -389,11 +513,22 @@ SETUP_TOOL = Tool(
     parameters={"type": "object", "properties": {}},
     run=lap_setup,
 )
+TYRES_TOOL = Tool(
+    name="coach_tyres",
+    description=(
+        "Driving coach, tyres: where and in which phase (braking, mid-corner, exit) my last "
+        "lap wore the tyres most, by corner and by sector. For 'where do I use the tyres too "
+        "much', 'which sector wears them', 'where can I save tyre'."
+    ),
+    parameters={"type": "object", "properties": {}},
+    run=lap_tyres,
+)
 LAP_LOSSES = Tool(
     name="coach_lap_losses",
     description=(
         "Driving coach: the one mistake of my last lap (cost) and whom it is compared with. "
-        "For 'where do I lose time', 'what do I do wrong', 'compared with whom'."
+        "For 'where do I lose time', 'what do I do wrong', 'compared with whom'. "
+        "Not for tyres (coach_tyres) or energy (coach_energy)."
     ),
     parameters={"type": "object", "properties": {}},
     run=lap_losses,
@@ -410,6 +545,7 @@ CORNER = Tool(
 )
 
 register(LAP_LOSSES)
+register(TYRES_TOOL)
 register(CORNER)
 register(ENERGY_TOOL)
 register(SETUP_TOOL)

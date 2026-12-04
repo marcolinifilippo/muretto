@@ -159,28 +159,7 @@ NAME_CUTOFF = 0.83
 # "capito" is not "Colapinto", "pieno" is not "Piastri".
 COMMON_WORDS = frozenset(
     normalize(w)
-    for w in (
-        "capito capita capire pieno piena pieni piene prima primo prime primi pista piste "
-        "passo passi pasta posto posti punto punti punta curva curve carico carica carlo "
-        "carta casa caso causa chiaro chiara chiusa chiuso colpo colpa corsa corse corto "
-        "corta cosa cose dietro davanti dentro fuori dopo adesso ancora allora avanti "
-        "avere avuto bene bella bello buona buono caldo calda freddo fredda dammi dimmi "
-        "dire dato dati dava dove dovrei dovuto fare fatto fatta forse forte frena frenata "
-        "gara gare giro giri giusto grande grandi guida guido lento lenta lungo lunga "
-        "livello macchina macchine media medie medio meglio meno mezzo mezza minuto minuti "
-        "molto nella nello nelle nuovo nuova nuove ottimo ottima parte parti passa passato "
-        "pensi pensa perso persa perde perdo piano piove pioggia poco poca pochi porta "
-        "possibile posso potrei prendo presto prova provare quale quali quanto quanta "
-        "quanti quante quando quindi rapido resta resto rimane rispetto sbaglio sbagliato "
-        "scusa secondo seconda sempre sento sicuro solo sono stato stata stare strada "
-        "stretto subito sulla sullo tanto tempo tenere torna tutto tutta tutti tutte ultimo "
-        "ultima usare usura vedere vengo venire verso vicino vicina volta volte vorrei "
-        "ottimo avanti indietro gomme gomma morbide morbida dure dura soft medium hard "
-        "pitstop sosta soste strategia settore settori distacco carburante benzina danni "
-        "danno ala ali fondo motore cambio freni freno batteria energia sorpasso sorpassi "
-        "penalita incidente contatto ritiro ritirato vicino squadra compagno stato stati "
-        "classifica posizione posizioni qualifica qualifiche"
-    ).split()
+    for w in ["capito", "capita", "capire", "pieno", "piena", "pieni", "piene", "prima", "primo", "prime", "primi", "pista", "piste", "passo", "passi", "pasta", "posto", "posti", "punto", "punti", "punta", "curva", "curve", "carico", "carica", "carlo", "carta", "casa", "caso", "causa", "chiaro", "chiara", "chiusa", "chiuso", "colpo", "colpa", "corsa", "corse", "corto", "corta", "cosa", "cose", "dietro", "davanti", "dentro", "fuori", "dopo", "adesso", "ancora", "allora", "avanti", "avere", "avuto", "bene", "bella", "bello", "buona", "buono", "caldo", "calda", "freddo", "fredda", "dammi", "dimmi", "dire", "dato", "dati", "dava", "dove", "dovrei", "dovuto", "fare", "fatto", "fatta", "forse", "forte", "frena", "frenata", "gara", "gare", "giro", "giri", "giusto", "grande", "grandi", "guida", "guido", "lento", "lenta", "lungo", "lunga", "livello", "macchina", "macchine", "media", "medie", "medio", "meglio", "meno", "mezzo", "mezza", "minuto", "minuti", "molto", "nella", "nello", "nelle", "nuovo", "nuova", "nuove", "ottimo", "ottima", "parte", "parti", "passa", "passato", "pensi", "pensa", "perso", "persa", "perde", "perdo", "piano", "piove", "pioggia", "poco", "poca", "pochi", "porta", "possibile", "posso", "potrei", "prendo", "presto", "prova", "provare", "quale", "quali", "quanto", "quanta", "quanti", "quante", "quando", "quindi", "rapido", "resta", "resto", "rimane", "rispetto", "sbaglio", "sbagliato", "scusa", "secondo", "seconda", "sempre", "sento", "sicuro", "solo", "sono", "stato", "stata", "stare", "strada", "stretto", "subito", "sulla", "sullo", "tanto", "tempo", "tenere", "torna", "tutto", "tutta", "tutti", "tutte", "ultimo", "ultima", "usare", "usura", "vedere", "vengo", "venire", "verso", "vicino", "vicina", "volta", "volte", "vorrei", "ottimo", "avanti", "indietro", "gomme", "gomma", "morbide", "morbida", "dure", "dura", "soft", "medium", "hard", "pitstop", "sosta", "soste", "strategia", "settore", "settori", "distacco", "carburante", "benzina", "danni", "danno", "ala", "ali", "fondo", "motore", "cambio", "freni", "freno", "batteria", "energia", "sorpasso", "sorpassi", "penalita", "incidente", "contatto", "ritiro", "ritirato", "vicino", "squadra", "compagno", "stato", "stati", "classifica", "posizione", "posizioni", "qualifica", "qualifiche"]
 )
 
 

@@ -304,9 +304,7 @@ class ChainClient:
             if calls:
                 return _Started([c for _, c in sorted(calls.items())], iter(()))
             raise _Skip("empty answer")
-        return _Started(
-            [], _hide_call_text(self._rest(provider, response, events, first, tokens))
-        )
+        return _Started([], _hide_call_text(self._rest(provider, response, events, first, tokens)))
 
     def _rest(
         self, provider: Provider, response: Any, events: Iterator[dict], first: str, tokens: _Tokens
@@ -355,7 +353,7 @@ _TOOL_BLOCK = re.compile(r"<tool_call>(.*?)(?=</tool_call>|<tool_call>|$)", re.D
 
 def _value(raw: str) -> Any:
     raw = raw.strip()
-    if raw[:1] in "[{\"" or raw in ("true", "false", "null") or re.fullmatch(r"-?\d+(\.\d+)?", raw):
+    if raw[:1] in '[{"' or raw in ("true", "false", "null") or re.fullmatch(r"-?\d+(\.\d+)?", raw):
         try:
             return json.loads(raw)
         except ValueError:

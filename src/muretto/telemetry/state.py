@@ -322,6 +322,8 @@ class StateBuilder:
             track_id=session.track_id if session.track_id >= 0 else None,
             track_name=gamedata.TRACKS.get(session.track_id),
             track_length_m=float(session.track_length_m) if session.track_length_m else None,
+            qualifying_part=gamedata.qualifying_part(session.session_type),
+            one_shot_qualifying=gamedata.one_shot_qualifying(session.session_type),
             total_laps=session.total_laps if kind is SessionType.RACE else None,
             time_left_s=float(session.time_left_s),
             weather_now=gamedata.WEATHER.get(session.weather),

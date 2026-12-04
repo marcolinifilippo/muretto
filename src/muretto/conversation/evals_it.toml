@@ -10,7 +10,8 @@
 #           (rain at 10 minutes, storm at 30), after_stop (lap 16 of 27, new mediums since
 #           lap 12, no more stops needed), game_window (the game's own strategy: pit window
 #           laps 10 to 14, rejoin P10, two hard sets and one medium recommended), coach (the coach's tools answer from a
-#           made-up lap: turn 1 braked 20 m early with the front right locked).
+#           made-up lap: turn 1 braked 20 m early with the front right locked), engineer (the
+#           race engineer's tools answer from the state; the talk itself goes on the radio).
 # tools:    tools the model must have called ("a|b": either one).
 # smoke:    in the short run, the default of "muretto ask eval" (--all runs every case).
 # radio:    the radio command it must send (repeat, mute, unmute, less, more); it then
@@ -501,3 +502,21 @@ scenario = "no_plan"
 tools = ["pit_plan|damage|driver"]
 # No plan: an estimate from the wear per lap so far, said as an estimate.
 contains = [["stima", "circa", "probabil", "approssimativ"]]
+
+# --- The race engineer (area 12, 4/12/2026): the talk is read on the radio, the model says
+# --- only a few words ------------------------------------------------------------------
+
+[[case]]
+question = "Dammi il briefing."
+scenario = "engineer"
+tools = ["engineer_talk"]
+
+[[case]]
+question = "Com'è andata?"
+scenario = "engineer"
+tools = ["engineer_talk"]
+
+[[case]]
+question = "Cosa devo sapere prima di partire?"
+scenario = "engineer"
+tools = ["engineer_talk"]

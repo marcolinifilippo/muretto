@@ -95,6 +95,9 @@ def scenario(name: str) -> RaceState | None:
     if name == "coach":
         _coach_sample()
         return sample_race_state()
+    if name == "engineer":
+        _engineer_sample()
+        return sample_race_state()
     if name == "leader":
         return sample_race_state(player_position=1)
     if name == "last":
@@ -116,6 +119,15 @@ def _coach_sample() -> None:
     the front right locked (see ``muretto.coach.tools.use_sample``)."""
     try:
         from muretto.coach.tools import use_sample
+    except ImportError:
+        return
+    use_sample()
+
+
+def _engineer_sample() -> None:
+    """The race engineer's tools answer from the state alone (``engineer.tools.use_sample``)."""
+    try:
+        from muretto.engineer.tools import use_sample
     except ImportError:
         return
     use_sample()

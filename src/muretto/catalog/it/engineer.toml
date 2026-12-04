@@ -1,0 +1,112 @@
+# Frasi dell'ingegnere di gara (area 12): briefing a inizio sessione e resoconto a fine
+# sessione. Ogni tabella è un pezzo del discorso: engineer/talk.py ne mette insieme
+# alcuni, nell'ordine, fino a un massimo di parole. I numeri vengono dal codice.
+
+[terms.weather]
+clear = "sereno"
+light_cloud = "poco nuvoloso"
+overcast = "coperto"
+light_rain = "pioggia leggera"
+heavy_rain = "pioggia forte"
+storm = "temporale"
+
+# --- Briefing
+
+[briefing.corners_1]
+variants = ["Su questa pista perdi di più in curva {corner_1}."]
+
+[briefing.corners_2]
+variants = ["Su questa pista perdi di più alla {corner_1} e alla {corner_2}."]
+
+[briefing.corners_3]
+variants = ["Su questa pista perdi di più alla {corner_1}, alla {corner_2} e alla {corner_3}."]
+
+[briefing.grid]
+variants = ["Parti dalla posizione {grid}."]
+
+[briefing.time_left]
+variants = ["Hai {minutes} minuti di sessione."]
+
+[briefing.tyres]
+variants = ["Parti con le {compound}."]
+
+[briefing.window]
+variants = ["Il gioco consiglia la sosta tra il giro {ideal_lap} e il giro {latest_lap}."]
+
+[briefing.window_one]
+variants = ["Il gioco consiglia la sosta al giro {ideal_lap}."]
+
+[briefing.plan_0]
+variants = ["Il mio piano è non fermarsi."]
+
+[briefing.plan_1]
+variants = ["Il mio piano: una sosta al giro {first_lap} per le {first_compound}."]
+
+[briefing.plan_2]
+variants = [
+    "Il mio piano: soste ai giri {first_lap} e {second_lap}, per le {first_compound} e poi le {second_compound}.",
+]
+
+[briefing.weather]
+variants = ["Meteo: {weather}, pista a {track_temp} gradi."]
+
+[briefing.rain]
+variants = ["Pioggia prevista tra {minutes} minuti."]
+
+# --- Resoconto (debrief)
+
+[debrief.race]
+variants = ["Hai chiuso in posizione {position}."]
+
+[debrief.race_from_grid]
+variants = ["Hai chiuso in posizione {position}, partendo dalla {grid}."]
+
+[debrief.qualifying]
+variants = ["Hai chiuso la sessione in posizione {position}."]
+
+[debrief.best_lap]
+variants = ["Giro migliore {lap_time}, a {gap} secondi dal più veloce."]
+
+[debrief.best_lap_fastest]
+variants = ["Giro migliore {lap_time}, il più veloce di tutti."]
+
+[debrief.best_lap_only]
+variants = ["Giro migliore {lap_time}."]
+
+[debrief.corners_1]
+variants = ["Hai perso di più in curva {corner_1}."]
+
+[debrief.corners_2]
+variants = ["Hai perso di più alla {corner_1} e alla {corner_2}."]
+
+[debrief.corners_3]
+variants = ["Hai perso di più alla {corner_1}, alla {corner_2} e alla {corner_3}."]
+
+[debrief.tyres_1]
+variants = ["Gomme: {first_laps} giri con le {first_compound}."]
+
+[debrief.tyres_2]
+variants = [
+    "Gomme: {first_laps} giri con le {first_compound}, poi {second_laps} con le {second_compound}.",
+]
+
+[debrief.tyres_3]
+variants = [
+    "Gomme: {first_laps} giri con le {first_compound}, {second_laps} con le {second_compound}, poi {third_laps} con le {third_compound}.",
+]
+
+[debrief.stops_0]
+variants = ["Nessuna sosta."]
+
+[debrief.stops_1]
+variants = ["Una sosta."]
+
+[debrief.stops_n]
+variants = ["{count} soste."]
+
+# --- Il testo intero, come lo dice la radio e lo scrive il report
+[briefing.session]
+variants = ["{text}"]
+
+[debrief.session]
+variants = ["{text}"]

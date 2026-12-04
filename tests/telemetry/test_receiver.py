@@ -179,26 +179,27 @@ async def test_forwarding_happens_before_the_handler_runs():
     assert order == ["forward", "handler"]
 
 
-async def test_a_slow_destination_cannot_make_the_receiver_wait():
-    import time
+def test_a_destination_that_cannot_keep_up_is_dropped_not_queued():
+    """With a lot already waiting to be sent, the packet is counted as lost and never queued."""
+    from muretto.telemetry.receiver import Forwarder, ReceiverStats
 
-    sink = _Sink()
-    seen: list[bytes] = []
-    receiver = UdpReceiver(
-        "127.0.0.1", 0, lambda data, _: seen.append(data), [("127.0.0.1", sink.port)]
-    )
-    await receiver.start()
-    try:
-        started = time.perf_counter()
-        # Nobody reads the sink. Sent in small bursts: a burst of thousands overflows the
-        # receiving socket of any system (Windows has a small buffer) before we read it.
-        for _ in range(60):
-            send(receiver.port, *[b"p" * 1200 for _ in range(20)])
-            await asyncio.sleep(0.005)
-        await wait_for(lambda: len(seen) >= 600, timeout_s=5)
-        elapsed = time.perf_counter() - started
-    finally:
-        await receiver.stop()
-        sink.close()
-    assert elapsed < 3
-    assert receiver.stats.handler_errors == 0
+    class Transport:
+        def __init__(self, waiting: int) -> None:
+            self.waiting = waiting
+            self.sent: list[tuple[bytes, tuple]] = []
+
+        def get_write_buffer_size(self) -> int:
+            return self.waiting
+
+        def sendto(self, data: bytes, addr: tuple) -> None:
+            self.sent.append((data, addr))
+
+    stats = ReceiverStats()
+    forwarder = Forwarder([("127.0.0.1", 1), ("127.0.0.1", 2)], stats)
+    forwarder._targets = [("127.0.0.1", 1), ("127.0.0.1", 2)]
+    forwarder._transport = Transport(Forwarder.MAX_BUFFERED + 1)  # type: ignore[assignment]
+    forwarder.send(b"x")
+    assert forwarder._transport.sent == [] and stats.forward_errors == 2 and stats.forwarded == 0
+    forwarder._transport = Transport(0)  # type: ignore[assignment]
+    forwarder.send(b"x")
+    assert len(forwarder._transport.sent) == 2 and stats.forwarded == 2

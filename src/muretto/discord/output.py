@@ -85,6 +85,7 @@ class DiscordOutput:
         max_retry_s: float = 60.0,
         ready_timeout_s: float = 10.0,
         play_margin_s: float = 15.0,
+        rejoin_s: float = 15.0,
     ) -> None:
         self._backend_factory = backend_factory
         self._fallback = fallback
@@ -93,6 +94,9 @@ class DiscordOutput:
         self._max_retry_s = max_retry_s
         self._ready_timeout_s = ready_timeout_s
         self._play_margin_s = play_margin_s
+        self._rejoin_s = rejoin_s
+        self._unready_since: float | None = None  # joined, but the encryption is not ready
+        self._rejoins = 0
 
         self._loop: asyncio.AbstractEventLoop | None = None
         self._thread: threading.Thread | None = None
@@ -189,8 +193,40 @@ class DiscordOutput:
         while not self._closing.is_set() and self._backend.alive():
             voice = self._voice
             if self._target is not None and (voice is None or not voice.is_connected()):
+                self._unready_since = None
                 await self._sync()
+            elif voice is not None and voice.is_connected():
+                await self._check_ready(voice)
             await self._sleep(self._watch_s)
+
+    async def _check_ready(self, voice: Voice) -> None:
+        """Joined but the encryption never gets ready (it happens on some starts): keep
+        trying in the background, joining again with growing pauses, and say when it works."""
+        if voice.is_ready():
+            if self._unready_since is not None:
+                self._unready_since, self._rejoins = None, 0
+                self._degraded = False
+                logger.info("Discord: voice encryption is ready, the engineer speaks there again")
+            return
+        now = time.monotonic()
+        if self._unready_since is None:
+            self._unready_since = now
+            return
+        pause = min(self._rejoin_s * 2**self._rejoins, max(self._max_retry_s, self._rejoin_s))
+        if now - self._unready_since < pause or self._target is None:
+            return
+        self._rejoins += 1
+        logger.warning(
+            "Discord: voice encryption still not ready, joining again (try %d); "
+            "the engineer speaks on the local output meanwhile",
+            self._rejoins,
+        )
+        async with self._lock:  # type: ignore[union-attr]
+            self._voice = None
+            with contextlib.suppress(Exception):
+                await voice.disconnect()
+        await self._sync()
+        self._unready_since = time.monotonic()
 
     async def _on_user_channel(self, channel_id: int | None) -> None:
         self._target = channel_id

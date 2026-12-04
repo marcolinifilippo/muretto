@@ -30,6 +30,11 @@ recordings_directory = "recordings"
 # Also save the raw packets to a recording there while "muretto run" is running, as
 # "muretto record" does (the two cannot run together: they listen on the same port).
 save_recording = false
+# Also send every packet, as it is, to these "host:port" addresses: another telemetry
+# program that runs next to muretto (set it to listen on a different port, for example
+# 20778, and leave the game sending to the port above). Empty: nothing is forwarded.
+# A program that is not running does no harm. Example: ["127.0.0.1:20778"]
+forward = []
 
 [system]
 # Windows only: lower muretto's priority so the game always gets the processor first.

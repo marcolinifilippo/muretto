@@ -49,14 +49,57 @@ class TelemetryConfig:
     recordings_directory: str = "recordings"
     # Save the raw packets to a recording in recordings_directory while muretto runs.
     save_recording: bool = False
+    # Every packet is also sent as it is to these "host:port" addresses (another telemetry
+    # program next to muretto). A destination that is not there never slows muretto down.
+    forward: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         if not 1 <= self.port <= 65535:
             raise ValueError(f"port must be between 1 and 65535, got {self.port}")
+        destinations = parse_destinations(self.forward)
+        for host, port in destinations:
+            if port == self.port and _same_host(host, self.host):
+                raise ValueError(
+                    f"forward {host}:{port} is the address muretto listens on: "
+                    "every packet would come back to muretto"
+                )
         if not 1 <= self.publish_hz <= 60:
             raise ValueError(f"publish_hz must be between 1 and 60, got {self.publish_hz}")
         if not 1 <= self.ptt_action <= 12:
             raise ValueError(f"ptt_action must be between 1 and 12, got {self.ptt_action}")
+
+
+def parse_destination(text: str) -> tuple[str, int]:
+    """Split "host:port" (IPv4 address or name). Raises ``ValueError`` if it is not one."""
+    host, sep, port_text = text.strip().rpartition(":")
+    host = host.strip()
+    if not sep or not host or not port_text.strip().isdigit() or " " in host:
+        raise ValueError(f"forward {text!r} must look like host:port, for example 127.0.0.1:20778")
+    port = int(port_text)
+    if not 1 <= port <= 65535:
+        raise ValueError(f"forward {text!r}: the port must be between 1 and 65535")
+    return host, port
+
+
+def parse_destinations(items: list[str]) -> list[tuple[str, int]]:
+    """The valid destinations of ``[telemetry] forward``, without repeats, in order."""
+    found: list[tuple[str, int]] = []
+    for item in items:
+        destination = parse_destination(item)
+        if destination not in found:
+            found.append(destination)
+    return found
+
+
+_LOCAL = {"127.0.0.1", "localhost"}
+
+
+def _same_host(destination: str, listening: str) -> bool:
+    """True if packets sent to ``destination`` would arrive on the ``listening`` address."""
+    destination, listening = destination.lower(), listening.lower()
+    if destination == listening:
+        return True
+    return destination in _LOCAL and listening in _LOCAL | {"0.0.0.0", ""}
 
 
 @dataclass(frozen=True, slots=True)

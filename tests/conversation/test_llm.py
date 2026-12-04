@@ -457,3 +457,56 @@ def test_a_sentence_said_twice_is_said_once():
         "Box.",
     ]
     assert list(sentences(["Vai a 1.8 s. Poi 2.5 s."])) == ["Vai a 1.8 s.", "Poi 2.5 s."]
+
+
+QWEN_CALL = (
+    "<tool_call>\n<function=driver>\n<parameter=who>\nUtente\n</parameter>\n"
+    "</function>\n</tool_call>"
+)
+
+
+def _stream_text(client, run):
+    return "".join(c.text for c in client.stream(MESSAGES, 80, TOOLS, run))
+
+
+@pytest.mark.parametrize(
+    "pieces",
+    [
+        (QWEN_CALL,),
+        ("<tool_call>\n<fun", "ction=driver>\n<parameter=who>Ute", "nte</parameter></function>"),
+        ("<tool_call>\n<function=driver>\n<parameter=who>Utente",),  # cut short
+        ('<tool_call>{"name": "driver", "arguments": {"who": "Utente"}}</tool_call>',),
+        ("Controllo.\n" + QWEN_CALL,),
+    ],
+)
+def test_a_tool_call_written_as_text_is_run_and_never_spoken(pieces):
+    opener = SequenceOpener(FakeResponse(sse(*pieces)), FakeResponse(sse("Hai gomme medie.")))
+    client = ChainClient([provider("qwen")], opener=opener)
+    seen = []
+
+    def run(name, args):
+        seen.append((name, args))
+        return {"tyre": "medium"}
+
+    text = _stream_text(client, run)
+    assert text == "Hai gomme medie."
+    assert seen == [("driver", {"who": "Utente"})]
+    assert client.last_tools == ["driver"]
+    assert "<" not in text
+    # the call goes back to the model in the structured form
+    assert opener.bodies[1]["messages"][1]["tool_calls"][0]["function"]["name"] == "driver"
+
+
+def test_tags_after_an_answer_are_not_spoken():
+    opener = SequenceOpener(FakeResponse(sse("Sei P6. ", "<tool_call><function=driver>")))
+    client = ChainClient([provider("qwen")], opener=opener)
+    assert _stream_text(client, lambda n, a: {}).strip() == "Sei P6."
+
+
+def test_typed_arguments_in_text_calls_are_converted():
+    from muretto.conversation.llm import parse_text_calls
+
+    (call,) = parse_text_calls(
+        "<function=sectors><parameter=who>Russell</parameter><parameter=sector>2</parameter>"
+    )
+    assert json.loads(call.arguments) == {"who": "Russell", "sector": 2}

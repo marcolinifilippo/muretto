@@ -260,6 +260,13 @@ time_trial = "off"
 qualifying = "auto"
 race = "off"
 
+[aids.undercut]
+# Undercut radar: when a car within 25 s of you pits, what stopping on the next lap would
+# give against it. Information only: the pit plan is never changed. Races only.
+time_trial = "off"
+qualifying = "off"
+race = "auto"
+
 [panel]
 # The management page opened by "muretto panel": start and stop muretto, change
 # these settings, see the saved laps and the reports.

@@ -54,8 +54,9 @@ def test_every_tool_has_a_valid_openai_spec(registry):
 def test_the_schemas_stay_small(registry):
     import json
 
-    # About 1200 tokens, sent every question. 4700 until the race engineer's one tool (area 12), 5100 with its qualifying answers.
-    assert len(json.dumps(registry.specs())) < 5100
+    # About 1250 tokens, sent every question. It was 4700 before the race engineer's one tool
+    # (area 12), which answers the briefing, the cut and the pit rejoin.
+    assert len(json.dumps(registry.specs())) < 5300
 
 
 def test_sector_of_another_driver_with_the_difference_to_mine(registry, state):

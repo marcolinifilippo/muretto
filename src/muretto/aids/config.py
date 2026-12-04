@@ -10,7 +10,7 @@ SESSIONS = ("time_trial", "qualifying", "race")
 # "essential", "normal" and "full" like the radio levels. Critical calls always pass.
 LEVELS = ("auto", "off", "essential", "normal", "full")
 # Aids with a table in [aids] today.
-KINDS = ("coach", "strategy", "gaps", "briefing", "debrief", "quali")
+KINDS = ("coach", "strategy", "gaps", "briefing", "debrief", "quali", "undercut")
 # What an aid does in a session when its table has no value: the three of the first
 # version follow the radio everywhere, the race-engineer ones (area 12) are off where they
 # make no sense.
@@ -18,6 +18,7 @@ DEFAULT_LEVELS: dict[str, dict[str, str]] = {
     "briefing": {"time_trial": "off"},
     "debrief": {"time_trial": "off"},
     "quali": {"time_trial": "off", "race": "off"},
+    "undercut": {"time_trial": "off", "qualifying": "off"},
 }
 
 
@@ -51,6 +52,8 @@ class AidsConfig:
     debrief: dict[str, str] = field(default_factory=_table)
     # Qualifying: the elimination cut, clear air and battery for the flying lap.
     quali: dict[str, str] = field(default_factory=_table)
+    # The undercut radar: what a stop of a car close to you means for yours. Races only.
+    undercut: dict[str, str] = field(default_factory=_table)
 
     def __post_init__(self) -> None:
         for kind in KINDS:

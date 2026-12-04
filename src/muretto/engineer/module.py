@@ -35,6 +35,7 @@ from muretto.core.types import (
 from muretto.engineer import talk
 from muretto.engineer.losses import CornerLoss, worst_corners
 from muretto.engineer.quali import QualiEngineer
+from muretto.engineer.undercut import PaceBook, Radar, plan_stop_lap
 
 if TYPE_CHECKING:
     from muretto.app import AppContext
@@ -66,6 +67,8 @@ class EngineerModule:
         self.state: RaceState | None = None
         self.laps: list[LapTrace] = []  # the player's laps of this session
         self.quali = QualiEngineer(clock)
+        self.pace = PaceBook()
+        self.radar = Radar(clock)
         self._loop: asyncio.AbstractEventLoop | None = None
         self._briefed: int | None = None  # the session the briefing was said for
         self._task: asyncio.Task[None] | None = None
@@ -102,6 +105,9 @@ class EngineerModule:
         self.state = state
         try:
             events = self.quali.update(state)
+            events += self.radar.update(
+                state, self.pace, self._catalog, self._lang, lambda: plan_stop_lap(state)
+            )
         except Exception:
             logger.exception("The qualifying engineer failed (further failures are logged too)")
             return
@@ -110,6 +116,7 @@ class EngineerModule:
 
     def _on_lap(self, trace: LapTrace) -> None:
         context = trace.context
+        self.pace.add(trace)  # every car's laps: they say what a fresh set is worth
         if not context.is_player:
             return
         if self.laps and self.laps[0].context.session_uid != context.session_uid:

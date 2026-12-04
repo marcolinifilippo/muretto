@@ -534,3 +534,16 @@ scenario = "quali"
 tools = ["engineer_talk"]
 contains = [["sì", "si ", "tempo", "ancora", "puoi", "hai"]]
 absent = ["non c'è tempo"]
+
+[[case]]
+question = "Se mi fermo ora rientro davanti ad Antonelli?"
+scenario = "engineer"
+tools = ["engineer_talk"]
+# He is 1.8 s behind and a stop costs about 22 s: no.
+contains = [["no", "non", "dietro", "indietro", "davanti lui"]]
+
+[[case]]
+question = "Se mi fermo adesso in che posizione rientro?"
+scenario = "engineer"
+tools = ["engineer_talk"]
+contains = [["18", "diciott"]]

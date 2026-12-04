@@ -65,25 +65,43 @@ def _answer(kind: str, state: RaceState) -> dict[str, Any]:
     return {"on_the_radio": kind, "figures": dict(said.facts), "note": _NOTE}
 
 
+def _rejoin(state: RaceState, who: Any) -> dict[str, Any]:
+    from muretto.conversation.tools import resolve
+    from muretto.engineer.undercut import rejoin
+    from muretto.strategy.pitloss import pit_loss_s
+
+    cars, _ = resolve(state, who)
+    if not cars or cars[0].is_player:
+        return {"note": f"nobody called {who!r} to compare with"}
+    loss = pit_loss_s(state.session.track_id, state.session.safety_car)
+    return rejoin(state, cars[0], loss)
+
+
 def talk_tool(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
     kind = args.get("which")
     if kind == "quali":
         from muretto.engineer.quali import status
 
         return status(state)  # figures to answer from, in the model's own words
+    if kind == "pit_rejoin":
+        return _rejoin(state, args.get("who"))
     if kind not in ("briefing", "debrief"):
-        return {"error": "which must be 'briefing', 'debrief' or 'quali'"}
+        return {"error": "which must be 'briefing', 'debrief', 'quali' or 'pit_rejoin'"}
     return _answer(kind, state)
 
 
 TOOL = Tool(
     name="engineer_talk",
     description=(
-        "Radio reads the session briefing or debrief. quali: through the cut? time for another lap?"
+        "Radio reads the session briefing or debrief. quali: through the cut? time for "
+        "another lap? pit_rejoin: if I stop now, do I come out ahead of who?"
     ),
     parameters={
         "type": "object",
-        "properties": {"which": {"type": "string", "enum": ["briefing", "debrief", "quali"]}},
+        "properties": {
+            "which": {"type": "string", "enum": ["briefing", "debrief", "quali", "pit_rejoin"]},
+            "who": {"type": "string"},
+        },
         "required": ["which"],
     },
     run=talk_tool,

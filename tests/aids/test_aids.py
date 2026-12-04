@@ -181,8 +181,16 @@ def test_the_qualifying_engineer_speaks_only_in_qualifying():
     ]  # fmt: skip
 
 
+def test_the_undercut_radar_is_for_races():
+    assert kind_of("undercut.radar") == "undercut"
+    config = AidsConfig()
+    assert [config.level("undercut", c) for c in ("time_trial", "qualifying", "race")] == [
+        "off", "off", "auto",
+    ]  # fmt: skip
+
+
 def test_the_example_file_says_what_the_code_defaults_to():
     cfg = load_config(Path(__file__).parents[2] / "config.example.toml").section("aids", AidsConfig)
-    for kind in ("briefing", "debrief", "quali"):
+    for kind in ("briefing", "debrief", "quali", "undercut"):
         for column in ("time_trial", "qualifying", "race"):
             assert cfg.level(kind, column) == AidsConfig().level(kind, column)

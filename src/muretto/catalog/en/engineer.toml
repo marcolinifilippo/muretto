@@ -146,3 +146,24 @@ variants = ["{text}"]
 
 [debrief.session]
 variants = ["{text}"]
+
+# --- Undercut and overcut radar (engineer/undercut.py)
+
+[terms.how]
+measured = "about"
+guess = "roughly"
+
+[undercut.cover]
+variants = ["{driver} has stopped: if you stop next lap you come out ahead by {how} {margin_s} seconds."]
+
+[undercut.lost]
+variants = ["{driver} has stopped: even if you stop next lap they get past by {how} {short_s} seconds."]
+
+[undercut.ahead]
+variants = ["{driver} has stopped ahead of you, {gap_s} seconds up: if you stop next lap you come out {how} {behind_s} seconds behind them."]
+
+[undercut.plan_was]
+variants = ["The plan said lap {plan_lap}."]
+
+[undercut.radar]
+variants = ["{text}"]

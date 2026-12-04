@@ -148,3 +148,24 @@ variants = ["{text}"]
 
 [debrief.session]
 variants = ["{text}"]
+
+# --- Radar undercut e overcut (engineer/undercut.py)
+
+[terms.how]
+measured = "circa"
+guess = "a occhio circa"
+
+[undercut.cover]
+variants = ["{driver} si è fermato: se ti fermi al prossimo giro rientri davanti di {how} {margin_s} secondi."]
+
+[undercut.lost]
+variants = ["{driver} si è fermato: anche se ti fermi al prossimo giro ti passa di {how} {short_s} secondi."]
+
+[undercut.ahead]
+variants = ["{driver} si è fermato davanti a te, a {gap_s} secondi: se ti fermi al prossimo giro rientri {how} {behind_s} secondi dietro di lui."]
+
+[undercut.plan_was]
+variants = ["Il piano diceva il giro {plan_lap}."]
+
+[undercut.radar]
+variants = ["{text}"]

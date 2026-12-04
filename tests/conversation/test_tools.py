@@ -146,3 +146,36 @@ def test_pace_falls_back_to_last_and_best_lap_without_history():
     result = default_registry().call("pace", {"who": "Russell"}, state)
     (car,) = result["cars"]
     assert car["laps"] == [] and car["last_lap"] is not None
+
+
+def test_tyres_at_the_flag_without_a_plan_is_an_estimate_with_its_laps(registry, state):
+    result = registry.call("pit_plan", {}, state)["tyres_at_flag_without_a_stop"]
+    assert result["is_an_estimate"] is True
+    first, last = result["based_on_laps"]
+    assert first < last <= 11
+    assert result["laps_to_go"] == state.session.total_laps - last
+    wear_now = next(r for r in state.lap_history if r.lap == last).wear_pct
+    assert result["wear_pct_at_flag"]["front_left"] > wear_now.front_left
+    assert "estimate" in result["assumes"]
+    assert registry.call("damage", {}, state)["tyres_at_flag_without_a_stop"] == result
+    me = registry.call("driver", {"who": "me"}, state)["cars"][0]
+    assert me["tyres"]["at_flag_without_a_stop"] == result
+
+
+def test_no_estimate_with_less_than_two_laps_or_a_stop_resets_it(registry, state):
+    import dataclasses
+
+    from muretto.core.types import Wheels
+
+    one = dataclasses.replace(state, lap_history=state.lap_history[:1])
+    assert (
+        "no estimate" in registry.call("pit_plan", {}, one)["tyres_at_flag_without_a_stop"]["note"]
+    )
+    # a stop at lap 8: the wear falls, only the laps of the new set count
+    history = tuple(
+        dataclasses.replace(r, wear_pct=Wheels(*(1.0 * (r.lap - 8),) * 4)) if r.lap > 8 else r
+        for r in state.lap_history
+    )
+    stopped = dataclasses.replace(state, lap_history=history)
+    result = registry.call("pit_plan", {}, stopped)["tyres_at_flag_without_a_stop"]
+    assert result["based_on_laps"][0] >= 9

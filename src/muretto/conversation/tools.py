@@ -35,6 +35,7 @@ Run = Callable[[RaceState, dict[str, Any]], dict[str, Any]]
 NAME_CUTOFF = 0.75
 RECENT_LAPS = 5
 MAX_LAPS = 10
+MIN_WEAR_LAPS = 2
 DEFAULT_EVENTS = 6
 MAX_EVENTS_SHOWN = 15
 
@@ -262,6 +263,7 @@ def _driver(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
         if not car.is_player:  # mine are in the damage tool
             item["damage_pct"] = _car_damage(car)
         if car.is_player:
+            item["tyres"]["at_flag_without_a_stop"] = wear_estimate(state)
             item["car_ahead"] = _around(state, state.car_ahead)
             item["car_behind"] = _around(state, state.car_behind)
             item["gap_to_leader_s"] = _sec(0 if car.position == 1 else car.gap_to_leader_ms)
@@ -437,10 +439,49 @@ def _damage(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
         # These two grow with use and carry over between races: wear, not crash damage.
         "component_wear_pct": {"engine": p.engine_damage_pct, "gearbox": p.gearbox_damage_pct},
         "tyre_wear_pct": _wheels(p.wear_pct),
+        "tyres_at_flag_without_a_stop": wear_estimate(state),
         "tyre_damage_pct": _wheels(p.tyre_damage_pct),
         "compound": getattr(p.compound_visual, "value", None),
         "tyre_age_laps": p.tyre_age_laps,
         "penalty_s": p.penalties_s,
+    }
+
+
+def wear_estimate(state: RaceState) -> dict[str, Any]:
+    """The tyres at the flag, from the wear lap by lap of the current set: no plan needed.
+
+    A straight line through the laps of this set so far, with no stop: an estimate, said as
+    one together with the laps it rests on."""
+    total = state.session.total_laps
+    run = []
+    for record in state.lap_history:
+        if record.wear_pct is None:
+            continue
+        if run and record.wear_pct.max < run[-1].wear_pct.max:  # a stop: a new set
+            run = []
+        run.append(record)
+    if total is None:
+        return {"note": "no estimate: the race is not measured in laps"}
+    if len(run) < MIN_WEAR_LAPS:
+        return {"note": "no estimate yet: fewer than 2 laps measured on this set"}
+    first, last = run[0], run[-1]
+    span = last.lap - first.lap
+    if span <= 0:
+        return {"note": "no estimate yet: fewer than 2 laps measured on this set"}
+    to_go = max(0, total - last.lap)
+    per_lap = {}
+    at_flag = {}
+    for name in ("front_left", "front_right", "rear_left", "rear_right"):
+        rate = (getattr(last.wear_pct, name) - getattr(first.wear_pct, name)) / span
+        per_lap[name] = round(rate, 1)
+        at_flag[name] = round(min(100.0, getattr(last.wear_pct, name) + rate * to_go), 0)
+    return {
+        "is_an_estimate": True,
+        "based_on_laps": [first.lap, last.lap],
+        "wear_per_lap_pct": per_lap,
+        "laps_to_go": to_go,
+        "wear_pct_at_flag": at_flag,
+        "assumes": "no pit stop and the same wear per lap as so far; say it is an estimate",
     }
 
 
@@ -490,6 +531,7 @@ def _pit_plan(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
     from .strategy_view import plan_change, strategy_lines
 
     out: dict[str, Any] = {"plan_lines": strategy_lines(state)}
+    out["tyres_at_flag_without_a_stop"] = wear_estimate(state)
     changed = plan_change(state)
     if changed:
         out["plan_changed"] = changed

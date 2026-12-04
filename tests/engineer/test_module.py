@@ -26,7 +26,7 @@ from .test_talk import finished_race, race_start, with_player
 def make(tmp_path: Path):
     config_file = tmp_path / "config.toml"
     config_file.write_text(
-        f'[coach]\nlibrary_directory = "{tmp_path / "laps"}"\n', encoding="utf-8"
+        f'[coach]\nlibrary_directory = "{(tmp_path / "laps").as_posix()}"\n', encoding="utf-8"
     )
     config = load_config(config_file)
     ctx = AppContext(config=config, bus=EventBus(), catalog=Catalog.load())

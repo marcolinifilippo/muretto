@@ -253,6 +253,13 @@ time_trial = "off"
 qualifying = "auto"
 race = "auto"
 
+[aids.quali]
+# Qualifying engineer: the elimination cut in Q1 and Q2 and whether you are through, clear
+# air and a full battery before the flying lap, how long is left. Qualifying only.
+time_trial = "off"
+qualifying = "auto"
+race = "off"
+
 [panel]
 # The management page opened by "muretto panel": start and stop muretto, change
 # these settings, see the saved laps and the reports.

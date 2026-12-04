@@ -38,6 +38,7 @@ SECTION_TITLES = {
     "aids.gaps": "Aiuto: distacchi e traffico",
     "aids.briefing": "Aiuto: briefing a inizio sessione",
     "aids.debrief": "Aiuto: resoconto a fine sessione",
+    "aids.quali": "Aiuto: ingegnere di qualifica",
     "report": "Report",
     "dashboard": "Dashboard",
     "logging": "Log",
@@ -49,7 +50,7 @@ AID_LEVELS = ["auto", "off", "essential", "normal", "full"]
 CHOICES: dict[tuple[str, str], list[str]] = {
     **{
         (f"aids.{kind}", column): AID_LEVELS
-        for kind in ("coach", "strategy", "gaps", "briefing", "debrief")
+        for kind in ("coach", "strategy", "gaps", "briefing", "debrief", "quali")
         for column in ("time_trial", "qualifying", "race")
     },
     ("driver", "language"): ["it", "en"],

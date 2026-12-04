@@ -173,8 +173,16 @@ def test_the_race_engineer_aids_are_off_in_a_time_trial_and_follow_the_radio_els
     assert not p.allows(event("debrief.session", Priority.LOW))
 
 
+def test_the_qualifying_engineer_speaks_only_in_qualifying():
+    assert kind_of("quali.launch_go") == "quali"
+    config = AidsConfig()
+    assert [config.level("quali", c) for c in ("time_trial", "qualifying", "race")] == [
+        "off", "auto", "off",
+    ]  # fmt: skip
+
+
 def test_the_example_file_says_what_the_code_defaults_to():
     cfg = load_config(Path(__file__).parents[2] / "config.example.toml").section("aids", AidsConfig)
-    for kind in ("briefing", "debrief"):
+    for kind in ("briefing", "debrief", "quali"):
         for column in ("time_trial", "qualifying", "race"):
             assert cfg.level(kind, column) == AidsConfig().level(kind, column)

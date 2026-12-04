@@ -190,8 +190,12 @@ async def test_a_slow_destination_cannot_make_the_receiver_wait():
     await receiver.start()
     try:
         started = time.perf_counter()
-        send(receiver.port, *[b"p" * 1200 for _ in range(3000)])  # nobody reads the sink
-        await wait_for(lambda: len(seen) >= 500, timeout_s=5)
+        # Nobody reads the sink. Sent in small bursts: a burst of thousands overflows the
+        # receiving socket of any system (Windows has a small buffer) before we read it.
+        for _ in range(60):
+            send(receiver.port, *[b"p" * 1200 for _ in range(20)])
+            await asyncio.sleep(0.005)
+        await wait_for(lambda: len(seen) >= 600, timeout_s=5)
         elapsed = time.perf_counter() - started
     finally:
         await receiver.stop()

@@ -18,6 +18,7 @@ from muretto.core.types import (
     ForecastSample,
     GameEvent,
     GameEventType,
+    PitStatus,
     RaceState,
     SafetyCarStatus,
     SessionType,
@@ -95,6 +96,9 @@ def scenario(name: str) -> RaceState | None:
     if name == "coach":
         _coach_sample()
         return sample_race_state()
+    if name == "quali":
+        _engineer_sample()
+        return _quali_state()
     if name == "engineer":
         _engineer_sample()
         return sample_race_state()
@@ -122,6 +126,31 @@ def _coach_sample() -> None:
     except ImportError:
         return
     use_sample()
+
+
+def _quali_state() -> RaceState:
+    """Q1 with 20 cars, 4 minutes left, the player in the pits and out of the cut by 2 tenths."""
+    state = sample_race_state(player_position=17)
+    cars = tuple(
+        dataclasses.replace(
+            c,
+            best_lap_ms=83_000 + 100 * (c.position or 0) + (100 if c.is_player else 0),
+            pit_status=None,
+        )
+        for c in state.cars
+    )
+    player = next(c for c in cars if c.is_player)
+    player = dataclasses.replace(player, pit_status=PitStatus.IN_PIT_AREA, lap_distance_m=None)
+    cars = tuple(player if c.is_player else c for c in cars)
+    session = dataclasses.replace(
+        state.session,
+        session_type=SessionType.QUALIFYING,
+        qualifying_part=1,
+        one_shot_qualifying=False,
+        time_left_s=240.0,
+        track_length_m=5793.0,
+    )
+    return dataclasses.replace(state, session=session, player=player, cars=cars)
 
 
 def _engineer_sample() -> None:

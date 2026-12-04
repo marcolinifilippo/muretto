@@ -11,7 +11,8 @@
 #           lap 12, no more stops needed), game_window (the game's own strategy: pit window
 #           laps 10 to 14, rejoin P10, two hard sets and one medium recommended), coach (the coach's tools answer from a
 #           made-up lap: turn 1 braked 20 m early with the front right locked), engineer (the
-#           race engineer's tools answer from the state; the talk itself goes on the radio).
+#           race engineer's tools answer from the state; the talk itself goes on the radio),
+#           quali (Q1, 20 cars, 4 minutes left, the player P17 in the pits, 3 tenths from the cut).
 # tools:    tools the model must have called ("a|b": either one).
 # smoke:    in the short run, the default of "muretto ask eval" (--all runs every case).
 # radio:    the radio command it must send (repeat, mute, unmute, less, more); it then
@@ -520,3 +521,16 @@ tools = ["engineer_talk"]
 question = "Cosa devo sapere prima di partire?"
 scenario = "engineer"
 tools = ["engineer_talk"]
+
+[[case]]
+question = "Sono dentro o fuori?"
+scenario = "quali"
+tools = ["engineer_talk"]
+contains = [["fuori", "taglio", "decim", "manc"]]
+
+[[case]]
+question = "Ho tempo per un altro giro?"
+scenario = "quali"
+tools = ["engineer_talk"]
+contains = [["sì", "si ", "tempo", "ancora", "puoi", "hai"]]
+absent = ["non c'è tempo"]

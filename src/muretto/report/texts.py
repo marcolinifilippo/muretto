@@ -25,6 +25,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "session_unknown": "Sessione",
         # summary
         "h_summary": "Risultato",
+        "debrief": "Il resoconto dell'ingegnere",
         "stat_position": "Posizione finale",
         "stat_from_grid": "partito {grid}º",
         "stat_gained": "{n:+d} posizioni",
@@ -160,6 +161,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "session_time_trial": "Time trial",
         "session_unknown": "Session",
         "h_summary": "Result",
+        "debrief": "The engineer's debrief",
         "stat_position": "Final position",
         "stat_from_grid": "started P{grid}",
         "stat_gained": "{n:+d} places",

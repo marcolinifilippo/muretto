@@ -30,6 +30,11 @@ recordings_directory = "recordings"
 # Also save the raw packets to a recording there while "muretto run" is running, as
 # "muretto record" does (the two cannot run together: they listen on the same port).
 save_recording = false
+# Also send every packet, as it is, to these "host:port" addresses: another telemetry
+# program that runs next to muretto (set it to listen on a different port, for example
+# 20778, and leave the game sending to the port above). Empty: nothing is forwarded.
+# A program that is not running does no harm. Example: ["127.0.0.1:20778"]
+forward = []
 
 [system]
 # Windows only: lower muretto's priority so the game always gets the processor first.
@@ -232,6 +237,34 @@ race = "auto"
 # Gaps to the cars around you, overtakes and traffic.
 time_trial = "auto"
 qualifying = "auto"
+race = "auto"
+
+[aids.briefing]
+# The talk before a qualifying or a race: the corners where you lost most on this track,
+# where you start, the tyre plan and the weather. Not in a time trial.
+time_trial = "off"
+qualifying = "auto"
+race = "auto"
+
+[aids.debrief]
+# The talk when a session is over: result, best lap, where the time went, tyres and stops.
+# The same text goes in the report. Not in a time trial.
+time_trial = "off"
+qualifying = "auto"
+race = "auto"
+
+[aids.quali]
+# Qualifying engineer: the elimination cut in Q1 and Q2 and whether you are through, clear
+# air and a full battery before the flying lap, how long is left. Qualifying only.
+time_trial = "off"
+qualifying = "auto"
+race = "off"
+
+[aids.undercut]
+# Undercut radar: when a car within 25 s of you pits, what stopping on the next lap would
+# give against it. Information only: the pit plan is never changed. Races only.
+time_trial = "off"
+qualifying = "off"
 race = "auto"
 
 [panel]

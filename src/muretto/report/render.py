@@ -189,6 +189,18 @@ def _section(title: str, *parts: str) -> str:
     return f"<section><h2>{escape(title)}</h2>{''.join(parts)}</section>"
 
 
+def debrief_text(data: SessionData) -> str | None:
+    """The engineer's debrief of the session, as it was said on the radio (the last one)."""
+    found = None
+    for event in data.engineer_events:
+        payload = event.get("data")
+        if event.get("type") == "debrief.session" and isinstance(payload, dict):
+            text = payload.get("text")
+            if isinstance(text, str) and text.strip():
+                found = text.strip()
+    return found
+
+
 def _no_data(t) -> str:
     return f'<p class="note">{escape(t("no_data"))}</p>'
 
@@ -231,6 +243,9 @@ def _summary_section(data: SessionData, s: analysis.Summary, t) -> str:
         card(t("stat_collisions"), str(s.collisions)),
     ]
     parts = [f'<div class="cards">{"".join(cards)}</div>']
+    said = debrief_text(data)
+    if said:
+        parts.append(f'<h3>{escape(t("debrief"))}</h3><p class="debrief">{escape(said)}</p>')
     standings = analysis.classification(data)
     if standings:
         rows, classes = [], []

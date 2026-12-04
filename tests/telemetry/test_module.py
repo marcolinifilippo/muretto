@@ -335,3 +335,30 @@ async def test_a_recording_that_cannot_be_written_does_not_stop_the_race(
     finally:
         await module.stop()
     assert any("Recording not saved" in r.message for r in caplog.records)
+
+
+async def test_forward_in_the_config_sends_every_packet_on():
+    import socket
+
+    sink = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sink.bind(("127.0.0.1", 0))
+    sink.setblocking(False)
+    try:
+        module, _ = make_module(forward=[f"127.0.0.1:{sink.getsockname()[1]}"])
+        await module.start()
+        try:
+            probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            probe.sendto(b"not a game packet", ("127.0.0.1", module.receiver.port))
+            probe.close()
+            async with asyncio.timeout(2):
+                while True:
+                    try:
+                        got = sink.recv(100)
+                        break
+                    except BlockingIOError:
+                        await asyncio.sleep(0.01)
+            assert got == b"not a game packet"  # forwarded before it is parsed
+        finally:
+            await module.stop()
+    finally:
+        sink.close()

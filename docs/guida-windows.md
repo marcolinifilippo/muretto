@@ -109,7 +109,7 @@ Se un passo non funziona il programma ti dice cosa controllare: puoi ripetere tu
 | Non si sente l'ingegnere | Apri **Configura Muretto** e scegli di nuovo le cuffie. Controlla il volume di Windows e che le cuffie siano l'uscita giusta. |
 | Voce robotica o in inglese | Manca la voce italiana: vedi punto 2. |
 | "Nessun dato ricevuto" nella prova | Nel gioco controlla IP `127.0.0.1`, porta `20777`, UDP **On**, formato **2025**. Prova a riavviare la sessione. |
-| "La porta 20777 è già occupata" | Muretto è già aperto, oppure un'altra app di telemetria usa la porta: chiudila. |
+| "La porta 20777 è già occupata" | Muretto è già aperto, oppure un'altra app di telemetria usa la porta: chiudila. Se la vuoi usare insieme a Muretto, vedi il punto 10. |
 | Chiave rifiutata | Ricopiala dal sito senza spazi. Se l'hai persa crea una chiave nuova e mettila dal pannello (Impostazioni > Groq > `api_key`), oppure rifai **Configura Muretto**. |
 | Il pannello dice "Porta 20777 occupata" | Il pannello scrive anche il nome del programma che la usa: chiudilo. Se è un altro Muretto, chiudi la finestra nera più vecchia. |
 | Il pannello non si apre nel browser | Apri a mano l'indirizzo `http://localhost:8780`. |
@@ -136,3 +136,21 @@ Se qualcosa va storto durante l'aggiornamento, lo script rimette la versione di 
 Dopo un aggiornamento non devi rifare la configurazione. Se nelle note di versione c'è scritto di rifarla, usa **Configura Muretto**.
 
 **Disinstallare**: elimina la cartella di Muretto e il collegamento sul desktop. Se vuoi tenere i tuoi dati, copia prima `config.toml` e le cartelle `laps` e `sessions`.
+
+## 10. Usare un'altra app di telemetria insieme a Muretto (AiMotor)
+
+Il gioco può mandare la telemetria a **un solo** indirizzo e porta (la 20777), e due programmi non possono ascoltare la stessa porta: se avvii AiMotor e Muretto insieme, il secondo che parte dice che la porta è occupata. La soluzione è che **il gioco parli solo con Muretto, e Muretto ripeta ogni pacchetto all'altra app**, che ascolta su un'altra porta, la 20778.
+
+1. Nel gioco lascia tutto com'è al punto 4: IP `127.0.0.1`, porta **20777**.
+2. In **AiMotor** cambia la porta UDP da cui riceve i dati: metti **20778** (invece della 20777). Se non trovi dove, cerca nelle sue impostazioni la voce della porta di telemetria o UDP.
+3. In Muretto apri il **pannello** > **Impostazioni** > sezione **Telemetria**, e nel campo **forward** scrivi:
+
+   ```
+   127.0.0.1:20778
+   ```
+
+   Si può mettere anche più di un indirizzo, separati da una virgola. Salva e riavvia Muretto.
+   In alternativa scrivi nel file `config.toml`: `[telemetry]` e `forward = ["127.0.0.1:20778"]`.
+4. Avvia Muretto e poi AiMotor (o il contrario: l'ordine non conta). Entra in una sessione: tutti e due devono vedere i dati.
+
+Se AiMotor non è aperto non succede niente: Muretto continua senza accorgersene. L'inoltro non toglie nulla a Muretto: le sue voci e i suoi avvisi restano gli stessi. Se Muretto dice "L'inoltro non può essere uguale all'indirizzo su cui ascolto", hai messo `127.0.0.1:20777` per sbaglio: usa un'altra porta.

@@ -182,3 +182,18 @@ def test_a_sector_comparison_on_few_laps_carries_a_warning():
     few = replace(data, laps=tuple(r for r in data.laps if r["lap"] in (2, 3, 4)))
     assert "poco affidabile" in render.render_report(few)
     assert "poco affidabile" not in render.render_report(data)
+
+
+def test_the_report_shows_the_debrief_said_on_the_radio():
+    data = sample_session()
+    said = {
+        "type": "debrief.session",
+        "priority": "LOW",
+        "timestamp": 1.0,
+        "lap": 27,
+        "data": {"text": "Hai chiuso in posizione 6. <b>Una sosta.</b>"},
+    }
+    page = render.render_report(replace(data, engineer_events=(*data.engineer_events, said)))
+    assert "Il resoconto dell&#x27;ingegnere" in page
+    assert "Hai chiuso in posizione 6. &lt;b&gt;Una sosta.&lt;/b&gt;" in page
+    assert "Il resoconto" not in render.render_report(data)  # no debrief, no heading

@@ -36,6 +36,23 @@ def session_type(value: int) -> SessionType:
     return SessionType.UNKNOWN
 
 
+def qualifying_part(value: int) -> int | None:
+    """1, 2 or 3 for Q1-Q3 (5-7) and the sprint shootout parts (10-12); None otherwise."""
+    if 5 <= value <= 7:
+        return value - 4
+    if 10 <= value <= 12:
+        return value - 9
+    return None
+
+
+def one_shot_qualifying(value: int) -> bool | None:
+    """True for the one-lap qualifying (9) and shootout (14), False for the other
+    qualifying sessions, None for sessions that are not qualifying."""
+    if 5 <= value <= 14:
+        return value in (9, 14)
+    return None
+
+
 WEATHER = {
     0: Weather.CLEAR,
     1: Weather.LIGHT_CLOUD,

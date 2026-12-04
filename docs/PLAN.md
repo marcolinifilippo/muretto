@@ -43,6 +43,7 @@ Fuori dalla prima versione: consigli sull'assetto da box, funzioni specifiche de
 | Domande al modello | Dal 3/12/2026: ogni domanda chiama almeno uno strumento (`tool_choice=required` al primo giro) e dopo gli strumenti la risposta non li rimanda (un solo giro di strumenti: la quota Groq è 8.000 token al minuto). Per i modelli che ragionano (gpt-oss) `max_tokens` ha 600 token in più per il ragionamento |
 | Eval | `muretto ask eval` gira di default su poche domande (`smoke`), 20 s una dall'altra, con la chiave `MURETTO_EVAL_GROQ_KEY`; la chiave del gioco in `config.toml` solo dopo conferma o con `--use-game-key` |
 | Aiuti | Dal 3/12/2026 (1.2.0, area 11): consigli del coach, bip di frenata, riferimenti ai cartelli, consigli ERS, avvisi di strategia e distacchi sono "aiuti" accesi/spenti e regolati dal pannello per prova a tempo, qualifica e gara (`[aids]`). Bip di frenata: suoni generati, mai voce, con anticipo per il ritardo dell'uscita e precedenza sulla voce. Cartelli: calibrazione del pilota con una UDP Action (non la 2, che è "ripeti"). ERS: dati degli altri e piano energetico, solo dove il gioco simula l'energia. Si lavora a fasi A-D con stop e prova dal vivo a fine fase |
+| Ingegnere di gara | Dal 4/12/2026 (area 12), da un confronto con AiMotor, PITWALL ONE e T1: (1) inoltro della telemetria (`[telemetry] forward`), per usare altri programmi insieme a muretto; (2) briefing a inizio sessione e resoconto a fine sessione, a voce e nel report; (3) ingegnere di qualifica (taglio Q1/Q2, aria pulita nel giro di lancio, batteria e tempo che resta); (4) radar undercut/overcut, con il guadagno misurato dai giri dopo la sosta. Ogni messaggio nuovo è un aiuto nella tabella dell'area 11 (`briefing`, `debrief`, `quali`, `undercut`) con la sua priorità; bip e `CRITICAL` vengono prima. Il radar non cambia il piano soste da solo. Si fanno 1 e 2, prova dal vivo, poi 3 e 4. Nessuna release finché Filippo non ha provato |
 | Versione | 1.1.0 (pannello, Discord solo Mac, correzioni di coach e domande). L'aggiornamento da 1.0.2 passa dallo script vecchio, che non conosce l'extra `panel`: `Avvia Muretto.cmd` allinea le librerie a ogni avvio |
 
 ## 3. Le due postazioni
@@ -91,6 +92,7 @@ Ogni macroarea è una chat di Claude Code, con la sua scheda in `docs/areas/`.
 | 9 | Coach di guida | `09-coach.md` | 0, 1, 3, 4, 6 |
 | 10 | Pannello di gestione | `10-pannello.md` | 0, 5, 6, 7, 9 |
 | 11 | Aiuti alla guida | `11-aiuti.md` | 0, 1, 2, 3, 4, 8, 9, 10 |
+| 12 | Ingegnere di gara | `12-ingegnere.md` | 0, 1, 2, 3, 4, 6, 9, 10, 11 |
 
 ### Ordine di lavoro
 
@@ -104,6 +106,7 @@ Ogni macroarea è una chat di Claude Code, con la sua scheda in `docs/areas/`.
 8. **Area 9**, a fasi (dalla A alla F, ognuna utile da sola): parte dopo le aree 1, 3, 4 e 6.
 9. **Area 10**: prima stato e impostazioni (Filippo le prova), poi riferimenti e giri, sessioni e report.
 10. **Area 11** (1.2.0), a fasi con prova dal vivo a fine di ciascuna: A personalizzare gli aiuti dal pannello, B bip di frenata, C riferimenti ai cartelli, D ERS.
+11. **Area 12**, in parallelo all'area 11 (ramo `area/12-ingegnere`, worktree a parte): una funzione alla volta, un commit ciascuna. Prima inoltro della telemetria e briefing/resoconto, prova dal vivo di Filippo, poi ingegnere di qualifica e radar undercut. Le righe nuove della tabella degli aiuti si allineano con l'area 11.
 
 ### Traguardi
 

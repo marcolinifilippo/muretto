@@ -1,0 +1,169 @@
+# Phrases of the race engineer (area 12): the briefing before a session and the debrief
+# after it. Every table is a piece of the talk: engineer/talk.py puts some together, in
+# order, up to a number of words. The numbers come from the code.
+
+[terms.weather]
+clear = "clear"
+light_cloud = "light cloud"
+overcast = "overcast"
+light_rain = "light rain"
+heavy_rain = "heavy rain"
+storm = "a storm"
+
+# --- Briefing
+
+[briefing.corners_1]
+variants = ["On this track you lose most at turn {corner_1}."]
+
+[briefing.corners_2]
+variants = ["On this track you lose most at turns {corner_1} and {corner_2}."]
+
+[briefing.corners_3]
+variants = ["On this track you lose most at turns {corner_1}, {corner_2} and {corner_3}."]
+
+[briefing.grid]
+variants = ["You start in position {grid}."]
+
+[briefing.time_left]
+variants = ["You have {minutes} minutes in the session."]
+
+[briefing.tyres]
+variants = ["You start on {compound}."]
+
+[briefing.window]
+variants = ["The game suggests stopping between lap {ideal_lap} and lap {latest_lap}."]
+
+[briefing.window_one]
+variants = ["The game suggests stopping on lap {ideal_lap}."]
+
+[briefing.plan_0]
+variants = ["My plan is not to stop."]
+
+[briefing.plan_1]
+variants = ["My plan: one stop on lap {first_lap} for {first_compound}."]
+
+[briefing.plan_2]
+variants = [
+    "My plan: stops on laps {first_lap} and {second_lap}, for {first_compound} then {second_compound}.",
+]
+
+[briefing.weather]
+variants = ["Weather: {weather}, track at {track_temp} degrees."]
+
+[briefing.rain]
+variants = ["Rain is forecast in {minutes} minutes."]
+
+# --- Debrief
+
+[debrief.race]
+variants = ["You finished in position {position}."]
+
+[debrief.race_from_grid]
+variants = ["You finished in position {position}, starting from {grid}."]
+
+[debrief.qualifying]
+variants = ["You finished the session in position {position}."]
+
+[debrief.best_lap]
+variants = ["Best lap {lap_time}, {gap} seconds off the fastest."]
+
+[debrief.best_lap_fastest]
+variants = ["Best lap {lap_time}, the fastest of all."]
+
+[debrief.best_lap_only]
+variants = ["Best lap {lap_time}."]
+
+[debrief.corners_1]
+variants = ["You lost most at turn {corner_1}."]
+
+[debrief.corners_2]
+variants = ["You lost most at turns {corner_1} and {corner_2}."]
+
+[debrief.corners_3]
+variants = ["You lost most at turns {corner_1}, {corner_2} and {corner_3}."]
+
+[debrief.tyres_1]
+variants = ["Tyres: {first_laps} laps on {first_compound}."]
+
+[debrief.tyres_2]
+variants = ["Tyres: {first_laps} laps on {first_compound}, then {second_laps} on {second_compound}."]
+
+[debrief.tyres_3]
+variants = [
+    "Tyres: {first_laps} laps on {first_compound}, {second_laps} on {second_compound}, then {third_laps} on {third_compound}.",
+]
+
+[debrief.stops_0]
+variants = ["No stops."]
+
+[debrief.stops_1]
+variants = ["One stop."]
+
+[debrief.stops_n]
+variants = ["{count} stops."]
+
+# --- Qualifying engineer (engineer/quali.py)
+
+[quali.cut_info]
+variants = ["The cut is {cut_time}."]
+
+[quali.cut_in]
+variants = ["You are P{position}, through: the cut is {cut_time}."]
+
+[quali.cut_out_one]
+variants = ["You are P{position}, the cut is {cut_time}, you are one tenth short."]
+
+[quali.cut_out_tenths]
+variants = ["You are P{position}, the cut is {cut_time}, you are {tenths} tenths short."]
+
+[quali.cut_out_seconds]
+variants = ["You are P{position}, the cut is {cut_time}, you are {miss_s} seconds short."]
+
+[quali.now_in]
+variants = ["You are through again: P{position}, the cut is {cut_time}."]
+
+[quali.now_out_one]
+variants = ["Careful, you are out: P{position}, one tenth off the cut, {cut_time}."]
+
+[quali.now_out_tenths]
+variants = ["Careful, you are out: P{position}, {tenths} tenths off the cut, {cut_time}."]
+
+[quali.now_out_seconds]
+variants = ["Careful, you are out: P{position}, {miss_s} seconds off the cut, {cut_time}."]
+
+[quali.launch_slow]
+variants = ["Slow down, {driver} is {gap_s} seconds ahead."]
+
+[quali.launch_go]
+variants = ["Go now, you have {seconds} seconds of clear track."]
+
+[quali.launch_low_battery]
+variants = ["Clear track for {seconds} seconds, but the battery is at {pct} percent."]
+
+# --- The whole text, as the radio says it and the report writes it
+[briefing.session]
+variants = ["{text}"]
+
+[debrief.session]
+variants = ["{text}"]
+
+# --- Undercut and overcut radar (engineer/undercut.py)
+
+[terms.how]
+measured = "about"
+guess = "roughly"
+
+[undercut.cover]
+variants = ["{driver} has stopped: if you stop next lap you come out ahead by {how} {margin_s} seconds."]
+
+[undercut.lost]
+variants = ["{driver} has stopped: even if you stop next lap they get past by {how} {short_s} seconds."]
+
+[undercut.ahead]
+variants = ["{driver} has stopped ahead of you, {gap_s} seconds up: if you stop next lap you come out {how} {behind_s} seconds behind them."]
+
+[undercut.plan_was]
+variants = ["The plan said lap {plan_lap}."]
+
+[undercut.radar]
+variants = ["{text}"]

@@ -86,3 +86,36 @@ def test_secrets_are_collected_and_hidden_from_repr(tmp_path):
     )
     assert config.secrets() == {"gsk-fake-123", "tok-fake-456"}
     assert "gsk-fake-123" not in repr(config)
+
+
+def test_forward_defaults_to_nothing_and_keeps_the_list(tmp_path):
+    assert load_config(tmp_path / "nope.toml").telemetry.forward == []
+    text = '[telemetry]\nforward = ["127.0.0.1:20778", "192.168.1.5:20777"]\n'
+    assert load_config(write(tmp_path, text)).telemetry.forward == [
+        "127.0.0.1:20778",
+        "192.168.1.5:20777",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ('"127.0.0.1:20778"', "forward must be a list"),
+        ('["20778"]', "must look like host:port"),
+        ('["127.0.0.1:"]', "must look like host:port"),
+        ('["127.0.0.1:abc"]', "must look like host:port"),
+        ('["127.0.0.1:70000"]', "the port must be between 1 and 65535"),
+        ('["127.0.0.1:0"]', "the port must be between 1 and 65535"),
+        ('["127.0.0.1:20777"]', "is the address muretto listens on"),
+        ('["localhost:20777"]', "is the address muretto listens on"),
+    ],
+)
+def test_forward_errors_are_clear(tmp_path, value, expected):
+    with pytest.raises(ConfigError) as error:
+        load_config(write(tmp_path, f"[telemetry]\nforward = {value}\n"))
+    assert expected in str(error.value)
+
+
+def test_forward_to_another_port_or_machine_is_fine(tmp_path):
+    text = '[telemetry]\nforward = ["127.0.0.1:20778", "192.168.1.5:20777", "127.0.0.1:20778"]\n'
+    assert len(load_config(write(tmp_path, text)).telemetry.forward) == 3  # kept as written

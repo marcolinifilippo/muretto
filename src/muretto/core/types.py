@@ -207,6 +207,11 @@ class SessionInfo:
     pit_rejoin_position: int | None = None
     is_online: bool | None = None
     packet_format: int | None = None
+    # Qualifying and sprint shootout only (None elsewhere): which part is on, 1 to 3, and
+    # whether it is the one-lap kind where every car drives a single flying lap. None for
+    # the short formats, which have no parts.
+    qualifying_part: int | None = None
+    one_shot_qualifying: bool | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

@@ -239,6 +239,20 @@ time_trial = "auto"
 qualifying = "auto"
 race = "auto"
 
+[aids.briefing]
+# The talk before a qualifying or a race: the corners where you lost most on this track,
+# where you start, the tyre plan and the weather. Not in a time trial.
+time_trial = "off"
+qualifying = "auto"
+race = "auto"
+
+[aids.debrief]
+# The talk when a session is over: result, best lap, where the time went, tyres and stops.
+# The same text goes in the report. Not in a time trial.
+time_trial = "off"
+qualifying = "auto"
+race = "auto"
+
 [panel]
 # The management page opened by "muretto panel": start and stop muretto, change
 # these settings, see the saved laps and the reports.

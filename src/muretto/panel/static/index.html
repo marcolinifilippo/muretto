@@ -433,7 +433,7 @@ function renderSettings() {
 
 const SESSION_NAMES = { time_trial: "Prova a tempo", qualifying: "Qualifica", race: "Gara" };
 const LEVEL_NAMES = { auto: "Come la radio", off: "Spento", essential: "Solo l'essenziale", normal: "Normale", full: "Tutto" };
-const AID_NAMES = { coach: "Consigli del coach a fine giro", strategy: "Avvisi di strategia", gaps: "Distacchi e traffico" };
+const AID_NAMES = { coach: "Consigli del coach a fine giro", strategy: "Avvisi di strategia", gaps: "Distacchi e traffico", briefing: "Briefing a inizio sessione", debrief: "Resoconto a fine sessione" };
 // One card for all the aids: a row per aid, a column per kind of session.
 function aidsCard(sections, isOpen) {
   const columns = Object.keys(SESSION_NAMES);

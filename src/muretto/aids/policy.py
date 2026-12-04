@@ -22,8 +22,8 @@ def column_of(session_type: SessionType | None) -> str:
 def kind_of(event_type: str) -> str:
     """The aid an event belongs to, from its ``type``. Anything not listed is strategy."""
     head = event_type.split(".", 1)[0]
-    if head == "coach":
-        return "coach"
+    if head in ("coach", "briefing", "debrief"):
+        return head
     if head in ("gap", "overtake") or event_type == "session.traffic":
         return "gaps"
     return "strategy"

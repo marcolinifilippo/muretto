@@ -147,3 +147,34 @@ def test_a_broken_section_is_a_config_error_at_start(tmp_path: Path):
     path.write_text("[aids.coach]\nrace = 'loud'\n", encoding="utf-8")
     with pytest.raises(ConfigError):
         load_config(path).section("aids", AidsConfig)
+
+
+def test_briefing_and_debrief_belong_to_their_own_aids():
+    assert kind_of("briefing.session") == "briefing"
+    assert kind_of("debrief.session") == "debrief"
+
+
+def test_the_race_engineer_aids_are_off_in_a_time_trial_and_follow_the_radio_elsewhere():
+    config = AidsConfig()
+    for kind in ("briefing", "debrief"):
+        assert config.level(kind, "time_trial") == "off"
+        assert config.level(kind, "qualifying") == "auto"
+        assert config.level(kind, "race") == "auto"
+    p = AidsPolicy()
+    p.session_type = SessionType.TIME_TRIAL
+    assert not p.allows(event("briefing.session", Priority.LOW))
+    p.session_type = SessionType.RACE
+    assert p.allows(event("briefing.session", Priority.LOW))
+    # the driver can turn one on in a time trial, or off in a race
+    p = AidsPolicy(AidsConfig(debrief={"time_trial": "auto", "race": "off"}))
+    p.session_type = SessionType.TIME_TRIAL
+    assert p.allows(event("debrief.session", Priority.LOW))
+    p.session_type = SessionType.RACE
+    assert not p.allows(event("debrief.session", Priority.LOW))
+
+
+def test_the_example_file_says_what_the_code_defaults_to():
+    cfg = load_config(Path(__file__).parents[2] / "config.example.toml").section("aids", AidsConfig)
+    for kind in ("briefing", "debrief"):
+        for column in ("time_trial", "qualifying", "race"):
+            assert cfg.level(kind, column) == AidsConfig().level(kind, column)

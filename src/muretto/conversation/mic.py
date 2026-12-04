@@ -7,6 +7,7 @@ otherwise a unique case-insensitive part of a name is enough.
 
 from __future__ import annotations
 
+import contextlib
 import threading
 from dataclasses import dataclass
 from typing import Any
@@ -135,6 +136,7 @@ class LocalMic:
             if self._stream is not None:
                 return
             box: list[Any] = []
+            gave_up = threading.Event()
 
             def make() -> None:
                 stream = self._sd.RawInputStream(
@@ -145,11 +147,22 @@ class LocalMic:
                     callback=self._callback,
                 )
                 stream.start()
+                if gave_up.is_set():
+                    # Too late: nobody waits for this stream, and a second try may have
+                    # opened its own. Two streams would feed the same recording twice.
+                    with contextlib.suppress(Exception):
+                        stream.stop()
+                        stream.close()
+                    return
                 box.append(stream)
 
             try:
                 _within(self._timeout, make, "open")
             except MicError:
+                gave_up.set()
+                if box:  # it finished just as the wait ran out: keep it
+                    self._stream = box[0]
+                    return
                 raise
             except Exception as exc:  # PortAudio raises its own error types
                 raise MicError(f"cannot open microphone {self.device_name!r}: {exc}") from exc

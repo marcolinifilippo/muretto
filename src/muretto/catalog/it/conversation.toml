@@ -10,3 +10,6 @@ variants = ["Non ho capito bene, ripeti la domanda.", "Mi è arrivata male, ripe
 [conversation.no_answer]
 variants = ["Non sono riuscito ad avere una risposta in tempo, ripeti la domanda.", "Risposta non arrivata, riprova."]
 
+
+[conversation.mic_unavailable]
+variants = ["Il microfono non si apre, non posso ascoltarti. Riavvia Muretto.", "Microfono non disponibile: per ora non posso sentirti."]

@@ -154,7 +154,32 @@ FIXES: tuple[tuple[str, str], ...] = (
 )
 
 MIN_NAME_LEN = 4
-NAME_CUTOFF = 0.8
+NAME_CUTOFF = 0.83
+# Everyday Italian (and sport) words that must never become a surname, however close:
+# "capito" is not "Colapinto", "pieno" is not "Piastri".
+_COMMON = """
+    capito capita capire pieno piena pieni piene prima primo prime primi pista piste
+    passo passi pasta posto posti punto punti punta curva curve carico carica carlo
+    carta casa caso causa chiaro chiara chiusa chiuso colpo colpa corsa corse corto
+    corta cosa cose dietro davanti dentro fuori dopo adesso ancora allora avanti avere
+    avuto bene bella bello buona buono caldo calda freddo fredda dammi dimmi dire dato
+    dati dava dove dovrei dovuto fare fatto fatta forse forte frena frenata gara gare
+    giro giri giusto grande grandi guida guido lento lenta lungo lunga livello macchina
+    macchine media medie medio meglio meno mezzo mezza minuto minuti molto nella nello
+    nelle nuovo nuova nuove ottimo ottima parte parti passa passato pensi pensa perso
+    persa perde perdo piano piove pioggia poco poca pochi porta possibile posso potrei
+    prendo presto prova provare quale quali quanto quanta quanti quante quando quindi
+    rapido resta resto rimane rispetto sbaglio sbagliato scusa secondo seconda sempre
+    sento sicuro solo sono stato stata stare strada stretto subito sulla sullo tanto
+    tempo tenere torna tutto tutta tutti tutte ultimo ultima usare usura vedere vengo
+    venire verso vicino vicina volta volte vorrei ottimo avanti indietro gomme gomma
+    morbide morbida dure dura soft medium hard pitstop sosta soste strategia settore
+    settori distacco carburante benzina danni danno ala ali fondo motore cambio freni
+    freno batteria energia sorpasso sorpassi penalita incidente contatto ritiro ritirato
+    vicino squadra compagno stato stati classifica posizione posizioni qualifica
+    qualifiche
+"""
+COMMON_WORDS = frozenset(normalize(w) for w in _COMMON.split())
 
 
 def session_names(state: RaceState | None) -> list[str]:
@@ -196,7 +221,11 @@ def fix_text(text: str, state: RaceState | None) -> str:
         plain = normalize(word)
         if len(plain) < MIN_NAME_LEN or plain in surnames:
             return surnames.get(plain, word)
-        close = difflib.get_close_matches(plain, list(surnames), n=1, cutoff=NAME_CUTOFF)
+        if plain in COMMON_WORDS:
+            return word
+        # Same first letter: a real mishearing keeps it, an unrelated word rarely does.
+        pool = [n for n in surnames if n[:1] == plain[:1]]
+        close = difflib.get_close_matches(plain, pool, n=1, cutoff=NAME_CUTOFF)
         return surnames[close[0]] if close else word
 
     return re.sub(r"[^\W\d_]+", fix_word, text)

@@ -279,13 +279,32 @@ class ChainClient:
         except (OSError, ValueError) as exc:
             response.close()
             raise _Skip(f"broken answer ({exc})") from exc
+        if first is not None and _CALL_START.search(first) and not calls:
+            # The model wrote its tool call as text (Qwen does, now and then): read all of
+            # it and run the call, instead of letting the radio read the tags aloud.
+            try:
+                text = first + "".join(_event_text(event, tokens) for event in events)
+            except (OSError, ValueError, TimeoutError) as exc:
+                response.close()
+                raise _Skip(f"broken answer ({exc})") from exc
+            found = parse_text_calls(text)
+            if found:
+                log.info("Tool call written as text: %s", ", ".join(c.name for c in found))
+                first = None
+                calls = dict(enumerate(found))
+            else:
+                first = strip_call_text(text) or None
+                if first is None:
+                    response.close()
+                    raise _Skip("empty answer")
+                events = iter(())
         if first is None:
             response.close()
             self._record(provider, response.headers, sum(tokens), tokens.cached, tokens.prompt)
             if calls:
                 return _Started([c for _, c in sorted(calls.items())], iter(()))
             raise _Skip("empty answer")
-        return _Started([], self._rest(provider, response, events, first, tokens))
+        return _Started([], _hide_call_text(self._rest(provider, response, events, first, tokens)))
 
     def _rest(
         self, provider: Provider, response: Any, events: Iterator[dict], first: str, tokens: _Tokens
@@ -316,6 +335,81 @@ class ChainClient:
         limit = _header_int(headers, "x-ratelimit-limit-requests")
         remaining = _header_int(headers, "x-ratelimit-remaining-requests")
         self._usage.record(provider.name, tokens, limit=limit, remaining=remaining)
+
+
+# A tool call written as text instead of structured: Qwen's
+# "<tool_call><function=driver><parameter=who>Utente</parameter></function></tool_call>",
+# or the same with a JSON body. It can be cut short, with no closing tags.
+_CALL_START = re.compile(r"^\s*<|<tool_call|<function=")
+_FUNCTION = re.compile(
+    r"<function=\s*([\w.\-]+)\s*>(.*?)(?=</function>|<function=|</tool_call>|$)", re.DOTALL
+)
+_PARAMETER = re.compile(
+    r"<parameter=\s*([\w.\-]+)\s*>(.*?)(?=</parameter>|<parameter=|</function>|</tool_call>|$)",
+    re.DOTALL,
+)
+_TOOL_BLOCK = re.compile(r"<tool_call>(.*?)(?=</tool_call>|<tool_call>|$)", re.DOTALL)
+
+
+def _value(raw: str) -> Any:
+    raw = raw.strip()
+    if raw[:1] in '[{"' or raw in ("true", "false", "null") or re.fullmatch(r"-?\d+(\.\d+)?", raw):
+        try:
+            return json.loads(raw)
+        except ValueError:
+            pass
+    return raw
+
+
+def parse_text_calls(text: str) -> list[_Call]:
+    """The tool calls a model wrote as text, in order; empty when there are none."""
+    calls: list[_Call] = []
+    for match in _FUNCTION.finditer(text):
+        args = {m.group(1): _value(m.group(2)) for m in _PARAMETER.finditer(match.group(2))}
+        calls.append(_Call(f"text_{len(calls)}", match.group(1), json.dumps(args)))
+    if calls:
+        return calls
+    for block in _TOOL_BLOCK.finditer(text):
+        try:
+            body = json.loads(block.group(1).strip())
+        except ValueError:
+            continue
+        if isinstance(body, dict) and isinstance(body.get("name"), str):
+            args = body.get("arguments", body.get("parameters", {}))
+            if not isinstance(args, str):
+                args = json.dumps(args if isinstance(args, dict) else {})
+            calls.append(_Call(f"text_{len(calls)}", body["name"], args))
+    return calls
+
+
+def strip_call_text(text: str) -> str:
+    """``text`` up to where a tool call written as text begins."""
+    match = re.search(r"<(?:tool_call|function=|parameter=)", text)
+    return (text[: match.start()] if match else text).strip()
+
+
+def _hide_call_text(pieces: Iterator[str]) -> Iterator[str]:
+    """``pieces`` without a tool call written as text: it stops at the first tag."""
+    buffer = ""
+    for piece in pieces:
+        buffer += piece
+        match = re.search(r"<(?:tool_call|function=|parameter=)", buffer)
+        if match:
+            if buffer[: match.start()]:
+                yield buffer[: match.start()]
+            for _ in pieces:  # drain: the connection is closed and counted at the end
+                pass
+            return
+        held = buffer.rfind("<")
+        if held >= 0 and len(buffer) - held < 12 and ">" not in buffer[held:]:
+            if held:
+                yield buffer[:held]
+            buffer = buffer[held:]
+        else:
+            yield buffer
+            buffer = ""
+    if buffer:
+        yield buffer
 
 
 def _http_reason(code: int) -> str:

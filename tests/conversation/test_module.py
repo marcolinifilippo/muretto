@@ -382,3 +382,41 @@ async def test_the_instructions_come_first_and_the_race_data_last(catalog):
     module2, _, _, _ = make(catalog, llm=other)
     await module2.handle_question("altra domanda")
     assert other.calls[0][0] == first[0]
+
+
+class FlakyMic(FakeMic):
+    """Fails to open ``failures`` times, like a first start where CoreAudio is slow."""
+
+    def __init__(self, failures):
+        super().__init__(ready=False)
+        self.failures = failures
+
+    def open(self):
+        self.opens += 1
+        if self.opens <= self.failures:
+            raise RuntimeError("the microphone did not open within 3 s")
+        self.is_open = True
+
+
+async def test_a_microphone_that_fails_to_open_is_tried_again(catalog, caplog):
+    caplog.set_level("INFO")
+    module, _bus, said, _clock = make(catalog)
+    module.mic_retry_s = 0.0
+    module._mic = FlakyMic(failures=2)
+    await module.start()
+    await settle(module)
+    assert module._mic.opens == 3 and module._mic.is_open
+    assert said == []  # it opened in the end: nothing to tell
+    assert "after 3 tries" in caplog.text
+    await module.stop()
+
+
+async def test_a_microphone_that_never_opens_is_told_over_the_radio(catalog):
+    module, _bus, said, _clock = make(catalog)
+    module.mic_retry_s = 0.0
+    module._mic = FlakyMic(failures=99)
+    await module.start()
+    await settle(module)
+    assert module._mic.opens == 3 and not module._mic.is_open
+    assert len(said) == 1 and "microfono" in said[0].text.lower()
+    await module.stop()

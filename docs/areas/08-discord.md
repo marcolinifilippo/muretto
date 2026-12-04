@@ -104,3 +104,5 @@ Xbox con `uv run --extra discord --extra radio python -m muretto.discord.probe -
 lato invio il bot aggiunge circa 20-25 ms (uscita locale: circa 258 ms).
 
 **Richieste ad altre aree**: nessuna. Area 3: segnalate le tre modifiche sopra, da rivedere.
+
+- **Correzione del 4/12/2026 (ramo `fix/domande-3-12`)**: "voice encryption not ready after 10 s" in 2 avvii su 4, poi tutta la sessione sulla voce del Mac. Ora `DiscordOutput._check_ready` controlla a ogni giro del `watch` la connessione che non diventa pronta: dopo `rejoin_s` (15 s, poi il doppio fino a 60 s) esce e rientra nel canale, e intanto parla l'uscita locale. Quando la cifratura è pronta scrive nel log "Discord: voice encryption is ready, the engineer speaks there again" e i messaggi tornano su Discord. Provato con il bot finto; **non provato con Discord vero**: se il rientro non basta (la causa nel protocollo DAVE non è nota) il log dirà "joining again (try N)" a ogni giro.

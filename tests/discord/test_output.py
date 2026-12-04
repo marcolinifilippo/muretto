@@ -73,6 +73,7 @@ class FakeBackend:
         self.start_error: Exception | None = None
         self.join_errors: list[Exception] = []
         self.play_s = 0.0
+        self.not_ready_joins = 0  # the first voices joined never get their encryption ready
         self.is_alive = True
         self.closed = False
         self.loop: asyncio.AbstractEventLoop | None = None
@@ -91,6 +92,9 @@ class FakeBackend:
         if self.join_errors:
             raise self.join_errors.pop(0)
         voice = FakeVoice(channel_id, self.play_s)
+        if self.not_ready_joins > 0:
+            self.not_ready_joins -= 1
+            voice.ready = False
         self.voices.append(voice)
         return voice
 
@@ -260,6 +264,28 @@ def test_encryption_that_becomes_ready_is_waited_for(make) -> None:
     threading.Timer(0.15, lambda: setattr(voice, "ready", True)).start()
     out.play(clip())
     assert len(voice.played) == 1 and local.played == []
+
+
+def test_a_join_that_never_gets_ready_is_retried_and_discord_comes_back(make, caplog) -> None:
+    caplog.set_level(logging.INFO, logger="muretto.discord.output")
+    backend = FakeBackend(10)
+    backend.not_ready_joins = 2
+    out, local = make(backend, ready_timeout_s=0.05, rejoin_s=0.05)
+    wait_for(lambda: len(backend.voices) >= 3)  # two stuck joins, then one that works
+    wait_for(lambda: "speaks there again" in caplog.text)
+    out.play(clip())
+    assert len(backend.voices[-1].played) == 1 and local.played == []
+    assert "still not ready, joining again" in caplog.text
+    assert not any(v.connected for v in backend.voices[:-1])  # the stuck ones were left
+
+
+def test_a_clip_while_the_encryption_is_not_ready_goes_to_the_local_output(make) -> None:
+    backend = FakeBackend(10)
+    backend.not_ready_joins = 100
+    out, local = make(backend, ready_timeout_s=0.05, rejoin_s=5.0)
+    wait_for(lambda: backend.voices)
+    out.play(clip())
+    assert len(local.played) == 1
 
 
 def test_stop_cuts_the_clip_in_progress(make) -> None:

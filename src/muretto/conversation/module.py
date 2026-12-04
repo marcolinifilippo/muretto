@@ -24,12 +24,14 @@ from collections.abc import Callable
 from typing import Any
 
 from muretto.core.bus import (
+    GAME_EVENT,
     PTT_PRESSED,
     PTT_RELEASED,
     RADIO_CONTROL,
     RADIO_MESSAGE,
     RADIO_SPOKEN,
     SESSION_ENDED,
+    SESSION_STARTED,
     STATE_UPDATED,
 )
 from muretto.core.catalog import CatalogError
@@ -41,6 +43,7 @@ from . import hearing
 from .beeps import start_beep, stop_beep
 from .brief import build_brief
 from .config import ConversationConfig
+from .events import recent as recent_events
 from .llm import ChainClient, LLMError, sentences
 from .ptt import PushToTalk, Recording
 from .strategy_view import strategy_lines
@@ -64,7 +67,10 @@ SYSTEM_PROMPTS = {
         "'non ho il dato' senza averlo chiamato; se manca anche lì, dillo e basta. "
         "Confronto con un altro pilota: sectors; senza settori usa driver o pace e dì cosa "
         "hai, mai rifiutare. Guida (dove perdo tempo, curve, frenata, ERS sprecato, "
-        "differenziale): strumenti coach, non compare_options. "
+        "differenziale): strumenti coach, non compare_options; dove o in che settore consumo "
+        "le gomme: coach_tyres, non coach_lap_losses. Incidenti, penalità, ritiri, sorpassi: "
+        "events. Gomme a fine gara: se manca il piano è una stima dall'usura per giro, dì che "
+        "è una stima e su quali giri si basa. "
         "Comandi radio (ripeti, silenzio, parla di meno o di più): radio_control, poi nessuna "
         "parola. Decisioni del pilota (altre gomme, fermarsi prima o ora, undercut, andare in "
         "fondo senza sosta): non accettarle né bocciarle e non dire 'segui il piano'; chiama "
@@ -81,7 +87,10 @@ SYSTEM_PROMPTS = {
         "value without having called it; if the tool lacks it too, say so. Against another "
         "driver: sectors; without sectors use driver or pace and say what you have, never "
         "refuse. Driving (where I lose time, corners, braking, wasted ERS, differential): "
-        "coach tools, not compare_options. Radio commands "
+        "coach tools, not compare_options; where or in which sector I wear the tyres: "
+        "coach_tyres, not coach_lap_losses. Incidents, penalties, retirements, overtakes: "
+        "events. Tyres at the flag: without a plan it is an estimate from the wear per lap, "
+        "say so and on which laps. Radio commands "
         "(repeat, mute, talk less or more): radio_control, then no words. Driver decisions "
         "(other tyres, stopping earlier or now, an undercut, going to the end with no stop): "
         "neither accept nor reject them and do not say 'follow the plan'; call "
@@ -137,7 +146,12 @@ def _doubtful(quality: Any) -> bool:
     return isinstance(logprob, float) and logprob < DOUBT_LOGPROB
 
 
+MIC_TRIES = 3  # attempts to open the microphone before telling the driver
+
+
 class ConversationModule:
+    mic_retry_s = 1.0  # pause between two attempts to open the microphone
+
     def __init__(
         self,
         ctx: Any,
@@ -174,6 +188,7 @@ class ConversationModule:
         self._tasks: set[asyncio.Task] = set()
         self._ticker: asyncio.Task | None = None
         self._mic_open = False
+        self._opening = False  # a try to open the microphone is running
         # Timings of the last question, for measurements: seconds from stop.
         self.last_timing: dict[str, float] = {}
 
@@ -186,6 +201,8 @@ class ConversationModule:
             PTT_PRESSED: self._on_pressed,
             PTT_RELEASED: self._on_released,
             SESSION_ENDED: self._on_session_ended,
+            SESSION_STARTED: self._on_session_started,
+            GAME_EVENT: self._on_game_event,
             RADIO_SPOKEN: self._on_spoken,
         }
         self._unsubscribe = [self._bus.subscribe(t, h) for t, h in handlers.items()]
@@ -195,14 +212,32 @@ class ConversationModule:
         self._spawn(self._open_mic())
 
     async def _open_mic(self) -> None:
+        """Open the microphone, trying again before giving up (the first open can time out
+        on the Mac), and tell the driver over the radio if it never opens."""
         opener = getattr(self._mic, "open", None)
-        if opener is None:
+        if opener is None or self._opening:
             return
+        self._opening = True
         try:
-            await asyncio.to_thread(opener)
-            log.info("Microphone ready: %s", getattr(self._mic, "device_name", "?"))
-        except Exception as exc:
-            log.error("Microphone not available: %s", exc)
+            last: Exception | None = None
+            for attempt in range(1, MIC_TRIES + 1):
+                try:
+                    await asyncio.to_thread(opener)
+                except Exception as exc:
+                    last = exc
+                    log.warning(
+                        "Microphone did not open (try %d of %d): %s", attempt, MIC_TRIES, exc
+                    )
+                    if attempt < MIC_TRIES:
+                        await asyncio.sleep(self.mic_retry_s)
+                    continue
+                suffix = f" (after {attempt} tries)" if attempt > 1 else ""
+                log.info("Microphone ready: %s%s", getattr(self._mic, "device_name", "?"), suffix)
+                return
+            log.error("Microphone not available: %s", last)
+            await self._say_phrase("conversation.mic_unavailable")
+        finally:
+            self._opening = False
 
     def _mic_ready(self) -> bool:
         return getattr(self._mic, "is_open", True)
@@ -243,6 +278,13 @@ class ConversationModule:
 
     def _on_released(self, _: object = None) -> None:
         self._ptt.release(self._clock())
+
+    def _on_session_started(self, _: object = None) -> None:
+        recent_events.clear()
+
+    def _on_game_event(self, event: Any) -> None:
+        player = self.state.player if self.state is not None else None
+        recent_events.add(event, player.current_lap if player is not None else None)
 
     def _on_session_ended(self, _: object = None) -> None:
         self._ptt.cancel(self._clock())

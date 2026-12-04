@@ -53,15 +53,15 @@ Una volta all'inizio della sessione, al massimo ~20 s di parlato. Contenuto, nel
 
 Se non c'è storico su questa pista, la parte 1 non si dice; se non c'è un piano, non si inventa. Il testo è un catalogo con frasi corte e `valid_for_s` breve: se la sessione parte prima che la radio sia libera, il briefing salta le parti vecchie.
 
-**Quando parte**: sull'inizio della sessione (`session.started`), una volta per sessione, dopo che lo stato ha pista e tipo di sessione. A richiesta: comando radio e domanda a voce "briefing" (strumento `engineer_briefing`, che restituisce i fatti già in ordine). La domanda a voce risponde sempre, anche se l'aiuto è spento.
+**Quando parte**: sull'inizio della sessione (`session.started`), una volta per sessione, dopo che lo stato ha pista e tipo di sessione. A richiesta: domanda a voce "briefing" (strumento `engineer_talk`, `which = briefing`). Il testo intero esce dalla radio da solo, per regole, senza passare dalle due frasi di una risposta del modello; il modello dice solo due parole. La richiesta parla sempre, anche se l'aiuto è spento.
 
-**Curve dove ho perso**: nuova funzione del coach, `worst_corners(track, n)`, che legge i giri salvati della pista e ordina le curve per tempo perso medio contro il riferimento (con la regola del 1.1.0: in qualifica e gara il riferimento è `session_reference`, in prova a tempo il riferimento scelto). È un aggancio in `coach/` (commit `coach:`); se la libreria non ha giri puliti della pista restituisce vuoto.
+**Curve dove ho perso**: `engineer/losses.py`, `worst_corners(laps, n)`. Per ogni curva (mappa del coach) il tempo del tratto di ogni giro pulito del pilota contro il suo migliore lì: la perdita media è il costo della curva. Serve solo giri propri della pista, quindi dice la stessa cosa prima (giri salvati in `laps/`) e dopo (giri della sessione). Non cambia il coach. Meno di due giri puliti = nessuna curva, nessun numero.
 
 ### Resoconto (fine sessione)
 
 Circa 30 s di parlato, una volta. Contenuto: posizione finale, giro migliore e distacco dal migliore della sessione, le curve dove ho perso di più **in questa sessione**, come sono andate le gomme (mescole, giri, usura finale) e la strategia (soste fatte, con il piano). Lo **stesso testo** va nel report (`report/`): un aggancio che lo scrive nella pagina e nel JSON della sessione.
 
-**Quando parte**: alla bandiera a scacchi, a sessione conclusa (`session.ended` con risultato), quando il pilota ha ancora il controllo. A richiesta: "com'è andata?" (strumento `engineer_debrief`, anche durante la sessione: parla di quello che c'è finora e lo dice).
+**Quando parte**: alla bandiera a scacchi, a sessione conclusa (`session.ended` con risultato), quando il pilota ha ancora il controllo. A richiesta: "com'è andata?" (stesso strumento, `which = debrief`, anche durante la sessione: parla di quello che c'è finora).
 
 I numeri vengono tutti dal codice (stato, `LapTrace`, report); il catalogo ha le frasi.
 
@@ -75,7 +75,7 @@ Righe `briefing` e `debrief`: vedi tabella sopra; tipi di evento `briefing.*` e 
 - Su una pista senza storico: niente curve né numeri inventati.
 - Resoconto a fine di una gara e di una qualifica registrate: ≤ 30 s, con gli stessi numeri del report; il testo compare nel report.
 - "briefing" e "com'è andata?" funzionano a voce e come strumento; aggiunti ai casi di `muretto ask eval`.
-- Un aiuto spento non parla da solo ma risponde alla domanda.
+- Un aiuto spento non parla da solo ma risponde alla domanda. In prova a tempo il resoconto non parla (l'aiuto è spento) ma il testo va comunque nel report.
 
 ## Funzione 3 — Ingegnere di qualifica
 
@@ -165,15 +165,20 @@ Le quattro funzioni chiuse, ciascuna con il suo "Fatto quando", test e `ruff` ve
 
 ## Registro
 
-**Fatto** (4 dicembre 2026): scheda scritta, piano aggiornato. Worktree `.claude/worktrees/area-12-ingegnere`, ramo `area/12-ingegnere` da `main` (PR 27 area 11 fase A e PR 28 `fix/domande-3-12` già unite).
+**Fatto** (4 dicembre 2026): scheda scritta, piano aggiornato. Worktree `.claude/worktrees/area-12-ingegnere`, ramo `area/12-ingegnere` da `main` (PR 27 area 11 fase A e PR 28 `fix/domande-3-12` già unite). **Funzioni 1 e 2 scritte e provate con test e con la registrazione vera del 3/12; non provate dal vivo.**
+
+- **Funzione 1, inoltro**: `[telemetry] forward = ["127.0.0.1:20778"]` (`core:` per il campo e la validazione, CONTRACTS aggiornato). `telemetry/receiver.py`: `Forwarder`, un socket suo (mai quello d'ascolto), invio non bloccante, gli errori si contano e si dicono una volta per destinazione, i nomi si risolvono all'avvio, prima di interpretare il pacchetto. `ReceiverStats.forwarded` e `forward_errors`. Il pannello mostra il campo come lista separata da virgole (già supportata). Guida Windows: punto 10, AiMotor sulla porta 20778. Prova: `uv run pytest tests/telemetry/test_receiver.py tests/core/test_config.py`.
+- **Funzione 2, briefing e resoconto**: `src/muretto/engineer/` (`losses.py` curve dove si perde, `talk.py` testi, `module.py` bus, `tools.py` lo strumento `engineer_talk`), frasi in `catalog/{it,en}/engineer.toml`, aiuti `briefing` e `debrief` (spenti in prova a tempo, `auto` altrove; `aids:`), `engineer` in `RUNTIME_AREAS` tra coach e conversazione (`core:`), il testo del resoconto nel report (`report:`), caso eval e scenario `engineer` (`conversation:`). Limiti di parole: briefing 50 (~20 s), resoconto 75 (~30 s); se non ci stanno cadono i pezzi in fondo (il meteo e la pioggia prima delle curve).
+- **Verifica**: `uv run pytest` (1740 test), `uv run ruff check .`, `uv run ruff format --check .`. Sulla registrazione `recordings/20261203-212201.murec.gz` (Losail e Abu Dhabi, qualifiche e gare) i testi escono per ognuna delle sei sessioni, con le curve vere dai giri di `laps/`: es. "Su questa pista perdi di più alla 7, alla 9 e alla 6. Parti dalla posizione 1. Parti con le medie. Il gioco consiglia la sosta tra il giro 7 e il giro 18. Meteo: sereno, pista a 24 gradi."
+- **Non provato**: radio e voce vere, il briefing prima di una partenza vera, Windows, `muretto ask eval` (serve `MURETTO_EVAL_GROQ_KEY`: i tre casi nuovi non sono stati eseguiti).
+- **Scelte da sapere**: (1) le curve si misurano contro il migliore del pilota stesso, non contro `session_reference` (la regola del 1.1.0 vale per i consigli del coach, qui serve solo "dove perdo di più su questa pista"); (2) il briefing parte quando lo stato ha griglia e gomme (al massimo dopo 10 s) e una volta per sessione; (3) il resoconto parte a `session.ended` con l'ultimo stato e va prima del report perché `engineer` parte prima di `report`; (4) il resoconto di una sessione chiusa subito (senza giro) non c'è; (5) un solo strumento `engineer_talk` per non pesare sulla quota Groq: il limite dello schema degli strumenti sale da 4700 a 5000 caratteri; (6) in qualifica non c'è piano gomme né finestra: solo curve, minuti rimasti e meteo.
 
 **Da fare**:
 
-1. Funzione 1: inoltro della telemetria.
-2. Funzione 2: briefing e resoconto. **Poi stop e prova dal vivo con Filippo.**
-3. Funzione 3: ingegnere di qualifica.
-4. Funzione 4: radar undercut e overcut, con la verifica sull'IA.
+1. Filippo prova 1 e 2 dal vivo (vedi la risposta di fine sessione di lavoro).
+2. Funzione 3: ingegnere di qualifica.
+3. Funzione 4: radar undercut e overcut, con la verifica sull'IA delle registrazioni.
 
-**Dubbi aperti**: le decisioni aperte qui sopra.
+**Dubbi aperti**: le decisioni aperte qui sopra. Nuovo: "0.3 secondi" nel resoconto è scritto come gli altri distacchi (punto decimale): da sentire con la voce.
 
-**Richieste ad altre aree**: da riempire. Già previste: `coach:` `worst_corners` (area 9); `aids:` quattro righe nella tabella (area 11); `report:` testo del resoconto (area 6); `strategy:` regola dell'undercut (area 2); `telemetry:` inoltro nel ricevitore (area 1); `panel:` campo dell'inoltro e righe degli aiuti (area 10).
+**Richieste ad altre aree**: nessuna aperta. Agganci fatti: `core:` (`forward`, `engineer` in `RUNTIME_AREAS`), `telemetry:` (inoltro), `aids:` (due righe), `report:` (testo del resoconto), `conversation:` (scenario eval, limite schema).

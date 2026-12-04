@@ -73,3 +73,45 @@ def test_the_team_is_in_the_hint_and_misheard_haas_is_fixed():
     state = sample_race_state()
     assert "Squadre:" in hearing.hint(state, "it")
     assert hearing.fix_text("Posizioni dei piroti della ASS", None).endswith("della Haas")
+
+
+def _state_with(*names: str):
+    import dataclasses
+
+    state = sample_race_state()
+    cars = [c for c in state.cars if not c.is_player]
+    renamed = [dataclasses.replace(c, driver_name=n) for c, n in zip(cars, names, strict=False)]
+    mine = [c for c in state.cars if c.is_player]
+    return dataclasses.replace(state, cars=mine + renamed)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "capito",
+        "ok capito grazie",
+        "sai quanto manca",
+        "il pieno di benzina",
+        "dammi lo stato della gara",
+        "chi è passato davanti",
+        "gomme pilota dietro",
+        "carlo è dietro",
+    ],
+)
+def test_common_words_are_not_turned_into_drivers(text):
+    state = _state_with("Colapinto", "Sainz", "Piastri", "Verstappen", "Leclerc", "Albon")
+    assert hearing.fix_text(text, state) == text
+
+
+@pytest.mark.parametrize(
+    ("heard", "fixed"),
+    [
+        ("Colapinto", "Colapinto"),
+        ("che fa Sainz", "che fa Sainz"),
+        ("e Verstapen?", "e Verstappen?"),
+        ("Piastry davanti", "Piastri davanti"),
+    ],
+)
+def test_real_names_still_fixed(heard, fixed):
+    state = _state_with("Colapinto", "Sainz", "Piastri", "Verstappen", "Leclerc", "Albon")
+    assert hearing.fix_text(heard, state) == fixed

@@ -67,17 +67,23 @@ def _answer(kind: str, state: RaceState) -> dict[str, Any]:
 
 def talk_tool(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
     kind = args.get("which")
+    if kind == "quali":
+        from muretto.engineer.quali import status
+
+        return status(state)  # figures to answer from, in the model's own words
     if kind not in ("briefing", "debrief"):
-        return {"error": "which must be 'briefing' or 'debrief'"}
+        return {"error": "which must be 'briefing', 'debrief' or 'quali'"}
     return _answer(kind, state)
 
 
 TOOL = Tool(
     name="engineer_talk",
-    description=("Radio reads the session's briefing (before) or debrief (how it went)."),
+    description=(
+        "Radio reads the session briefing or debrief. quali: through the cut? time for another lap?"
+    ),
     parameters={
         "type": "object",
-        "properties": {"which": {"type": "string", "enum": ["briefing", "debrief"]}},
+        "properties": {"which": {"type": "string", "enum": ["briefing", "debrief", "quali"]}},
         "required": ["which"],
     },
     run=talk_tool,

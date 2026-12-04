@@ -153,3 +153,16 @@ def test_the_tools_are_offered_to_the_model(tmp_path):
 
     make(tmp_path)  # creating the module registers the tools
     assert "engineer_talk" in set(default_registry().names())
+
+
+async def test_the_qualifying_engineer_speaks_through_the_module(tmp_path):
+    from .test_quali import state_with_my_best
+
+    module, bus, events = make(tmp_path)
+    await module.start()
+    try:
+        await bus.publish(STATE_UPDATED, state_with_my_best(None))
+        await bus.publish(STATE_UPDATED, state_with_my_best(90_000))
+    finally:
+        await module.stop()
+    assert [e.type for e in events] == ["quali.cut_info", "quali.cut_out_seconds"]

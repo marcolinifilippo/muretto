@@ -104,6 +104,44 @@ variants = ["Una sosta."]
 [debrief.stops_n]
 variants = ["{count} soste."]
 
+# --- Ingegnere di qualifica (engineer/quali.py)
+
+[quali.cut_info]
+variants = ["Il taglio è {cut_time}."]
+
+[quali.cut_in]
+variants = ["Sei P{position}, dentro: il taglio è {cut_time}."]
+
+[quali.cut_out_one]
+variants = ["Sei P{position}, il taglio è {cut_time}, ti manca un decimo."]
+
+[quali.cut_out_tenths]
+variants = ["Sei P{position}, il taglio è {cut_time}, ti mancano {tenths} decimi."]
+
+[quali.cut_out_seconds]
+variants = ["Sei P{position}, il taglio è {cut_time}, ti mancano {miss_s} secondi."]
+
+[quali.now_in]
+variants = ["Sei di nuovo dentro: P{position}, il taglio è {cut_time}."]
+
+[quali.now_out_one]
+variants = ["Attenzione, sei fuori: P{position}, ti manca un decimo sul taglio, {cut_time}."]
+
+[quali.now_out_tenths]
+variants = ["Attenzione, sei fuori: P{position}, ti mancano {tenths} decimi sul taglio, {cut_time}."]
+
+[quali.now_out_seconds]
+variants = ["Attenzione, sei fuori: P{position}, ti mancano {miss_s} secondi sul taglio, {cut_time}."]
+
+[quali.launch_slow]
+variants = ["Rallenta, {driver} è a {gap_s} secondi davanti."]
+
+[quali.launch_go]
+variants = ["Via adesso, hai {seconds} secondi liberi."]
+
+[quali.launch_low_battery]
+variants = ["Pista libera per {seconds} secondi, ma la batteria è al {pct} per cento."]
+
 # --- Il testo intero, come lo dice la radio e lo scrive il report
 [briefing.session]
 variants = ["{text}"]

@@ -34,6 +34,7 @@ from muretto.core.types import (
 )
 from muretto.engineer import talk
 from muretto.engineer.losses import CornerLoss, worst_corners
+from muretto.engineer.quali import QualiEngineer
 
 if TYPE_CHECKING:
     from muretto.app import AppContext
@@ -64,6 +65,7 @@ class EngineerModule:
         self._clock = clock
         self.state: RaceState | None = None
         self.laps: list[LapTrace] = []  # the player's laps of this session
+        self.quali = QualiEngineer(clock)
         self._loop: asyncio.AbstractEventLoop | None = None
         self._briefed: int | None = None  # the session the briefing was said for
         self._task: asyncio.Task[None] | None = None
@@ -96,8 +98,15 @@ class EngineerModule:
 
     # --- bus handlers (quick, never block) ---------------------------------
 
-    def _on_state(self, state: RaceState) -> None:
+    async def _on_state(self, state: RaceState) -> None:
         self.state = state
+        try:
+            events = self.quali.update(state)
+        except Exception:
+            logger.exception("The qualifying engineer failed (further failures are logged too)")
+            return
+        for event in events:
+            await self._bus.publish(ENGINEER_EVENT, event)
 
     def _on_lap(self, trace: LapTrace) -> None:
         context = trace.context

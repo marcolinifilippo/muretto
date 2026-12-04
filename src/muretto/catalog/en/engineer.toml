@@ -102,6 +102,44 @@ variants = ["One stop."]
 [debrief.stops_n]
 variants = ["{count} stops."]
 
+# --- Qualifying engineer (engineer/quali.py)
+
+[quali.cut_info]
+variants = ["The cut is {cut_time}."]
+
+[quali.cut_in]
+variants = ["You are P{position}, through: the cut is {cut_time}."]
+
+[quali.cut_out_one]
+variants = ["You are P{position}, the cut is {cut_time}, you are one tenth short."]
+
+[quali.cut_out_tenths]
+variants = ["You are P{position}, the cut is {cut_time}, you are {tenths} tenths short."]
+
+[quali.cut_out_seconds]
+variants = ["You are P{position}, the cut is {cut_time}, you are {miss_s} seconds short."]
+
+[quali.now_in]
+variants = ["You are through again: P{position}, the cut is {cut_time}."]
+
+[quali.now_out_one]
+variants = ["Careful, you are out: P{position}, one tenth off the cut, {cut_time}."]
+
+[quali.now_out_tenths]
+variants = ["Careful, you are out: P{position}, {tenths} tenths off the cut, {cut_time}."]
+
+[quali.now_out_seconds]
+variants = ["Careful, you are out: P{position}, {miss_s} seconds off the cut, {cut_time}."]
+
+[quali.launch_slow]
+variants = ["Slow down, {driver} is {gap_s} seconds ahead."]
+
+[quali.launch_go]
+variants = ["Go now, you have {seconds} seconds of clear track."]
+
+[quali.launch_low_battery]
+variants = ["Clear track for {seconds} seconds, but the battery is at {pct} percent."]
+
 # --- The whole text, as the radio says it and the report writes it
 [briefing.session]
 variants = ["{text}"]

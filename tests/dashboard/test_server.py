@@ -115,6 +115,42 @@ async def test_port_in_use_raises_a_clear_error():
             await DashboardModule(ctx).start()
 
 
+async def test_the_map_data_and_the_cars(running, tmp_path):
+    from dataclasses import replace
+
+    from muretto.coach import tools as coach_tools
+    from muretto.coach.library import LapLibrary
+    from muretto.coach.trackmap import stable_map
+    from muretto.core.testing import sample_lap_trace
+
+    bus, module = running
+    library = LapLibrary(tmp_path)
+    lap = sample_lap_trace()
+    library.save(lap)
+    stable_map(library, lap, [lap])
+    coach_tools.latest.library = library
+    try:
+        state = sample_race_state()
+        session = replace(state.session, track_id=0, track_name="Sample circuit")
+        car = replace(state.player, world_x_m=1.0, world_z_m=2.0)
+        await bus.publish(STATE_UPDATED, replace(state, session=session, cars=(car,), player=car))
+        url = f"http://127.0.0.1:{module.port}"
+        async with aiohttp.ClientSession() as http:
+            async with http.get(url + "/api/map") as resp:
+                assert resp.status == 200
+                found = await resp.json()
+            assert len(found["layout"]["outline"]) > 2 and found["layout"]["corners"]
+            assert found["losses"] == {"lap": None, "corners": {}}
+            async with http.post(url + "/api/map", data=b"x") as resp:
+                assert resp.status == 405
+            async with http.ws_connect(url + "/ws") as ws:
+                msg = json.loads((await ws.receive(timeout=2)).data)
+        [mine] = msg["state"]["map_cars"]
+        assert (mine["x"], mine["z"], mine["role"]) == (1.0, 2.0, "me")
+    finally:
+        coach_tools.latest.library = None
+
+
 def test_lan_address_is_never_loopback():
     from muretto.dashboard.module import lan_address
 

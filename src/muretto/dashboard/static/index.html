@@ -68,6 +68,22 @@
   #radio .CRITICAL { color: var(--bad); } #radio .HIGH { color: var(--warn); }
   #plan { list-style: none; margin: 0; padding: 0; }
   #plan li { padding: 4px 0; }
+  #map-head { display: flex; justify-content: space-between; align-items: center; }
+  #map-head button { background: #0f1216; color: var(--text); border: 1px solid var(--line);
+                     border-radius: 8px; padding: 8px 14px; font: inherit; font-size: 15px; }
+  #map-box { height: min(70vh, 520px); margin-top: 8px; touch-action: manipulation; }
+  #map { width: 100%; height: 100%; display: block; }
+  #map .track { fill: none; stroke: #2c333d; stroke-linecap: round; stroke-linejoin: round; }
+  #map .corner { cursor: pointer; }
+  #map .corner text { fill: #000; font-weight: 700; text-anchor: middle; pointer-events: none; }
+  #map .corner.picked circle.mark { stroke: var(--text); stroke-width: 3; }
+  #map .car { transition: transform .2s linear; }
+  #map .car text { fill: var(--text); font-size: 12px; font-weight: 700; paint-order: stroke;
+                   stroke: var(--bg); stroke-width: 3px; }
+  #map-note { margin-top: 6px; font-size: 14px; }
+  #corner-detail { margin-top: 8px; }
+  #corner-detail:empty { display: none; }
+  #corner-detail .line { margin-top: 2px; }
   #conn { display: none; background: var(--bad); color: #000; text-align: center; padding: 8px;
           border-radius: 8px; margin-bottom: 12px; font-weight: 700; }
   #conn.show { display: block; }
@@ -126,6 +142,12 @@
     <h2>Ingegnere</h2>
     <ul id="radio"></ul>
     <div class="dim" id="radio-empty">Nessun messaggio ancora.</div>
+  </section>
+  <section class="wide" id="map-card">
+    <div id="map-head"><h2>Mappa</h2><button id="map-rotate" type="button">Ruota ⟳</button></div>
+    <div id="map-box"><svg id="map" role="img" aria-label="Mappa della pista"></svg></div>
+    <div class="dim" id="map-note"></div>
+    <div id="corner-detail"></div>
   </section>
   <section class="wide">
     <h2>Classifica</h2>
@@ -284,6 +306,248 @@ function renderRadio(items, now) {
   $("radio-empty").style.display = items.length ? "none" : "";
 }
 
+// ------------------------------------------------------------------ Mappa
+// The outline and the corners come from /api/map (asked again at every lap and while
+// there is no outline yet); the cars come with every message from the websocket.
+const SVGNS = "http://www.w3.org/2000/svg";
+const svgEl = (tag, attrs = {}, content) => {
+  const node = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  if (content !== undefined) node.textContent = content;
+  return node;
+};
+const DIRECTION = { left: "sinistra", right: "destra" };
+const KIND = { hairpin: "tornante", slow: "lenta", medium: "media", fast: "veloce",
+               almost_flat: "quasi in pieno" };
+const GEAR = ["", "prima", "seconda", "terza", "quarta", "quinta", "sesta", "settima", "ottava"];
+const AROUND = { long_straight: "un rettilineo lungo", straight: "un rettilineo", corner: "una curva" };
+const ROLE_COLOUR = { me: "#ffffff", ahead: "#ffc53d", behind: "#4c8dff", ghost: "#c77dff",
+                      other: "#6b7380" };
+
+const mapState = { layout: null, losses: { lap: null, corners: {} }, cars: [], drawn: [],
+                   lapAsked: null, askedAt: 0, track: null, picked: null, lastD: null, frozen: false,
+                   quarter: Number(localStorage.getItem("muretto.map.quarter") || 0) % 4,
+                   view: null, carNodes: new Map() };
+
+function lossColour(lost) {
+  if (!has(lost)) return "#59616c";                 // no data: grey
+  if (lost <= 0.05) return "#3ddc84";
+  if (lost <= 0.15) return "#ffd23f";
+  if (lost <= 0.30) return "#ff9f43";
+  return "#ff5c5c";
+}
+
+async function askMap() {
+  mapState.askedAt = Date.now();
+  try {
+    const r = await fetch("/api/map", { cache: "no-store" });
+    if (!r.ok) return;
+    const data = await r.json();
+    mapState.layout = data.layout;
+    mapState.losses = data.losses;
+    drawMap();
+    if (mapState.picked) showCorner(mapState.picked);
+  } catch (e) { /* the page keeps what it has */ }
+}
+
+// The points that draw the track: the stored outline, or what the car has driven so
+// far in this lap when there is no map of the track yet.
+function hasOutline() { return !!(mapState.layout && mapState.layout.outline.length > 2); }
+function trackPoints() { return hasOutline() ? mapState.layout.outline : mapState.drawn; }
+
+// Screen coordinates: z grows forward in the game, up on the screen. The first turn is
+// the one that fills the box best (the long side of the track along the long side of
+// the box); the button adds quarter turns on top of it.
+function fitView(points, width, height) {
+  let mx = 0, mz = 0;
+  for (const [x, z] of points) { mx += x; mz += z; }
+  mx /= points.length; mz /= points.length;
+  let sxx = 0, szz = 0, sxz = 0;
+  for (const [x, z] of points) {
+    sxx += (x - mx) ** 2; szz += (z - mz) ** 2; sxz += (x - mx) * (z - mz);
+  }
+  const base = 0.5 * Math.atan2(2 * sxz, sxx - szz);   // direction of the long axis
+  const pad = 36;
+  const at = (angle) => {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const proj = points.map(([x, z]) => [(x - mx) * c - (z - mz) * s, -((x - mx) * s + (z - mz) * c)]);
+    const xs = proj.map((q) => q[0]), ys = proj.map((q) => q[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const scale = Math.min((width - 2 * pad) / Math.max(x1 - x0, 1),
+                           (height - 2 * pad) / Math.max(y1 - y0, 1));
+    return { c, s, scale, midX: (x0 + x1) / 2, midY: (y0 + y1) / 2 };
+  };
+  const flat = at(-base), upright = at(-base + Math.PI / 2);
+  const auto = flat.scale >= upright.scale ? -base : -base + Math.PI / 2;
+  const f = at(auto + mapState.quarter * Math.PI / 2);
+  return {
+    scale: f.scale,
+    to: (x, z) => [
+      width / 2 + ((x - mx) * f.c - (z - mz) * f.s - f.midX) * f.scale,
+      height / 2 + (-((x - mx) * f.s + (z - mz) * f.c) - f.midY) * f.scale,
+    ],
+  };
+}
+
+function cornerText(c) {
+  const parts = [];
+  if (has(c.direction)) {
+    const gear = has(c.gear_at_apex) && GEAR[c.gear_at_apex] ? " in " + GEAR[c.gear_at_apex] : "";
+    parts.push(DIRECTION[c.direction] + gear);
+  }
+  if (has(c.kind)) parts.push(KIND[c.kind] || c.kind);
+  if (has(c.min_speed_kph)) parts.push(c.min_speed_kph + " km/h al punto più lento");
+  return parts.join(" · ");
+}
+
+function around(label, n) {
+  if (!n) return null;
+  const what = AROUND[n.what] || "qualcosa";
+  const extra = n.what === "corner" && has(n.corner) ? " (curva " + n.corner + ")" : "";
+  return label + " " + what + extra + ", " + n.metres + " m";
+}
+
+function showCorner(label) {
+  mapState.picked = label;
+  const box = $("corner-detail");
+  box.replaceChildren();
+  const c = hasOutline() && mapState.layout.corners.find((k) => k.label === label);
+  if (!c) return;
+  box.append(mk("div", "mid", "Curva " + c.label + (has(c.name) ? " · " + c.name : "")));
+  const shape = cornerText(c);
+  if (shape) box.append(mk("div", "line", shape));
+  const before = around("Prima", c.before), after = around("Dopo", c.after);
+  if (before) box.append(mk("div", "line dim", before));
+  if (after) box.append(mk("div", "line dim", after));
+  const loss = mapState.losses.corners[c.label];
+  if (loss && has(loss.lost_s)) {
+    const lost = loss.lost_s;
+    const line = mk("div", "line", lost > 0.005
+      ? "Tempo perso nell'ultimo giro: +" + lost.toFixed(2) + " s"
+      : "Nell'ultimo giro: nessun tempo perso");
+    line.style.color = lossColour(lost);
+    box.append(line);
+    if (lost > 0.05 && has(loss.advice)) box.append(mk("div", "line", "Consiglio: " + loss.advice + "."));
+  } else {
+    box.append(mk("div", "line dim", "Nessun dato dell'ultimo giro per questa curva."));
+  }
+  box.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  for (const g of document.querySelectorAll("#map .corner")) {
+    g.classList.toggle("picked", g.dataset.label === label);
+  }
+}
+
+function drawMap() {
+  const svg = $("map"), box = $("map-box");
+  const width = Math.max(box.clientWidth, 200), height = Math.max(box.clientHeight, 200);
+  const points = trackPoints();
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  svg.replaceChildren();
+  mapState.carNodes = new Map();
+  const note = $("map-note");
+  if (points.length < 3) {
+    note.textContent = "La mappa si disegna al primo giro in pista.";
+    mapState.view = null;
+    return;
+  }
+  const view = fitView(points, width, height);
+  mapState.view = view;
+  const stored = hasOutline();
+  note.textContent = stored ? "" : "Sto disegnando la pista col giro in corso.";
+  svg.append(svgEl("polyline", {
+    class: "track", "stroke-width": Math.max(8, Math.min(16, view.scale * 14)),
+    points: points.map(([x, z]) => view.to(x, z).map((v) => v.toFixed(1)).join(",")).join(" "),
+  }));
+  if (stored) {
+    const [sx, sy] = view.to(points[0][0], points[0][1]);
+    svg.append(svgEl("circle", { cx: sx, cy: sy, r: 4, fill: "var(--text)" }));
+    for (const c of mapState.layout.corners) {
+      if (!has(c.x)) continue;
+      const [x, y] = view.to(c.x, c.z);
+      const loss = mapState.losses.corners[c.label];
+      const g = svgEl("g", { class: "corner" + (mapState.picked === c.label ? " picked" : "") });
+      g.dataset.label = c.label;
+      g.append(svgEl("circle", { cx: x, cy: y, r: 20, fill: "transparent" }));
+      g.append(svgEl("circle", { class: "mark", cx: x, cy: y, r: c.label.length > 2 ? 14 : 11,
+                                  fill: lossColour(loss ? loss.lost_s : null) }));
+      g.append(svgEl("text", { x: x, y: y + 4, "font-size": c.label.length > 2 ? 10 : 12 }, c.label));
+      g.addEventListener("click", () => showCorner(c.label));
+      svg.append(g);
+    }
+  }
+  svg.append(svgEl("g", { id: "cars" }));
+  drawCars();
+}
+
+function drawCars() {
+  const view = mapState.view, layer = $("cars");
+  if (!view || !layer) return;
+  const seen = new Set();
+  // The others first, so the driver is drawn on top.
+  const order = { other: 0, ghost: 1, behind: 2, ahead: 3, me: 4 };
+  for (const car of mapState.cars.slice().sort((a, b) => order[a.role] - order[b.role])) {
+    const [x, y] = view.to(car.x, car.z);
+    seen.add(car.i);
+    let node = mapState.carNodes.get(car.i);
+    if (!node) {
+      node = svgEl("g", { class: "car" });
+      node.append(svgEl("circle", {}), svgEl("text", { x: 11, y: -8 }));
+      layer.append(node);
+      mapState.carNodes.set(car.i, node);
+    }
+    node.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    const dot = node.firstChild, label = node.lastChild;
+    dot.setAttribute("r", car.role === "me" ? 9 : car.role === "other" ? 4 : 7);
+    dot.setAttribute("fill", ROLE_COLOUR[car.role]);
+    dot.setAttribute("stroke", car.role === "me" ? "#3ddc84" : car.role === "ghost" ? "#ffffff" : "none");
+    dot.setAttribute("stroke-width", car.role === "me" ? 3 : 1.5);
+    if (car.role === "ghost") dot.setAttribute("stroke-dasharray", "3 2");
+    label.textContent = car.role === "ghost" ? "Ghost"
+      : car.role !== "me" && has(car.name) ? car.name : "";
+  }
+  for (const [i, node] of mapState.carNodes) {
+    if (!seen.has(i)) { node.remove(); mapState.carNodes.delete(i); }
+  }
+}
+
+function renderMap(st) {
+  const p = st.player, s = st.session;
+  const track = has(s.track_name) ? s.track_name : null;
+  if (track !== mapState.track) {            // another track: start again
+    mapState.track = track;
+    Object.assign(mapState, { layout: null, drawn: [], picked: null, lastD: null, frozen: false });
+    $("corner-detail").replaceChildren();
+    askMap();
+  }
+  mapState.cars = st.map_cars || [];
+  const me = mapState.cars.find((c) => c.role === "me");
+  let redraw = false;
+  if (!hasOutline() && me && has(me.d)) {
+    // No map yet: this lap draws it, one point every 10 m, until the car crosses the line.
+    if (mapState.lastD !== null && me.d < mapState.lastD - 100) mapState.frozen = true;
+    mapState.lastD = me.d;
+    const last = mapState.drawn[mapState.drawn.length - 1];
+    if (!mapState.frozen && (!last || Math.hypot(me.x - last[0], me.z - last[1]) > 10)) {
+      mapState.drawn.push([me.x, me.z]);
+      redraw = true;
+    }
+  }
+  if (has(p.current_lap) && p.current_lap !== mapState.lapAsked) {
+    mapState.lapAsked = p.current_lap;
+    askMap();
+  } else if (!hasOutline() && Date.now() - mapState.askedAt > 10000) {
+    askMap();
+  }
+  if (redraw || !mapState.view) drawMap(); else drawCars();
+}
+
+$("map-rotate").addEventListener("click", () => {
+  mapState.quarter = (mapState.quarter + 1) % 4;
+  localStorage.setItem("muretto.map.quarter", String(mapState.quarter));
+  drawMap();
+});
+new ResizeObserver(() => drawMap()).observe($("map-box"));
+
 function render(msg) {
   setLink("link-telemetry", msg.links.telemetry);
   setLink("link-model", msg.links.model);
@@ -305,6 +569,7 @@ function render(msg) {
   renderWeather(s);
   renderBanner(s);
   renderStandings(st.standings);
+  renderMap(st);
 }
 
 // Connection: reconnect by itself with a growing pause, so a restart of muretto

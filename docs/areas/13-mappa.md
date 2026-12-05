@@ -53,7 +53,7 @@ Uso:
 - **Eval**: domande nei casi di `muretto ask eval`, compresa "Qual è curva 6?" a Shanghai (risposta: sinistra, seconda, sul tornante o sul rettilineo prima della destra lunga; il caso controlla che i campi dello strumento siano nella risposta e che non ci siano forme inventate).
 - **Fatto quando**: a Shanghai la curva 6 esce come sinistra in seconda a ~92 km/h; frasi corte e lunghe in italiano e inglese; i cinque strumenti che nominano curve hanno gli stessi campi; casi eval aggiunti (non eseguibili senza chiave: lo si dice).
 
-## Punto 4 — Minimappa dal vivo nel pannello (dopo la prova)
+## Punto 4 — Minimappa dal vivo nel pannello
 
 Scheda "In pista" del pannello, comoda sul telefono, SVG o canvas, niente librerie pesanti.
 
@@ -61,7 +61,7 @@ Scheda "In pista" del pannello, comoda sul telefono, SVG o canvas, niente librer
 - Il numero di ogni curva all'apice.
 - Auto dal vivo dal pacchetto Motion (~10 aggiornamenti al secondo sul websocket della dashboard): il pilota in evidenza, auto davanti e dietro col nome, le altre come punti, il fantasma della prova a tempo con un colore suo.
 - Curve colorate per il tempo perso nell'ultimo giro; un tocco su una curva mostra com'è (punto 3), quanto si è perso e il consiglio.
-- Dettagli (formato dei messaggi, rate limit, come si ferma il disegno senza dati) si fissano all'inizio del punto 4 e vanno nel Registro.
+- Dettagli scelti (messaggi, frequenza, rotazione, giro senza mappa): nel Registro, sezione "Punto 4".
 
 ## Dati di prova
 
@@ -80,13 +80,21 @@ I punti 1-4 chiusi, ognuno col suo "Fatto quando", test e `ruff` verdi, CI verde
 
 ## Registro
 
-**Fatto** (5 dicembre 2026): scheda e piano, punti 1, 2 e 3 scritti e provati con test e sui giri veri di `laps/`. Worktree `.claude/worktrees/area-13-mappa`, ramo `area/13-mappa` da `main` (PR 29 area 12 già unita). **Il punto 4 (minimappa) non è iniziato: si fa dopo la prova a tempo a Shanghai.**
+**Fatto** (5 dicembre 2026): scheda e piano, punti 1, 2 e 3 scritti e provati con test e sui giri veri di `laps/`. Worktree `.claude/worktrees/area-13-mappa`, ramo `area/13-mappa` da `main` (PR 29 area 12 già unita). **Il punto 4 (minimappa) è fatto e provato nel browser con auto finte su Shanghai; non su una partita vera.** Filippo non ha avuto tempo per la prova a tempo, quindi i punti 1-4 vanno insieme.
 
 - **Punto 1, mappa stabile** (`coach/trackmap.py`): `laps/<pista>/corners.json`, formato in `docs/formats/corners.md`. `stable_map(library, giro, giri)` la legge o la fa e la salva; la usano `SessionCoach` (coach, strumenti, radio, report), `engineer/losses.py` (briefing e resoconto) e i comandi `muretto coach review|tyres|energy|setup` (questi senza scrivere). Si ricalcola solo senza mappa, a formato o lunghezza cambiati, o se cambia il riferimento; lo dice nel log (`Corner map of ...: built from ... (reference changed), N corners`). Comando `muretto coach corners PISTA [--fresh]`. Con `laps/shanghai/` copiata e il fantasma come riferimento: 16 curve, e dal miglior giro del pilota escono meno curve (8) ma con gli stessi numeri ufficiali nelle stesse zone (2, 6, 8, 11-12, 14-15, 16), vedi sotto.
 - **Punto 2, numeri ufficiali**: `coach/data/corners.json` con le 24 piste del gioco da TracingInsights (Apache-2.0, `<GP>/Race/corners.json`); aggiornati `THIRD_PARTY_NOTICES.md` e `docs/SOURCES.md`. I tracciati al contrario (id 39-41 del gioco, non in `TRACKS`) non hanno nome di pista: ordine 1, 2, 3. Le curve senza numero ufficiale prendono la lettera ("6b", poi "6c"): prima potevano avere lo stesso "6b" due volte. Lunghezze: quelle ufficiali; le lunghezze del gioco stanno entro lo 0,5% (Messico: il gioco dice 4525 m, noi 4304, e le curve cadono bene lo stesso con la scala).
 - **Punto 3, curve a parole** (`coach/shape.py`): per ogni curva direzione (sterzo al punto più lento), marcia (la più bassa entro 10 m), tipo, cosa c'è prima e dopo, nome. Radio: `corner_shape` ("left_2") nei dati degli eventi del coach; `radio/module.py` lo trasforma, con `[terms.shape]` del catalogo, in "Alla 6, la sinistra in seconda, freni 12 metri prima". Strumento `corner_info` (e `coach_corner_detail`, `coach_lap_losses`, `coach_tyres`, `coach_energy`, `engineer_talk`) con gli stessi campi (`shape.fields`). Il prompt dice di non descrivere mai la forma di una curva senza strumento. Eval: quattro casi nuovi con lo scenario `shanghai` ("Qual è curva 6?" a Shanghai, 11, 14, 20).
+- **Punto 4, minimappa** (`coach/minimap.py`, `dashboard/`): la scheda "In pista" del pannello mostra la pagina della dashboard (`/live`), che ora ha la sezione "Mappa" (SVG, nessuna libreria). Dati:
+  - `GET /api/map` (sola lettura): `{"layout": {...}|null, "losses": {...}}`. `layout` ha `track`, `length_m`, `outline` (punti `[x, z]` ogni 10 m del giro da cui è nata la mappa del punto 1: il riferimento, il miglior giro o il primo) e `corners` (per ogni curva `label`, `apex_m`, `x`, `z` e tutti i campi di `shape.fields`: direzione, marcia, tipo, prima e dopo, nome). `losses` ha `lap` e, per etichetta di curva, `lost_s`, `cause` e `advice` (la causa a parole, nella lingua del pilota, dal catalogo). La pagina lo richiede a ogni giro e ogni 10 s finché non c'è un tracciato; il server rilegge `corners.json` solo se il file cambia.
+  - Websocket `/ws`: `state.map_cars` a ogni stato, una voce per auto con posizione nota: `i` (indice), `x`, `z`, `role` (`me`, `ahead`, `behind`, `ghost`, `other`), `pos`, `name` (solo per me, davanti e dietro), `d` (distanza di giro). In prova a tempo l'altra auto è il fantasma.
+  - **Core**: `CarState.world_x_m` e `world_z_m` dal pacchetto Motion (commit `core:`, `docs/CONTRACTS.md`); `telemetry/state.py` li riempie. `None` finché Motion non arriva.
+  - Pagina: la rotazione automatica porta il lato lungo della pista sul lato lungo dello schermo (telefono in piedi = pista in piedi); "Ruota" aggiunge quarti di giro e lo ricorda in `localStorage`. Numero in ogni apice; colore per il tempo perso nell'ultimo giro (grigio senza dato, verde fino a 0,05 s, giallo 0,15, arancio 0,30, rosso oltre); un tocco su una curva mostra forma, prima/dopo, tempo perso e consiglio. Pilota bianco col bordo verde, davanti giallo, dietro blu, fantasma viola tratteggiato, gli altri punti grigi; le auto scivolano tra un aggiornamento e l'altro.
+  - Senza mappa della pista la pagina disegna il giro in corso (un punto ogni 10 m) e si ferma quando la distanza di giro riparte da zero; al primo giro chiuso il coach salva la mappa e la pagina passa al disegno vero.
+  - **Frequenza**: la mappa aggiorna alla frequenza degli stati (`[telemetry] publish_hz`, 5 per default), non a 10: il disegno non cambia con la frequenza ma le auto sono meno fluide. Per 10 al secondo basta `publish_hz = 10` (pesa su tutti i moduli che ascoltano lo stato, perciò non l'ho cambiato).
+  - **Provato**: test (`tests/coach/test_minimap.py`, `tests/dashboard/test_server.py`, `tests/telemetry/test_state.py`) e, nel browser, la pagina con le laps vere di Shanghai e 12 auto finte: telefono (375x812) e schermo largo, tocco su una curva, colori del tempo perso (simulati nella pagina), disegno del primo giro. **Non provato**: una partita vera con Motion, il fantasma vero della prova a tempo (non so ancora se la Xbox lo manda nei pacchetti come auto a sé: il codice lo cerca come unica altra auto), telefono vero in rete locale, Windows.
 - **Verifica dei numeri sui giri veri** (laps/ del 3-4/12): le tabelle sono sotto. A Shanghai la 6 ufficiale è il tornante a destra in prima (81 km/h) dopo un rettilineo di 465 m; la sinistra in seconda a ~92 km/h che il coach chiamava 6 è la **11-12**.
-- **Verifica**: `uv run pytest` (1853 test), `uv run ruff check .`, `uv run ruff format --check .`. **Non provato**: radio e voce vere, `muretto ask eval` (serve la chiave: i quattro casi nuovi non sono stati eseguiti), Windows (CI), una prova a tempo vera con la mappa nuova.
+- **Verifica**: `uv run pytest` (tutti verdi, vedi il conteggio nella PR), `uv run ruff check .`, `uv run ruff format --check .`. **Non provato**: radio e voce vere, `muretto ask eval` (serve la chiave: i quattro casi nuovi non sono stati eseguiti), Windows (CI), una prova a tempo vera con la mappa nuova.
 
 #### Tabelle numero / distanza / velocità minima / direzione
 
@@ -169,12 +177,13 @@ Numeri ufficiali senza una curva trovata (presi in pieno, sotto i 20 km/h di cal
 
 **Da fare**:
 
-1. Filippo prova una prova a tempo a Shanghai (vedi sotto cosa guardare).
+1. Filippo prova una prova a tempo a Shanghai (vedi sotto cosa guardare), con la minimappa aperta nel pannello.
 2. Eseguire `muretto ask eval --all` con la chiave di prova: casi "Qual è curva 6?" e gli altri tre.
-3. Punto 4: minimappa dal vivo nel pannello (formato dei messaggi, frequenza, rotazione).
+3. Se il fantasma non si vede, guardare come la Xbox lo manda (indice dell'auto e Motion) e correggere `coach/minimap.py::cars`.
+4. Valutare `publish_hz = 10` per auto più fluide.
 
-**Cosa provare a Shanghai**: lanciare `muretto run` e fare 2-3 giri in prova a tempo. Nel log, una sola riga `Corner map of shanghai: built from ...` e nessuna altra nei giri dopo. `uv run muretto coach corners shanghai` deve dare 15-16 curve con i numeri della tabella. A voce: "Qual è curva 6?" deve dire destra, prima marcia, tornante, dopo il rettilineo (non una forma inventata); "Qual è curva 11?" la sinistra in seconda. Il consiglio a fine giro deve dire "Alla 6, la destra in prima, ...".
+**Cosa provare a Shanghai**: lanciare `muretto run` e fare 2-3 giri in prova a tempo. Nel log, una sola riga `Corner map of shanghai: built from ...` e nessuna altra nei giri dopo. `uv run muretto coach corners shanghai` deve dare 15-16 curve con i numeri della tabella. A voce: "Qual è curva 6?" deve dire destra, prima marcia, tornante, dopo il rettilineo (non una forma inventata); "Qual è curva 11?" la sinistra in seconda. Il consiglio a fine giro deve dire "Alla 6, la destra in prima, ...". Nel pannello, scheda "In pista": la pista col numero di ogni curva, il pilota in bianco, il fantasma viola; dopo un giro le curve si colorano e un tocco sulla 6 dice "destra in prima, tornante".
 
 **Dubbi aperti**: le decisioni aperte qui sopra.
 
-**Richieste ad altre aree**: nessuna aperta. Agganci fatti fuori da `coach/`: `radio:` (`corner_shape` nelle frasi), `conversation:` (prompt, scenario e casi eval, limite dello schema degli strumenti 5500), `engineer:` (curve con la forma).
+**Richieste ad altre aree**: nessuna aperta. Agganci fatti fuori da `coach/`: `radio:` (`corner_shape` nelle frasi), `conversation:` (prompt, scenario e casi eval, limite dello schema degli strumenti 5500), `engineer:` (curve con la forma), `core:` e `telemetry:` (posizione delle auto da Motion), `dashboard:` (sezione Mappa, `/api/map`).

@@ -307,8 +307,10 @@ function renderRadio(items, now) {
 }
 
 // ------------------------------------------------------------------ Mappa
-// The outline and the corners come from /api/map (asked again at every lap and while
-// there is no outline yet); the cars come with every message from the websocket.
+// The outline and the corners come from /api/map, once per track: the drawing is never
+// made again. Every car, and the number of every corner, is put on the outline from its lap
+// distance (distance / length of the lap). At each lap only the colours of the corners are
+// asked again (/api/map?layout=0); the cars come with every message from the websocket.
 const SVGNS = "http://www.w3.org/2000/svg";
 const svgEl = (tag, attrs = {}, content) => {
   const node = document.createElementNS(SVGNS, tag);
@@ -339,21 +341,50 @@ function lossColour(lost) {
 
 async function askMap() {
   mapState.askedAt = Date.now();
+  // The layout is asked for until there is an outline with its corners; then only the losses.
+  const wantLayout = !hasOutline() || mapState.layout.corners.length === 0;
   try {
-    const r = await fetch("/api/map", { cache: "no-store" });
+    const r = await fetch("/api/map" + (wantLayout ? "" : "?layout=0"), { cache: "no-store" });
     if (!r.ok) return;
     const data = await r.json();
-    mapState.layout = data.layout;
     mapState.losses = data.losses;
-    drawMap();
+    const layout = data.layout;
+    if (layout && layout.outline.length > 2) {
+      if (!hasOutline()) {                       // the first time: draw it, for good
+        mapState.layout = layout;
+        drawMap();
+      } else if (mapState.layout.corners.length === 0 && layout.corners.length > 0) {
+        mapState.layout.corners = layout.corners; // the corner map came: add the numbers only
+        drawCorners();
+      }
+    }
+    updateCornerColours();
     if (mapState.picked) showCorner(mapState.picked);
   } catch (e) { /* the page keeps what it has */ }
 }
 
-// The points that draw the track: the stored outline, or what the car has driven so
-// far in this lap when there is no map of the track yet.
+// The points that draw the track: the stored outline (closed), or what the car has driven
+// so far in this lap when the track has none.
 function hasOutline() { return !!(mapState.layout && mapState.layout.outline.length > 2); }
-function trackPoints() { return hasOutline() ? mapState.layout.outline : mapState.drawn; }
+function trackPoints() {
+  if (!hasOutline()) return mapState.drawn;
+  const o = mapState.layout.outline;
+  return o.concat([o[0]]);
+}
+
+// Where a car is, in the coordinates of the outline: from its lap distance on the outline,
+// or, on a track with no outline, from the x, z of the game (z turned, so that it is the
+// real track and not its mirror image).
+function carPlace(car) {
+  if (hasOutline() && has(car.d) && mapState.layout.length_m > 0) {
+    const o = mapState.layout.outline, n = o.length;
+    const pos = (((car.d / mapState.layout.length_m) % 1) + 1) % 1 * n;
+    const i = Math.floor(pos) % n, t = pos - Math.floor(pos);
+    const a = o[i], b = o[(i + 1) % n];
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  }
+  return has(car.x) && has(car.z) ? [car.x, -car.z] : null;
+}
 
 // Screen coordinates: z grows forward in the game, up on the screen. The first turn is
 // the one that fills the box best (the long side of the track along the long side of
@@ -446,7 +477,7 @@ function drawMap() {
   mapState.carNodes = new Map();
   const note = $("map-note");
   if (points.length < 3) {
-    note.textContent = "La mappa si disegna al primo giro in pista.";
+    note.textContent = "Mappa in arrivo: per questa pista si disegna al primo giro in pista.";
     mapState.view = null;
     return;
   }
@@ -461,22 +492,40 @@ function drawMap() {
   if (stored) {
     const [sx, sy] = view.to(points[0][0], points[0][1]);
     svg.append(svgEl("circle", { cx: sx, cy: sy, r: 4, fill: "var(--text)" }));
-    for (const c of mapState.layout.corners) {
-      if (!has(c.x)) continue;
-      const [x, y] = view.to(c.x, c.z);
-      const loss = mapState.losses.corners[c.label];
-      const g = svgEl("g", { class: "corner" + (mapState.picked === c.label ? " picked" : "") });
-      g.dataset.label = c.label;
-      g.append(svgEl("circle", { cx: x, cy: y, r: 20, fill: "transparent" }));
-      g.append(svgEl("circle", { class: "mark", cx: x, cy: y, r: c.label.length > 2 ? 14 : 11,
-                                  fill: lossColour(loss ? loss.lost_s : null) }));
-      g.append(svgEl("text", { x: x, y: y + 4, "font-size": c.label.length > 2 ? 10 : 12 }, c.label));
-      g.addEventListener("click", () => showCorner(c.label));
-      svg.append(g);
-    }
   }
+  svg.append(svgEl("g", { id: "corners" }));
+  drawCorners();
   svg.append(svgEl("g", { id: "cars" }));
   drawCars();
+}
+
+// The numbers of the corners, on the outline, at the distance of their apex.
+function drawCorners() {
+  const view = mapState.view, layer = $("corners");
+  if (!view || !layer) return;
+  layer.replaceChildren();
+  if (!hasOutline()) return;
+  for (const c of mapState.layout.corners) {
+    if (!has(c.x)) continue;
+    const [x, y] = view.to(c.x, c.z);
+    const loss = mapState.losses.corners[c.label];
+    const g = svgEl("g", { class: "corner" + (mapState.picked === c.label ? " picked" : "") });
+    g.dataset.label = c.label;
+    g.append(svgEl("circle", { cx: x, cy: y, r: 20, fill: "transparent" }));
+    g.append(svgEl("circle", { class: "mark", cx: x, cy: y, r: c.label.length > 2 ? 14 : 11,
+                                fill: lossColour(loss ? loss.lost_s : null) }));
+    g.append(svgEl("text", { x: x, y: y + 4, "font-size": c.label.length > 2 ? 10 : 12 }, c.label));
+    g.addEventListener("click", () => showCorner(c.label));
+    layer.append(g);
+  }
+}
+
+// At the end of a lap only the colours change: nothing is drawn again.
+function updateCornerColours() {
+  for (const g of document.querySelectorAll("#map .corner")) {
+    const loss = mapState.losses.corners[g.dataset.label];
+    g.querySelector(".mark").setAttribute("fill", lossColour(loss ? loss.lost_s : null));
+  }
 }
 
 function drawCars() {
@@ -486,7 +535,9 @@ function drawCars() {
   // The others first, so the driver is drawn on top.
   const order = { other: 0, ghost: 1, behind: 2, ahead: 3, me: 4 };
   for (const car of mapState.cars.slice().sort((a, b) => order[a.role] - order[b.role])) {
-    const [x, y] = view.to(car.x, car.z);
+    const place = carPlace(car);
+    if (!place) continue;
+    const [x, y] = view.to(place[0], place[1]);
     seen.add(car.i);
     let node = mapState.carNodes.get(car.i);
     if (!node) {
@@ -527,8 +578,8 @@ function renderMap(st) {
     if (mapState.lastD !== null && me.d < mapState.lastD - 100) mapState.frozen = true;
     mapState.lastD = me.d;
     const last = mapState.drawn[mapState.drawn.length - 1];
-    if (!mapState.frozen && (!last || Math.hypot(me.x - last[0], me.z - last[1]) > 10)) {
-      mapState.drawn.push([me.x, me.z]);
+    if (!mapState.frozen && has(me.x) && (!last || Math.hypot(me.x - last[0], -me.z - last[1]) > 10)) {
+      mapState.drawn.push([me.x, -me.z]);
       redraw = true;
     }
   }

@@ -155,15 +155,17 @@ class DashboardModule:
             self._cause_words = dict(Catalog.load().terms(self._lang, "cause"))
         return self._cause_words
 
-    def map_data(self) -> dict[str, Any]:
+    def map_data(self, with_layout: bool = True) -> dict[str, Any]:
         """The outline and corners of the track of the session, and what the last lap cost
-        in each corner. Rarely changes: the page asks again when ``map_key`` changes."""
+        in each corner. The page asks for the layout once; at each lap it asks only for the
+        losses (``with_layout`` false), because the drawing never changes."""
         state = self.data.state
         session = None if state is None else state.session
         found = minimap.layout(
             coach_tools.latest.library,
             None if session is None else session.track_name,
             None if session is None else session.track_id,
+            None if session is None else session.track_length_m,
         )
         comparison = coach_tools.latest.comparison
         if found is not None and comparison is not None:
@@ -171,13 +173,17 @@ class DashboardModule:
             if name is not None and comparison.lap.context.track_name != name:
                 comparison = None  # the last lap is from another track
         causes = self._causes()
-        return {"layout": found, "losses": minimap.losses(comparison, causes)}
+        return {
+            "layout": found if with_layout else None,
+            "losses": minimap.losses(comparison, causes),
+        }
 
     async def _api_map(self, request: web.Request) -> web.Response:
         from aiohttp import web
 
         return web.Response(
-            text=json.dumps(self.map_data(), allow_nan=False), content_type="application/json"
+            text=json.dumps(self.map_data(request.query.get("layout") != "0"), allow_nan=False),
+            content_type="application/json",
         )
 
     async def _websocket(self, request: web.Request) -> web.StreamResponse:

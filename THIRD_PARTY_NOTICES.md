@@ -258,3 +258,30 @@ Files: src/muretto/coach/data/corners.json (corner numbers and their distance fr
    See the License for the specific language governing permissions and
    limitations under the License.
 ```
+
+## f1-circuits — https://github.com/bacinger/f1-circuits
+Author: Tomislav Bacinger
+License: MIT
+Files: src/muretto/coach/data/outlines/*.json (the line of each of the 24 tracks of the game and of the three reversed layouts, from `circuits/<id>.geojson`; modified: projected from longitude and latitude to metres, started at the start line and run in the direction of the lap, and resampled to 400 points by lap distance, with the stretches of the line matched to the game's metres, by `tools/build_outlines.py`; the reversed layouts are the same line run the other way). The repository states that its initial circuit data comes from a public Google My Maps map and that its altitude data comes from Formula 1 and Wikipedia pages; it licenses its own files under the MIT license below.
+
+```
+Copyright (c) 2019-2025 Tomislav Bacinger
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

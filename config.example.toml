@@ -221,6 +221,24 @@ progressive = false
 # car, red flag, tyres at the limit) always come through. Practice counts as
 # qualifying, sprint and unknown sessions as race. Changes from the panel apply at once.
 
+[aids]
+# Braking beeps: before each braking point, three beeps half a second apart; the third
+# starts exactly where the reference lap starts braking. Turn them on per session type in
+# [aids.braking_beeps] below. The beeps come before any sentence of the engineer.
+
+# Fine tuning of when the sound reaches your ears, in seconds. Muretto adds the delay of
+# the audio output it can measure; what the headphones, the voice channel or the console
+# add it cannot. Use the calibration on the panel: positive makes the beeps earlier.
+beep_lead_s = 0.0
+# Time between two beeps, in seconds.
+beep_interval_s = 0.5
+# "all": every corner; "worst": the corners where you lost most in the last laps (5 at most).
+beep_corners = "all"
+# Where the braking point comes from in qualifying and race: "session", the best pass of the
+# other cars corner by corner (as the coach does), or "best", your own best lap.
+# In a time trial it is always the reference of the track.
+reference_for_beeps = "session"
+
 [aids.coach]
 # Coach advice at the end of a lap.
 time_trial = "auto"
@@ -266,6 +284,14 @@ race = "off"
 time_trial = "off"
 qualifying = "off"
 race = "auto"
+
+[aids.braking_beeps]
+# The countdown of beeps before the braking points, from the reference lap of the track.
+# "auto" is on, "off" is off. They need a reference: a time trial reference or lap saved
+# for the track, or, in qualifying and race, the second lap on. Off until you turn them on.
+time_trial = "off"
+qualifying = "off"
+race = "off"
 
 [panel]
 # The management page opened by "muretto panel": start and stop muretto, change

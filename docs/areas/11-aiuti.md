@@ -160,7 +160,7 @@ Le quattro fasi chiuse, ciascuna con "Fatto quando" soddisfatto, CI verde su mac
 1. **UDP Action dei cartelli** (fase C): 5 invece della 2, che è già "ripeti".
 2. **`CRITICAL` sempre ammessi** anche con aiuto spento (fase A): proposto sì.
 3. **Prove libere** nella colonna della qualifica (fase A): proposto sì.
-4. **Canale più veloce della posizione** per i bip (fase B): si decide dopo la misura del campionamento a 5 Hz.
+4. **Canale più veloce della posizione** per i bip (fase B): **chiusa il 5 dicembre**, non serve: vedi Registro, fase B.
 5. **Fonte dei cartelli** (fase C): da cercare e proporre prima.
 
 ## Registro
@@ -183,3 +183,25 @@ Le quattro fasi chiuse, ciascuna con "Fatto quando" soddisfatto, CI verde su mac
 **Dubbi aperti**: le decisioni aperte qui sopra.
 
 **Richieste ad altre aree**: aggancio nella radio (area 3) per policy e precedenza dei bip; per il pannello (area 10) una vista per la tabella degli aiuti e il comando `reload`; campi `ers_deployed_lap_mj` e `ers_harvested_lap_mj` in `CarState` (`core:`, fase D).
+
+### Fase B — bip di frenata (5 dicembre 2026)
+
+**Fatto** (scritto e provato con test; **non provato dal vivo**, né con voce, né con Discord, né su Windows):
+
+- **Misura del campionamento** (decisione 4). Sulle prove a tempo del 2/12 (`20261202-141426`, `20261202-222907`): il gioco manda LapData ogni 50 ms; con `state.updated` a 5 Hz e velocità costante dall'ultimo stato, il punto di frenata si prevede a 0,2 m di mediana (90° percentile 2,2 m) nell'istante del terzo bip, 1,3 m a 0,5 s prima e 3 m a 1 s prima. Con 20 Hz cambia pochissimo (0,17 m e 2,2 m): l'errore viene dal pilota che alza o accelera, non dal campionamento. **Si resta a 5 Hz, nessuna modifica `core:`.** Script: non nel repo, ripetibile con `Parser` e `read_recording`.
+- `src/muretto/aids/brakepoints.py`: punti di frenata dal riferimento (`CornerResult.reference.brake_point_m` del coach, stessa soglia `BRAKE_ON` di `brake_m`), oppure dalla libreria (`from_library`: riferimento scelto, poi il miglior giro proprio). `WorstCorners`: le curve dove si è perso di più negli ultimi 5 giri (al massimo 5).
+- `src/muretto/aids/beeps.py`: pianificatore puro. Tre bip a `beep_interval_s` (0,5 s) l'uno dall'altro **in tempo**, il terzo `delay_s` prima del punto, dove `delay_s` = ritardo dell'uscita + `beep_lead_s`. Una curva troppo vicina alla precedente non ha il conto alla rovescia. Un bip in ritardo di oltre 80 ms si scarta. Su un giro vero (Monaco, ghost 1:12.662) a 5 Hz il terzo bip cade a 0,7 m di mediana e 4 m al massimo dal punto.
+- `aids/module.py`: segue la posizione dello stato, pianifica a ogni stato, un task suona i bip a tempo. Riferimento: prova a tempo = libreria all'inizio, poi quello che il coach confronta; qualifica e gara = il confronto del coach (dal secondo giro) con `reference_for_beeps = "session"`, oppure il miglior giro proprio dalla libreria con `"best"`. Niente bip in corsia box, sotto 40 km/h, con una mappa di un'altra pista, o con stato più vecchio di 0,6 s. `beep_corners = "worst"` senza dati ancora usa tutte le curve (scelta mia, vedi Dubbi).
+- Config: `[aids.braking_beeps]` (`auto` = acceso, `off`; **predefinito spento ovunque** finché non si calibra), `[aids] beep_lead_s`, `beep_interval_s`, `beep_corners`, `reference_for_beeps`. Valori sbagliati = errore di config chiaro.
+- Radio (`radio:`): prima di far partire una frase chiede ad `aids` se c'è un conto alla rovescia nei secondi che la frase dura (+0,3 s): se sì, aspetta (e scade con `valid_for_s`). `CRITICAL` non aspetta. Un bip ferma la frase in corso (`stop()`), suona, e la frase torna in coda e riparte se non era quasi finita. Un'uscita con `latency_s()` dice il suo ritardo; `LocalOutput` lo misura (tempo di apertura dello stream + latenza di PortAudio) all'avvio e a ogni clip.
+- Pannello (`panel:`): riga "Bip di frenata" (Acceso/Spento) nella tabella, sezione con le impostazioni, cursore della correzione in ms (-300…+300), pulsanti "Avvia la prova di calibrazione" e "Ferma la prova". La prova: con `run` acceso, i bip contano alla rovescia verso il traguardo a ogni giro, in qualsiasi sessione; il pilota passa dalla linea a velocità costante e sposta il cursore finché il terzo bip coincide. Il comando passa dalla riga `calibrate on|off` sullo stdin del launcher, come `reload`.
+- Verifica: `uv run pytest` (1830 test verdi), `uv run ruff check .`, `uv run ruff format --check .`.
+
+**Non fatto**:
+
+- **Ritardo di Discord**: `DiscordOutput` non ha `latency_s()`, quindi con Discord il ritardo misurato è 0 e conta solo il cursore. Lo avevo previsto (un fotogramma da 20 ms più mezzo RTT del canale vocale) ma la modifica toccava `discord/` e non l'ho fatta senza il tuo via. Il percorso fino alle cuffie della Xbox non si misura da software in nessun caso.
+- Il tono dei bip (880 Hz due volte, 1320 Hz più lungo il terzo) è una mia scelta, da sentire.
+
+**Da provare dal vivo** (Filippo): accendere `braking_beeps` in prova a tempo dal pannello, prova a tempo a Monaco o Spa con un riferimento in `laps/`; fare la prova di calibrazione sul traguardo con l'uscita locale e poi con Discord; controllare che tre bip precedano la frenata e il terzo cada dove si inizia a frenare; una frase lunga in coda con frenata vicina deve aspettare.
+
+**Dubbi aperti**: (1) `worst` senza dati usa tutte le curve: ti va bene o preferisci silenzio? (2) il ritardo di Discord: ok toccare `discord/` per `latency_s()`? (3) un bip taglia anche una frase `CRITICAL` già in corso (che riparte se valida): confermato nel piano, da sentire. (4) la calibrazione usa il traguardo: a velocità di gara è difficile giudicare, meglio un giro a 100-150 km/h.

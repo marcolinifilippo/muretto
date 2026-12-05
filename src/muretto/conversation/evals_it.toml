@@ -13,6 +13,9 @@
 #           made-up lap: turn 1 braked 20 m early with the front right locked), engineer (the
 #           race engineer's tools answer from the state; the talk itself goes on the radio),
 #           quali (Q1, 20 cars, 4 minutes left, the player P17 in the pits, 3 tenths from the cut).
+#           shanghai (corner_info answers from five corners of Shanghai as measured on 4/12/2026: turn 6
+#           is the right hairpin in first gear, 81 km/h, after a 465 m straight; turn 11-12 is the
+#           left in second gear at 94 km/h)
 # tools:    tools the model must have called ("a|b": either one).
 # smoke:    in the short run, the default of "muretto ask eval" (--all runs every case).
 # radio:    the radio command it must send (repeat, mute, unmute, less, more); it then
@@ -459,6 +462,36 @@ smoke = true
 tools = ["coach_lap_losses|coach_corner_detail"]
 # Alone, with no earlier question: it was answered with nothing at all.
 contains = [["leclerc", "migliore", "riferimento", "verstappen"]]
+
+# --- Corners in words (area 13, 5/12/2026): the shape comes from corner_info, never from the model.
+
+[[case]]
+question = "Qual è curva 6?"
+scenario = "shanghai"
+tools = ["corner_info"]
+# It was answered four times with "a right-hander with a left exit": invented.
+contains = [["destra"], ["tornante", "prima", "81", "465"]]
+absent = ["sinistra con uscita", "uscita a sinistra"]
+
+[[case]]
+question = "Dov'è la curva 11?"
+scenario = "shanghai"
+tools = ["corner_info"]
+contains = [["sinistra"], ["seconda", "94"]]
+absent = ["destra in"]
+
+[[case]]
+question = "Com'è fatta la curva 14?"
+scenario = "shanghai"
+tools = ["corner_info"]
+contains = [["tornante"], ["rettilineo"]]
+
+[[case]]
+question = "Com'è fatta la curva 20?"
+scenario = "shanghai"
+tools = ["corner_info"]
+# There is no turn 20 on the map: nothing is described.
+absent = ["destra", "sinistra", "tornante", "chicane"]
 
 # --- The questions of the races of 3/12/2026 (Losail and Abu Dhabi) ----------------------
 

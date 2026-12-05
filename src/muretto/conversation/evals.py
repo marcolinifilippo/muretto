@@ -96,6 +96,13 @@ def scenario(name: str) -> RaceState | None:
     if name == "coach":
         _coach_sample()
         return sample_race_state()
+    if name == "shanghai":
+        from muretto.coach.tools import use_shanghai
+
+        use_shanghai()
+        state = sample_race_state()
+        session = dataclasses.replace(state.session, track_id=2, track_name="Shanghai")
+        return dataclasses.replace(state, session=session)
     if name == "quali":
         _engineer_sample()
         return _quali_state()

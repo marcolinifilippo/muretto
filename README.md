@@ -43,6 +43,7 @@ On Windows muretto lowers its own process priority (`[system] low_priority`), do
 | `muretto ask QUESTION` | Asks the engineer a written question, on a sample race |
 | `muretto ask eval` | Runs the test questions and checks the answers |
 | `muretto coach laps` | Lists the saved laps, by track |
+| `muretto coach corners TRACK` | The corner map of a track (official numbers, speed, how each corner is made); `--fresh` shows what a rebuilt map would be |
 | `muretto coach extract FILE` | Saves the laps of a recorded session in the lap library |
 | `muretto coach reference set LAP` | Makes a lap the one the coach compares you with on that track |
 | `muretto coach reference set --ghost RECORDING` | Same, with the fastest time trial ghost lap of a recording |

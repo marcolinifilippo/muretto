@@ -134,6 +134,7 @@ class CoachModule:
         self.library = library_from(self.config)
         self.keeper = LapKeeper(self.library, self.config.save_other_cars)
         self.coach = SessionCoach(self.library, progressive=self.config.progressive)
+        coach_tools.latest.library = self.library  # where `corner_info` finds the corner map
         self._failures = 0
         self._told_reference: tuple | None = None  # the reference last said on the radio
         self._told_why: str | None = None  # the reason last logged for a lap not compared

@@ -14,8 +14,10 @@ from dataclasses import dataclass
 
 from muretto.coach.analysis import track_map
 from muretto.coach.compare import tract_time
+from muretto.coach.corners import Corner
 from muretto.coach.library import LapLibrary
 from muretto.coach.reference import clean
+from muretto.coach.shape import fields
 from muretto.coach.trackmap import stable_map
 from muretto.core.types import LapTrace
 
@@ -28,6 +30,7 @@ class CornerLoss:
     label: str  # the official number of the corner, or its order after the line
     loss_s: float  # average seconds lost per lap against the driver's best there
     laps: int  # laps it was measured on
+    shape: dict[str, object] | None = None  # how the corner is made, as every tool tells it
 
 
 def worst_corners(
@@ -57,6 +60,12 @@ def worst_corners(
         best = min(measured)
         loss = sum(t - best for t in measured) / len(measured)
         if loss >= min_loss_s:
-            found.append(CornerLoss(corner.label, round(loss, 3), len(measured)))
+            found.append(CornerLoss(corner.label, round(loss, 3), len(measured), _shape(corner)))
     found.sort(key=lambda item: item.loss_s, reverse=True)
     return tuple(found[:count])
+
+
+def _shape(corner: Corner) -> dict[str, object] | None:
+    if corner.shape is None:
+        return None
+    return {key: value for key, value in fields(corner).items() if key != "corner"}

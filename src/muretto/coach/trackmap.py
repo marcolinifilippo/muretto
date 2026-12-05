@@ -24,18 +24,19 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from muretto.coach.corners import Corner, CornerMap, corner_map
+from muretto.coach.corners import Corner, CornerMap, CornerShape, Neighbour, corner_map
 from muretto.coach.fit import mend
 from muretto.coach.lapfile import LapFileError
 from muretto.coach.library import LapLibrary, lap_name, track_folder
 from muretto.coach.numbering import number_corners
 from muretto.coach.reference import clean
+from muretto.coach.shape import with_shapes
 from muretto.core.types import LapTrace
 
 logger = logging.getLogger(__name__)
 
 FILE = "corners.json"
-FORMAT = 1
+FORMAT = 2
 LENGTH_TOLERANCE_M = 25.0  # a saved map of a track this much longer or shorter is another layout
 REFERENCE, BEST, FIRST = "reference", "best", "first"
 # A corner is kept if half of the laps of about the pace of the source lap have it: a
@@ -80,6 +81,7 @@ def read_map(path: Path) -> StoredMap | None:
                 entry_m=float(c["entry_m"]),
                 min_speed_kph=float(c["min_speed_kph"]),
                 number=None if c.get("number") is None else str(c["number"]),
+                shape=_read_shape(c.get("shape")),
             )
             for c in raw["corners"]
         )
@@ -99,6 +101,57 @@ def read_map(path: Path) -> StoredMap | None:
     except (OSError, ValueError, KeyError, TypeError):
         return None
     return found if corners else None
+
+
+def _read_neighbour(raw: object) -> Neighbour | None:
+    if not isinstance(raw, dict):
+        return None
+    return Neighbour(
+        what=str(raw["what"]),
+        distance_m=float(raw["distance_m"]),
+        corner=None if raw.get("corner") is None else str(raw["corner"]),
+        corner_kind=None if raw.get("corner_kind") is None else str(raw["corner_kind"]),
+    )
+
+
+def _read_shape(raw: object) -> CornerShape | None:
+    if not isinstance(raw, dict):
+        return None
+    turn = raw.get("heading_change_deg")
+    return CornerShape(
+        direction=None if raw.get("direction") is None else str(raw["direction"]),
+        gear=_optional_int(raw.get("gear")),
+        kind=None if raw.get("kind") is None else str(raw["kind"]),
+        heading_change_deg=None if turn is None else float(turn),
+        before=_read_neighbour(raw.get("before")),
+        after=_read_neighbour(raw.get("after")),
+        name=None if raw.get("name") is None else str(raw["name"]),
+    )
+
+
+def _neighbour_data(neighbour: Neighbour | None) -> dict[str, object] | None:
+    if neighbour is None:
+        return None
+    return {
+        "what": neighbour.what,
+        "distance_m": neighbour.distance_m,
+        "corner": neighbour.corner,
+        "corner_kind": neighbour.corner_kind,
+    }
+
+
+def _shape_data(shape: CornerShape | None) -> dict[str, object] | None:
+    if shape is None:
+        return None
+    return {
+        "direction": shape.direction,
+        "gear": shape.gear,
+        "kind": shape.kind,
+        "heading_change_deg": shape.heading_change_deg,
+        "before": _neighbour_data(shape.before),
+        "after": _neighbour_data(shape.after),
+        "name": shape.name,
+    }
 
 
 def _optional_int(value: object) -> int | None:
@@ -124,6 +177,7 @@ def write_map(path: Path, stored: StoredMap) -> None:
                 "apex_m": c.apex_m,
                 "entry_m": c.entry_m,
                 "min_speed_kph": c.min_speed_kph,
+                "shape": _shape_data(c.shape),
             }
             for c in stored.corners.corners
         ],
@@ -227,7 +281,8 @@ def _build(
         found = corner_map([source, *_peers(source, pool)])
     except ValueError:
         return None
-    numbered = number_corners(found, source.context.track_name or lap.context.track_name)
+    track_name = source.context.track_name or lap.context.track_name
+    numbered = with_shapes(number_corners(found, track_name), source, track_name)
     context = source.context
     return StoredMap(
         track=track,

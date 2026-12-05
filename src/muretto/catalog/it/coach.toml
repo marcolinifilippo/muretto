@@ -164,3 +164,22 @@ variants = ["Dopo aver cambiato {setting}, {figure} restano uguali: {before_m:.0
 
 [coach.setup_effect.mixed]
 variants = ["Hai cambiato {setting} insieme: non so dire cosa è cambiato, prova una cosa per volta."]
+
+# Forma corta di una curva, alla radio insieme al numero (coach/shape.py: shape_key).
+[terms.shape]
+left_1 = "la sinistra in prima"
+left_2 = "la sinistra in seconda"
+left_3 = "la sinistra in terza"
+left_4 = "la sinistra in quarta"
+left_5 = "la sinistra in quinta"
+left_6 = "la sinistra in sesta"
+left_7 = "la sinistra in settima"
+left_8 = "la sinistra in ottava"
+right_1 = "la destra in prima"
+right_2 = "la destra in seconda"
+right_3 = "la destra in terza"
+right_4 = "la destra in quarta"
+right_5 = "la destra in quinta"
+right_6 = "la destra in sesta"
+right_7 = "la destra in settima"
+right_8 = "la destra in ottava"

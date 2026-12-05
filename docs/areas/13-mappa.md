@@ -74,20 +74,107 @@ I punti 1-4 chiusi, ognuno col suo "Fatto quando", test e `ruff` verdi, CI verde
 
 ## Decisioni aperte
 
-1. **Mappa dal solo giro d'origine**: una mappa da un giro solo può perdere una curva presa quasi in pieno o trovarne una di troppo, mentre quella di oggi è votata da metà dei giri. Proposto: la mappa si calcola dal giro d'origine ma una curva compare anche se la trovano almeno metà degli altri giri puliti della pista al momento del calcolo; poi resta ferma.
-2. **Soglie dei tipi di curva** (punto 3): da tarare sui giri di Shanghai, Bahrain, Losail e Abu Dhabi.
+1. **Mappa dal giro d'origine più i giri di ritmo simile** (deciso nel codice, da confermare): la mappa nasce dal giro d'origine, e una curva c'è se la trova almeno metà dei giri puliti della pista entro il 3% di tempo da quel giro. Così i molti giri lenti del pilota non coprono quelli di un riferimento veloce (era il difetto: 15 curve dal fantasma, 8 dai giri del pilota). Con un riferimento importato da F1Laps (senza x/z) le curve trovate sono la metà o meno (Losail e Abu Dhabi: 8 su 16): le altre sono prese in pieno o troppo dolci per il calo di 20 km/h.
+2. **Soglie dei tipi di curva** (`coach/shape.py`, una tabella): tarate a occhio sui giri di Shanghai, Sakhir, Losail e Abu Dhabi; da rivedere con una prova dal vivo.
+3. **Nomi delle curve**: solo Silverstone (da Wikipedia: Abbey, Copse, Becketts, Stowe...) e La Source / Eau Rouge a Spa. Le altre piste non hanno nome finché una fonte e i giri non concordano.
 
 ## Registro
 
-**Fatto**: scheda scritta il 5 dicembre 2026, piano aggiornato. Worktree `.claude/worktrees/area-13-mappa`, ramo `area/13-mappa` da `main` (PR 29 area 12 già unita). Dati di TracingInsights scaricati per le 24 piste.
+**Fatto** (5 dicembre 2026): scheda e piano, punti 1, 2 e 3 scritti e provati con test e sui giri veri di `laps/`. Worktree `.claude/worktrees/area-13-mappa`, ramo `area/13-mappa` da `main` (PR 29 area 12 già unita). **Il punto 4 (minimappa) non è iniziato: si fa dopo la prova a tempo a Shanghai.**
+
+- **Punto 1, mappa stabile** (`coach/trackmap.py`): `laps/<pista>/corners.json`, formato in `docs/formats/corners.md`. `stable_map(library, giro, giri)` la legge o la fa e la salva; la usano `SessionCoach` (coach, strumenti, radio, report), `engineer/losses.py` (briefing e resoconto) e i comandi `muretto coach review|tyres|energy|setup` (questi senza scrivere). Si ricalcola solo senza mappa, a formato o lunghezza cambiati, o se cambia il riferimento; lo dice nel log (`Corner map of ...: built from ... (reference changed), N corners`). Comando `muretto coach corners PISTA [--fresh]`. Con `laps/shanghai/` copiata e il fantasma come riferimento: 16 curve, e dal miglior giro del pilota escono meno curve (8) ma con gli stessi numeri ufficiali nelle stesse zone (2, 6, 8, 11-12, 14-15, 16), vedi sotto.
+- **Punto 2, numeri ufficiali**: `coach/data/corners.json` con le 24 piste del gioco da TracingInsights (Apache-2.0, `<GP>/Race/corners.json`); aggiornati `THIRD_PARTY_NOTICES.md` e `docs/SOURCES.md`. I tracciati al contrario (id 39-41 del gioco, non in `TRACKS`) non hanno nome di pista: ordine 1, 2, 3. Le curve senza numero ufficiale prendono la lettera ("6b", poi "6c"): prima potevano avere lo stesso "6b" due volte. Lunghezze: quelle ufficiali; le lunghezze del gioco stanno entro lo 0,5% (Messico: il gioco dice 4525 m, noi 4304, e le curve cadono bene lo stesso con la scala).
+- **Punto 3, curve a parole** (`coach/shape.py`): per ogni curva direzione (sterzo al punto più lento), marcia (la più bassa entro 10 m), tipo, cosa c'è prima e dopo, nome. Radio: `corner_shape` ("left_2") nei dati degli eventi del coach; `radio/module.py` lo trasforma, con `[terms.shape]` del catalogo, in "Alla 6, la sinistra in seconda, freni 12 metri prima". Strumento `corner_info` (e `coach_corner_detail`, `coach_lap_losses`, `coach_tyres`, `coach_energy`, `engineer_talk`) con gli stessi campi (`shape.fields`). Il prompt dice di non descrivere mai la forma di una curva senza strumento. Eval: quattro casi nuovi con lo scenario `shanghai` ("Qual è curva 6?" a Shanghai, 11, 14, 20).
+- **Verifica dei numeri sui giri veri** (laps/ del 3-4/12): le tabelle sono sotto. A Shanghai la 6 ufficiale è il tornante a destra in prima (81 km/h) dopo un rettilineo di 465 m; la sinistra in seconda a ~92 km/h che il coach chiamava 6 è la **11-12**.
+- **Verifica**: `uv run pytest` (1853 test), `uv run ruff check .`, `uv run ruff format --check .`. **Non provato**: radio e voce vere, `muretto ask eval` (serve la chiave: i quattro casi nuovi non sono stati eseguiti), Windows (CI), una prova a tempo vera con la mappa nuova.
+
+#### Tabelle numero / distanza / velocità minima / direzione
+
+Dai giri di `laps/` col riferimento di ogni pista (`muretto coach corners PISTA --fresh`). "Distanza" è il punto più lento sul giro del gioco; le ufficiali sono più indietro di 20-70 m (il segnaposto sta all'ingresso).
+
+#### shanghai: reference lap 3 car 7, 16 found of 16 official, length 5441
+| Numero | Distanza (m) | Min (km/h) | Direzione | Marcia | Tipo |
+|---|---|---|---|---|---|
+| 2 | 808 | 96 | destra | 2 | slow |
+| 3 | 908 | 92 | sinistra | 2 | hairpin |
+| 4 | 1005 | 158 | sinistra | 4 | medium |
+| 6 | 1602 | 81 | destra | 1 | hairpin |
+| 6b | 1715 | 184 | destra | 4 | fast |
+| 7b | 1820 | 232 | - | 6 | fast |
+| 8 | 2385 | 175 | destra | 4 | fast |
+| 9 | 2545 | 119 | sinistra | 2 | medium |
+| 10 | 2660 | 172 | sinistra | 4 | fast |
+| 11-12 | 3158 | 94 | sinistra | 2 | slow |
+| 12b | 3255 | 122 | destra | 2 | medium |
+| 13 | 3375 | 193 | destra | 5 | fast |
+| 14-15 | 4808 | 69 | destra | 1 | hairpin |
+| 15b | 4910 | 212 | destra | 5 | fast |
+| 16 | 5170 | 202 | sinistra | 6 | fast |
+| 16b | 5300 | 296 | - | 8 | almost_flat |
+
+Numeri ufficiali senza una curva trovata (presi in pieno, sotto i 20 km/h di calo): 1, 5
+
+#### sakhir: reference lap 1 car 13, 18 found of 15 official, length 5408
+| Numero | Distanza (m) | Min (km/h) | Direzione | Marcia | Tipo |
+|---|---|---|---|---|---|
+| 1 | 730 | 71 | destra | 1 | hairpin |
+| 2 | 840 | 166 | sinistra | 4 | medium |
+| 3 | 950 | 215 | destra | 5 | fast |
+| 4 | 1525 | 119 | destra | 3 | medium |
+| 4b | 1630 | 165 | destra | 4 | medium |
+| 5 | 1745 | 226 | sinistra | 6 | fast |
+| 8 | 2265 | 48 | destra | 1 | hairpin |
+| 8b | 2375 | 98 | - | 2 | slow |
+| 9b | 2475 | 132 | - | 3 | medium |
+| 10 | 2745 | 46 | sinistra | 1 | hairpin |
+| 10b | 2885 | 119 | - | 2 | medium |
+| 11 | 3470 | 98 | sinistra | 2 | slow |
+| 11b | 3575 | 114 | sinistra | 2 | medium |
+| 12b | 3680 | 132 | sinistra | 3 | medium |
+| 13 | 4135 | 89 | destra | 2 | slow |
+| 14-15 | 4930 | 132 | destra | 3 | medium |
+| 15b | 5035 | 194 | destra | 5 | fast |
+| 15c | 5135 | 240 | - | 6 | almost_flat |
+
+Numeri ufficiali senza una curva trovata (presi in pieno, sotto i 20 km/h di calo): 6, 7
+
+#### losail: reference lap 1 car 0, 8 found of 16 official, length 5410
+| Numero | Distanza (m) | Min (km/h) | Direzione | Marcia | Tipo |
+|---|---|---|---|---|---|
+| 1 | 810 | 169 | destra | 4 | medium |
+| 2 | 1135 | 174 | sinistra | 4 | fast |
+| 4 | 1810 | 221 | destra | 6 | fast |
+| 5 | 1910 | 219 | destra | 6 | fast |
+| 6 | 2225 | 102 | sinistra | 3 | slow |
+| 7-8 | 2690 | 160 | sinistra | 4 | medium |
+| 10 | 3185 | 150 | sinistra | 4 | medium |
+| 16 | 5010 | 170 | destra | 4 | fast |
+
+Numeri ufficiali senza una curva trovata (presi in pieno, sotto i 20 km/h di calo): 3, 9, 11, 12, 13, 14, 15
+
+#### abu-dhabi: reference lap 1 car 0, 8 found of 16 official, length 5270
+| Numero | Distanza (m) | Min (km/h) | Direzione | Marcia | Tipo |
+|---|---|---|---|---|---|
+| 1 | 420 | 153 | sinistra | 4 | medium |
+| 2 | 605 | 240 | sinistra | 6 | almost_flat |
+| 5 | 1470 | 106 | sinistra | 3 | slow |
+| 6-7 | 2680 | 79 | sinistra | 3 | slow |
+| 9 | 3745 | 181 | sinistra | 5 | fast |
+| 12-13 | 4390 | 113 | destra | 3 | chicane |
+| 14 | 4510 | 139 | sinistra | 3 | chicane |
+| 16 | 5135 | 140 | destra | 3 | medium |
+
+Numeri ufficiali senza una curva trovata (presi in pieno, sotto i 20 km/h di calo): 3, 4, 8, 10, 11, 15
+
 
 **Da fare**:
 
-1. Punto 1: mappa stabile in `laps/<pista>/corners.json`.
-2. Punto 2: 24 piste in `corners.json` del coach, avvisi di licenza, tabella di verifica.
-3. Punto 3: forma delle curve, nomi, `corner_info`, istruzione al modello, eval.
-4. Stop: Filippo prova una prova a tempo a Shanghai. Poi il punto 4.
+1. Filippo prova una prova a tempo a Shanghai (vedi sotto cosa guardare).
+2. Eseguire `muretto ask eval --all` con la chiave di prova: casi "Qual è curva 6?" e gli altri tre.
+3. Punto 4: minimappa dal vivo nel pannello (formato dei messaggi, frequenza, rotazione).
+
+**Cosa provare a Shanghai**: lanciare `muretto run` e fare 2-3 giri in prova a tempo. Nel log, una sola riga `Corner map of shanghai: built from ...` e nessuna altra nei giri dopo. `uv run muretto coach corners shanghai` deve dare 15-16 curve con i numeri della tabella. A voce: "Qual è curva 6?" deve dire destra, prima marcia, tornante, dopo il rettilineo (non una forma inventata); "Qual è curva 11?" la sinistra in seconda. Il consiglio a fine giro deve dire "Alla 6, la destra in prima, ...".
 
 **Dubbi aperti**: le decisioni aperte qui sopra.
 
-**Richieste ad altre aree**: nessuna.
+**Richieste ad altre aree**: nessuna aperta. Agganci fatti fuori da `coach/`: `radio:` (`corner_shape` nelle frasi), `conversation:` (prompt, scenario e casi eval, limite dello schema degli strumenti 5500), `engineer:` (curve con la forma).

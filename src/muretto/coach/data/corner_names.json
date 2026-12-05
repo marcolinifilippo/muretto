@@ -1,0 +1,29 @@
+{
+  "_source": "Names of corners and the official turn they are at, from the Wikipedia articles on the circuits (facts only; the articles are CC BY-SA 4.0): Silverstone Circuit (Abbey Turn 1 to Club Turns 17-18, the layout of the 2022 British Grand Prix) and, for Spa-Francorchamps, the corner order already used by the coach (La Source 1, Eau Rouge 2, checked on the laps of 16/11/2026). Kept small on purpose: a name goes in only where a source and the laps agree. Keys are the game's track names and the official turn number as in corners.json.",
+  "tracks": {
+    "Silverstone": {
+      "1": "Abbey",
+      "2": "Farm",
+      "3": "Village",
+      "4": "The Loop",
+      "5": "Aintree",
+      "6": "Brooklands",
+      "7": "Luffield",
+      "8": "Woodcote",
+      "9": "Copse",
+      "10": "Maggotts",
+      "11": "Maggotts",
+      "12": "Becketts",
+      "13": "Becketts",
+      "14": "Chapel",
+      "15": "Stowe",
+      "16": "Vale",
+      "17": "Club",
+      "18": "Club"
+    },
+    "Spa": {
+      "1": "La Source",
+      "2": "Eau Rouge"
+    }
+  }
+}

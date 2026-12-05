@@ -163,3 +163,22 @@ variants = ["Since you changed {setting}, {figure} are about the same: {before_m
 
 [coach.setup_effect.mixed]
 variants = ["You changed {setting} together: I cannot tell what made the difference, try one thing at a time."]
+
+# Forma corta di una curva, alla radio insieme al numero (coach/shape.py: shape_key).
+[terms.shape]
+left_1 = "the left in first"
+left_2 = "the left in second"
+left_3 = "the left in third"
+left_4 = "the left in fourth"
+left_5 = "the left in fifth"
+left_6 = "the left in sixth"
+left_7 = "the left in seventh"
+left_8 = "the left in eighth"
+right_1 = "the right in first"
+right_2 = "the right in second"
+right_3 = "the right in third"
+right_4 = "the right in fourth"
+right_5 = "the right in fifth"
+right_6 = "the right in sixth"
+right_7 = "the right in seventh"
+right_8 = "the right in eighth"

@@ -25,6 +25,7 @@ from muretto.coach.energy import ENERGY_ISSUES, issues
 from muretto.coach.reference import SESSION, same_lap
 from muretto.coach.rootcause import Mistake, mistakes
 from muretto.coach.setup import SetupAdvice, SetupEffect, SetupReport
+from muretto.coach.shape import shape_key
 from muretto.coach.stint import STINT
 from muretto.coach.tyres import WHEELS, CornerTyres, lap_work
 from muretto.core.types import (
@@ -116,6 +117,7 @@ def lap_mistake(comparison: LapComparison) -> CoachFinding | None:
         data["impact_at"] = mistake.impact_at
     data.update(_problem(comparison, mistake))
     data.update(corner_reference(comparison, comparison.corners.index(mistake.result)))
+    data.update(_shape_of(mistake.result.corner))
     return CoachFinding(
         kind=MISTAKE,
         corner=mistake.corner,
@@ -382,13 +384,20 @@ def rival_finding(context: LapContext) -> CoachFinding | None:
     return CoachFinding(kind=RIVAL, loss_s=data["delta_s"], data=data)  # type: ignore[arg-type]
 
 
+def _shape_of(corner: object) -> dict[str, object]:
+    """``corner_shape`` ("left_2"), which the radio turns into "the left in second gear"
+    next to the corner's number; nothing when the map does not say how the corner is made."""
+    key = shape_key(corner)  # type: ignore[arg-type]
+    return {"corner_shape": key} if key else {}
+
+
 def _measures(comparison: LapComparison, item: Loss) -> dict[str, object]:
     """Lap minus reference, for each measure both laps have; for a lift, where it is."""
     result = item.result
     whose = corner_reference(comparison, comparison.corners.index(result))
     if item.is_lift and result.lift is not None:
         return {"lift_at_m": result.lift.start_m, "lift_length_m": result.lift.length_m, **whose}
-    found: dict[str, object] = {**_differences(item), **whose}
+    found: dict[str, object] = {**_differences(item), **whose, **_shape_of(result.corner)}
     if LOCKUP in item.causes and comparison.tyres is not None:
         tyres = comparison.tyres[comparison.corners.index(result)]
         wheel = max(WHEELS, key=lambda name: tyres.wheel(name).lock_m or 0.0)
@@ -837,6 +846,8 @@ def advice(
     if worst is None or worst.loss_s is None or worst.loss_s < min_loss_s:
         return None
     data: dict[str, object] = {"corner": worst.corner, "loss_s": worst.loss_s}
+    if "corner_shape" in worst.data:
+        data["corner_shape"] = worst.data["corner_shape"]
     if worst.cause:
         data["cause"] = worst.cause
     return EngineerEvent(
@@ -869,6 +880,8 @@ def mistake_data(finding: CoachFinding) -> dict[str, object]:
         "cost_s": finding.loss_s,
         "through": str(min(len(data.get("through", ())), MAX_THROUGH)),  # type: ignore[arg-type]
     }
+    if "corner_shape" in data:
+        event["corner_shape"] = data["corner_shape"]
     for key in PROBLEM_KEYS.get(finding.cause or "", ()):
         if key in data:
             event[key] = data[key]

@@ -56,7 +56,8 @@ def test_the_schemas_stay_small(registry):
 
     # About 1250 tokens, sent every question. It was 4700 before the race engineer's one tool
     # (area 12), which answers the briefing, the cut and the pit rejoin.
-    assert len(json.dumps(registry.specs())) < 5300
+    # Then 5500 for `corner_info` (area 13), the one tool that tells how a corner is made.
+    assert len(json.dumps(registry.specs())) < 5500
 
 
 def test_sector_of_another_driver_with_the_difference_to_mine(registry, state):

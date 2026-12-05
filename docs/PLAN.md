@@ -44,6 +44,7 @@ Fuori dalla prima versione: consigli sull'assetto da box, funzioni specifiche de
 | Eval | `muretto ask eval` gira di default su poche domande (`smoke`), 20 s una dall'altra, con la chiave `MURETTO_EVAL_GROQ_KEY`; la chiave del gioco in `config.toml` solo dopo conferma o con `--use-game-key` |
 | Aiuti | Dal 3/12/2026 (1.2.0, area 11): consigli del coach, bip di frenata, riferimenti ai cartelli, consigli ERS, avvisi di strategia e distacchi sono "aiuti" accesi/spenti e regolati dal pannello per prova a tempo, qualifica e gara (`[aids]`). Bip di frenata: suoni generati, mai voce, con anticipo per il ritardo dell'uscita e precedenza sulla voce. Cartelli: calibrazione del pilota con una UDP Action (non la 2, che è "ripeti"). ERS: dati degli altri e piano energetico, solo dove il gioco simula l'energia. Si lavora a fasi A-D con stop e prova dal vivo a fine fase |
 | Ingegnere di gara | Dal 4/12/2026 (area 12), da un confronto con AiMotor, PITWALL ONE e T1: (1) inoltro della telemetria (`[telemetry] forward`), per usare altri programmi insieme a muretto; (2) briefing a inizio sessione e resoconto a fine sessione, a voce e nel report; (3) ingegnere di qualifica (taglio Q1/Q2, aria pulita nel giro di lancio, batteria e tempo che resta); (4) radar undercut/overcut, con il guadagno misurato dai giri dopo la sosta. Ogni messaggio nuovo è un aiuto nella tabella dell'area 11 (`briefing`, `debrief`, `quali`, `undercut`) con la sua priorità; bip e `CRITICAL` vengono prima. Il radar non cambia il piano soste da solo. Si fanno 1 e 2, prova dal vivo, poi 3 e 4. Nessuna release finché Filippo non ha provato |
+| Mappa delle curve | Dal 5/12/2026 (area 13), dopo Shanghai: **una mappa per pista**, calcolata una volta dal riferimento (o dal miglior giro del pilota) e salvata in `laps/<pista>/corners.json`; si ricalcola solo se cambia il riferimento, e lo dice nel log. Numeri ufficiali di TracingInsights su tutte le 24 piste (tracciati al contrario: ordine 1, 2, 3). Ogni curva ha la sua forma (direzione, marcia, tipo, cosa c'è prima) e gli strumenti la danno sempre uguale; il modello non descrive mai una curva che lo strumento non descrive. Poi la minimappa dal vivo nel pannello |
 | Versione | 1.1.0 (pannello, Discord solo Mac, correzioni di coach e domande). L'aggiornamento da 1.0.2 passa dallo script vecchio, che non conosce l'extra `panel`: `Avvia Muretto.cmd` allinea le librerie a ogni avvio |
 
 ## 3. Le due postazioni
@@ -93,6 +94,7 @@ Ogni macroarea è una chat di Claude Code, con la sua scheda in `docs/areas/`.
 | 10 | Pannello di gestione | `10-pannello.md` | 0, 5, 6, 7, 9 |
 | 11 | Aiuti alla guida | `11-aiuti.md` | 0, 1, 2, 3, 4, 8, 9, 10 |
 | 12 | Ingegnere di gara | `12-ingegnere.md` | 0, 1, 2, 3, 4, 6, 9, 10, 11 |
+| 13 | Curve e minimappa | `13-mappa.md` | 0, 1, 3, 4, 5, 6, 9, 10, 12 |
 
 ### Ordine di lavoro
 
@@ -107,6 +109,7 @@ Ogni macroarea è una chat di Claude Code, con la sua scheda in `docs/areas/`.
 9. **Area 10**: prima stato e impostazioni (Filippo le prova), poi riferimenti e giri, sessioni e report.
 10. **Area 11** (1.2.0), a fasi con prova dal vivo a fine di ciascuna: A personalizzare gli aiuti dal pannello, B bip di frenata, C riferimenti ai cartelli, D ERS.
 11. **Area 12**, in parallelo all'area 11 (ramo `area/12-ingegnere`, worktree a parte): una funzione alla volta, un commit ciascuna. Prima inoltro della telemetria e briefing/resoconto, prova dal vivo di Filippo, poi ingegnere di qualifica e radar undercut. Le righe nuove della tabella degli aiuti si allineano con l'area 11.
+12. **Area 13**, dopo la 12 (ramo `area/13-mappa`): una mappa delle curve stabile per pista, numeri ufficiali su tutte le piste, curve dette a parole (decisione di Filippo del 5 dicembre 2026, dopo Shanghai). Punti 1-3, prova a tempo a Shanghai, poi la minimappa dal vivo nel pannello.
 
 ### Traguardi
 

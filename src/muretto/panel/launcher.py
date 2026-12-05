@@ -3,9 +3,10 @@
     python -m muretto.panel.launcher CONFIG
 
 Reads standard input: the line ``reload`` makes ``run`` read the ``[aids]`` settings
-again; the line ``stop``, or the end of the input (the panel is gone),
-interrupts ``run`` as Ctrl+C would, so it stops cleanly and writes its report. This
-works the same on macOS and Windows, where there is no gentle signal to send.
+again; ``calibrate on`` and ``calibrate off`` start and end the braking beep calibration;
+the line ``stop``, or the end of the input (the panel is gone), interrupts ``run`` as
+Ctrl+C would, so it stops cleanly and writes its report. This works the same on macOS
+and Windows, where there is no gentle signal to send.
 """
 
 from __future__ import annotations
@@ -25,6 +26,10 @@ def _watch_stdin() -> None:
             from muretto.aids.module import request_reload
 
             request_reload()
+        elif command in ("calibrate on", "calibrate off"):
+            from muretto.aids.module import request_calibration
+
+            request_calibration(command.endswith("on"))
     _thread.interrupt_main()
 
 

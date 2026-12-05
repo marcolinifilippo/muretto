@@ -43,6 +43,8 @@ class FakeVoice:
     def is_ready(self) -> bool:
         return self.connected and self.ready
 
+    rtt_s: float | None = None
+
     async def play(self, pcm: bytes) -> None:
         self.played.append(pcm)
         self._cut.clear()
@@ -110,6 +112,14 @@ class FakeLocal:
     def __init__(self) -> None:
         self.played: list[AudioClip] = []
         self.stops = 0
+        self.measured = 0
+
+    def measure_latency(self) -> float:
+        self.measured += 1
+        return 0.03
+
+    def latency_s(self) -> float:
+        return 0.03
 
     def play(self, audio: AudioClip) -> None:
         self.played.append(audio)
@@ -337,3 +347,17 @@ def test_a_clip_that_cannot_be_converted_goes_to_the_fallback(make) -> None:
     five = AudioClip(pcm=b"\x00\x00" * 30, sample_rate_hz=24_000, channels=3)
     out.play(five)
     assert local.played == [five]
+
+
+def test_the_delay_is_a_frame_plus_half_the_round_trip_and_the_local_one_without_discord(
+    make,
+) -> None:
+    out, _ = make(FakeBackend(user_channel=None))
+    assert out.latency_s() == 0.03  # not in a voice channel: the local output plays
+    backend = FakeBackend(user_channel=10)
+    out, local = make(backend)
+    wait_for(lambda: backend.voices)
+    assert out.latency_s() == pytest.approx(0.02)  # no round trip measured yet
+    backend.voices[0].rtt_s = 0.06
+    assert out.latency_s() == pytest.approx(0.05)
+    assert out.measure_latency() == 0.03 and local.measured == 1

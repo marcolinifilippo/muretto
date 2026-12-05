@@ -250,6 +250,19 @@ async def run_action(request: web.Request) -> web.Response:
     return web.json_response({"ok": True, "done": done, "run": panel.runner.snapshot()})
 
 
+async def aids_calibrate(request: web.Request) -> web.Response:
+    """Start or end the braking beep calibration in the running ``muretto run``."""
+    panel: Panel = request.app[PANEL_KEY]  # type: ignore[assignment]
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    if not isinstance(body, dict) or not isinstance(body.get("on"), bool):
+        return web.json_response({"error": "manca on (true o false)"}, status=400)
+    done = await panel.runner.calibrate(body["on"])
+    return web.json_response({"ok": True, "done": done})
+
+
 async def doctor(request: web.Request) -> web.Response:
     panel: Panel = request.app[PANEL_KEY]  # type: ignore[assignment]
     proc = await asyncio.create_subprocess_exec(
@@ -412,6 +425,7 @@ def create_app(panel: Panel) -> web.Application:
             web.get("/api/status", status),
             web.post("/api/run/{action}", run_action),
             web.post("/api/doctor", doctor),
+            web.post("/api/aids/calibrate", aids_calibrate),
             web.get("/api/settings", get_settings),
             web.put("/api/settings", put_settings),
             web.get("/api/audio/devices", audio_devices),

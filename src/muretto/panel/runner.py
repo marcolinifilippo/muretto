@@ -108,11 +108,18 @@ class RunManager:
 
     async def reload(self) -> bool:
         """Tell a running ``run`` to read the aids settings again. False if not running."""
+        return await self._tell(b"reload\n")
+
+    async def calibrate(self, on: bool) -> bool:
+        """Tell a running ``run`` to start or end the beep calibration. False if not running."""
+        return await self._tell(b"calibrate on\n" if on else b"calibrate off\n")
+
+    async def _tell(self, line: bytes) -> bool:
         proc = self._proc
         if proc is None or self.state != RUNNING or proc.stdin is None:
             return False
         try:
-            proc.stdin.write(b"reload\n")
+            proc.stdin.write(line)
             await proc.stdin.drain()
         except (OSError, RuntimeError):
             return False

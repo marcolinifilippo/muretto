@@ -362,6 +362,7 @@ function control(section, f) {
   const id = "f-" + section + "-" + f.key;
   const send = (v) => setPending(section, f.key, v);
   if (f.kind === "bool") return el("input", { type: "checkbox", id, checked: !!current, onchange: (e) => send(e.target.checked) });
+  if (section === "aids" && f.key === "beep_lead_s") return beepLead(id, current, send);
   if (f.kind === "int" || f.kind === "float")
     return el("input", { type: "number", id, value: current ?? "", step: f.kind === "int" ? "1" : "any",
       oninput: (e) => { if (e.target.value !== "") send(Number(e.target.value)); } });
@@ -390,6 +391,29 @@ function control(section, f) {
       el("button", { class: "b grey", onclick: () => { if (confirm("Cancellare il valore salvato?")) { send({ clear: true }); input.value = ""; input.placeholder = "Verra' cancellata al salvataggio"; } } }, "Cancella")) : "");
   }
   return el("input", { type: "text", id, value: current ?? "", oninput: (e) => send(e.target.value) });
+}
+
+// The correction of the braking beeps, in milliseconds on a slider; the file keeps seconds.
+function beepLead(id, current, send) {
+  const shown = el("b", {}, "");
+  const text = (ms) => (ms > 0 ? "+" : "") + ms + " ms";
+  const ms0 = Math.round((current ?? 0) * 1000);
+  shown.textContent = text(ms0);
+  const slider = el("input", { type: "range", id, min: "-300", max: "300", step: "5", value: String(ms0), style: "width:100%",
+    oninput: (e) => { const ms = Number(e.target.value); shown.textContent = text(ms); send(ms / 1000); } });
+  return el("div", {}, slider, el("div", {}, "Correzione: ", shown),
+    el("div", { class: "row", style: "margin-top:8px" },
+      el("button", { class: "b grey", onclick: (e) => calibrate(e.target, true) }, "Avvia la prova di calibrazione"),
+      el("button", { class: "b grey", onclick: (e) => calibrate(e.target, false) }, "Ferma la prova")),
+    el("div", { class: "help" }, "Prova: con Muretto acceso e il gioco in pista, passa dal traguardo a velocita' costante. Prima del traguardo suonano tre bip, il terzo deve coincidere con il momento in cui passi la linea. Se suona dopo, sposta il cursore verso destra; se suona prima, verso sinistra. Salva e riprova. Alla fine ferma la prova."));
+}
+async function calibrate(button, on) {
+  button.disabled = true;
+  try {
+    const r = await api("/api/aids/calibrate", "POST", { on });
+    notice(r.done ? "good" : "note", r.done ? (on ? "Prova avviata: i bip contano alla rovescia verso il traguardo a ogni giro." : "Prova ferma.") : "Muretto non e' acceso (o e' partito senza il pannello): avvialo dalla scheda Stato.");
+  } catch (e) { notice("err", e.message); }
+  button.disabled = false;
 }
 
 async function testVoice(button, selectId) {
@@ -433,7 +457,8 @@ function renderSettings() {
 
 const SESSION_NAMES = { time_trial: "Prova a tempo", qualifying: "Qualifica", race: "Gara" };
 const LEVEL_NAMES = { auto: "Come la radio", off: "Spento", essential: "Solo l'essenziale", normal: "Normale", full: "Tutto" };
-const AID_NAMES = { coach: "Consigli del coach a fine giro", strategy: "Avvisi di strategia", gaps: "Distacchi e traffico", briefing: "Briefing a inizio sessione", debrief: "Resoconto a fine sessione", quali: "Ingegnere di qualifica", undercut: "Radar undercut" };
+const AID_NAMES = { coach: "Consigli del coach a fine giro", strategy: "Avvisi di strategia", gaps: "Distacchi e traffico", briefing: "Briefing a inizio sessione", debrief: "Resoconto a fine sessione", quali: "Ingegnere di qualifica", undercut: "Radar undercut", braking_beeps: "Bip di frenata" };
+const SWITCH_NAMES = { auto: "Acceso", off: "Spento" };
 // One card for all the aids: a row per aid, a column per kind of session.
 function aidsCard(sections, isOpen) {
   const columns = Object.keys(SESSION_NAMES);
@@ -451,7 +476,7 @@ function aidsCard(sections, isOpen) {
               const current = settings.values[sec.name]?.[c];
               return el("td", {}, f ? el("select", { "aria-label": (AID_NAMES[kind] || kind) + ", " + SESSION_NAMES[c],
                 onchange: (e) => setPending(sec.name, c, e.target.value) },
-                f.choices.map((l) => el("option", { value: l, selected: l === current }, LEVEL_NAMES[l] || l))) : "");
+                f.choices.map((l) => el("option", { value: l, selected: l === current }, (kind === "braking_beeps" ? SWITCH_NAMES : LEVEL_NAMES)[l] || l))) : "");
             }));
         })))));
 }

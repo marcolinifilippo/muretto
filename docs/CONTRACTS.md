@@ -269,7 +269,7 @@ L'audio viaggia come `AudioClip`: `pcm` (bytes, PCM a 16 bit con segno, little-e
 | Interfaccia | Metodo essenziale | Implementazioni previste |
 |---|---|---|
 | `TextToSpeech` | `synthesize(text, lang) -> audio` | scelta nell'area 3 |
-| `AudioOutput` | `play(audio)`, `stop()` | `local` (area 3), `discord` (area 8) |
+| `AudioOutput` | `play(audio)`, `stop()`; facoltativi: `measure_latency()` e `latency_s() -> float \| None` (quanto ci mette un suono a farsi sentire, per i bip di frenata) | `local` (area 3), `discord` (area 8) |
 
 | `MicInput` | `start()`, `stop() -> audio` | dispositivo locale (area 4) |
 | `SpeechToText` | `transcribe(audio, lang) -> text` | Whisper locale, API (area 4) |
@@ -452,3 +452,4 @@ Scoperte `tyres` (fase C, solo per i giri del pilota), dopo quelle `time`. `loss
 - 2026-12-04 (area 12, approvato da Filippo): `[telemetry]` ha la chiave `forward` (elenco di `"host:porta"`, predefinita vuota): ogni pacchetto UDP si ripete così com'è verso quegli indirizzi. Config sbagliata (formato, porta, o l'indirizzo su cui muretto ascolta) = errore all'avvio. Nessun campo esistente cambia significato.
 - 2026-12-04 (area 12, approvato da Filippo): `app.py` aggiunge `engineer` a `RUNTIME_AREAS` (e quindi a `CLI_AREAS`), tra `coach` e `conversation`, così il resoconto di fine sessione arriva prima del report. Il modulo pubblica `EngineerEvent` di tipo `briefing.session` e `debrief.session` (priorità `LOW`, `data = {"text": ...}`, il testo intero già reso dal catalogo) e offre alla conversazione gli strumenti `engineer_briefing` e `engineer_debrief`. Sezioni `[aids.briefing]` e `[aids.debrief]` in `config.example.toml`. Nessun tipo e nessun campo esistente cambia.
 - 2026-12-04 (area 12, approvato da Filippo): `SessionInfo` ha due campi nuovi, `qualifying_part` e `one_shot_qualifying`, dal tipo di sessione del gioco (5-7 e 10-12 sono le parti, 9 e 14 il giro singolo). Servono alla soglia di eliminazione dell'ingegnere di qualifica. `None` dove il gioco non lo dice. Nessun campo esistente cambia significato.
+- 2026-12-05 (area 11, fase B): `AudioOutput` ha due metodi facoltativi, `measure_latency()` e `latency_s()`; chi non li ha vale come ritardo sconosciuto (0). Il modulo `aids` offre alla radio `register_beep_output`, `unregister_beep_output` e `braking_zone_within`. Sezioni `[aids]` (scalari dei bip) e `[aids.braking_beeps]` in `config.example.toml`. Nessun tipo e nessun campo esistente cambia.

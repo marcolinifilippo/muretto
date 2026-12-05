@@ -68,6 +68,14 @@ class DiscordPyVoice:
     def is_ready(self) -> bool:
         return self.is_connected() and encryption_ready(getattr(self._vc, "_connection", None))
 
+    @property
+    def rtt_s(self) -> float | None:
+        """Average round trip of the voice connection, None until it has measured one."""
+        value = getattr(self._vc, "average_latency", None)
+        if isinstance(value, int | float) and 0 < value < 10:
+            return float(value)
+        return None
+
     async def play(self, pcm: bytes) -> None:
         import discord
 

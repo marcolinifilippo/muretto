@@ -32,7 +32,7 @@ SECTION_TITLES = {
     "llm.gemini": "Gemini",
     "strategy": "Strategia",
     "coach": "Coach di guida",
-    "aids": "Aiuti",
+    "aids": "Aiuto: bip di frenata, impostazioni",
     "aids.coach": "Aiuto: consigli del coach",
     "aids.strategy": "Aiuto: avvisi di strategia",
     "aids.gaps": "Aiuto: distacchi e traffico",
@@ -40,6 +40,7 @@ SECTION_TITLES = {
     "aids.debrief": "Aiuto: resoconto a fine sessione",
     "aids.quali": "Aiuto: ingegnere di qualifica",
     "aids.undercut": "Aiuto: radar undercut",
+    "aids.braking_beeps": "Aiuto: bip di frenata",
     "report": "Report",
     "dashboard": "Dashboard",
     "logging": "Log",
@@ -48,12 +49,19 @@ SECTION_TITLES = {
 }
 
 AID_LEVELS = ["auto", "off", "essential", "normal", "full"]
+AID_SWITCH = ["auto", "off"]  # a sound has no levels: on or off
 CHOICES: dict[tuple[str, str], list[str]] = {
     **{
         (f"aids.{kind}", column): AID_LEVELS
         for kind in ("coach", "strategy", "gaps", "briefing", "debrief", "quali", "undercut")
         for column in ("time_trial", "qualifying", "race")
     },
+    **{
+        ("aids.braking_beeps", column): AID_SWITCH
+        for column in ("time_trial", "qualifying", "race")
+    },
+    ("aids", "beep_corners"): ["all", "worst"],
+    ("aids", "reference_for_beeps"): ["session", "best"],
     ("driver", "language"): ["it", "en"],
     ("logging", "level"): ["DEBUG", "INFO", "WARNING", "ERROR"],
     ("radio", "verbosity"): ["essential", "normal", "full"],

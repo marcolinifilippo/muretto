@@ -563,3 +563,21 @@ def test_sets_recommended_by_the_game_for_this_session_are_marked(sample_packets
     sets = builder.snapshot().player.tyre_sets
     assert [one.recommended for one in sets][:2] == [True, True]
     assert not any(one.recommended for one in sets[2:])
+
+
+def test_every_car_has_its_place_on_the_track(final, sample_packets):
+    motion = [x for x in race_only(sample_packets) if isinstance(x, p.PacketMotion)][-1]
+    for car in final.cars:
+        world = motion.cars[car.index]
+        assert (car.world_x_m, car.world_z_m) == (
+            world.world_position_x_m,
+            world.world_position_z_m,
+        )
+    assert final.player.world_x_m is not None
+
+
+def test_without_motion_the_place_is_unknown(sample_packets):
+    packets = [x for x in race_only(sample_packets) if not isinstance(x, p.PacketMotion)]
+    state = build(packets)
+    assert state is not None
+    assert all(car.world_x_m is None and car.world_z_m is None for car in state.cars)

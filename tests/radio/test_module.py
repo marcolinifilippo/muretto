@@ -460,7 +460,7 @@ async def test_a_beep_cuts_a_sentence_and_the_sentence_is_said_again_afterwards(
 
 
 async def test_a_beep_on_a_quiet_radio_plays_at_once_and_stops_nothing(radio) -> None:
-    output = FakeOutput(play_s=0.05)
+    output = FakeOutput(play_s=0.15)  # a real output takes as long as the clip (0.1 s)
     h = await radio(output=output)
     await h.module.play_beep(BEEP)
     assert output.played == 1 and output.stopped == 0

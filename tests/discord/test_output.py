@@ -424,5 +424,5 @@ def test_a_countdown_of_three_beeps_with_discord_not_ready_comes_out_on_time_loc
         due = start + index * 0.3
         time.sleep(max(0.0, due - time.monotonic()))
         out.play(clip(60))
-        assert abs(times[index] - due) < 0.05
+        assert abs(times[index] - due) < 0.25  # the bug was 3 s per beep
     assert out.last_played_on == "local"

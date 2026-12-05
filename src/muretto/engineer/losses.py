@@ -14,7 +14,9 @@ from dataclasses import dataclass
 
 from muretto.coach.analysis import track_map
 from muretto.coach.compare import tract_time
+from muretto.coach.library import LapLibrary
 from muretto.coach.reference import clean
+from muretto.coach.trackmap import stable_map
 from muretto.core.types import LapTrace
 
 MIN_LAPS = 2  # one lap has nothing to be compared with
@@ -29,7 +31,11 @@ class CornerLoss:
 
 
 def worst_corners(
-    laps: Sequence[LapTrace], count: int = 3, *, min_loss_s: float = MIN_LOSS_S
+    laps: Sequence[LapTrace],
+    count: int = 3,
+    *,
+    min_loss_s: float = MIN_LOSS_S,
+    library: LapLibrary | None = None,
 ) -> tuple[CornerLoss, ...]:
     """The ``count`` corners with the largest average loss, worst first. Empty when there
     are fewer than ``MIN_LAPS`` clean laps of the driver on the same grid, or no corner
@@ -41,7 +47,7 @@ def worst_corners(
     own = [lap for lap in own if (len(lap), lap.step_m) == grid]
     if len(own) < MIN_LAPS:
         return ()
-    corners = track_map(own[0], own)
+    corners = track_map(own[0], own) if library is None else stable_map(library, own[0], own)
     found: list[CornerLoss] = []
     for position, corner in enumerate(corners.corners):
         times = [tract_time(lap, corners, position) for lap in own]

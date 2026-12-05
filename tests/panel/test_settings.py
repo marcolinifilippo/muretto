@@ -155,3 +155,18 @@ def test_a_wrong_aid_level_is_not_written(store):
     with pytest.raises(SettingsError):
         store.save({"aids.coach": {"race": "loud"}})
     assert store.path.read_text(encoding="utf-8") == before
+
+
+def test_the_beeps_are_a_switch_and_their_settings_are_checked(store):
+    fields = {
+        f.key: f for sec in store.schema if sec.name == "aids.braking_beeps" for f in sec.fields
+    }
+    assert fields["race"].choices == ["auto", "off"]
+    result = store.save(
+        {"aids.braking_beeps": {"race": "auto"}, "aids": {"beep_lead_s": 0.06}}, running=True
+    )
+    assert result.reload_run and not result.restart_run  # the beeps apply without a restart
+    with pytest.raises(SettingsError):
+        store.save({"aids.braking_beeps": {"race": "normal"}})
+    with pytest.raises(SettingsError):
+        store.save({"aids": {"beep_lead_s": 3}})

@@ -1,3 +1,4 @@
+import asyncio
 import json
 import sys
 
@@ -136,6 +137,25 @@ async def test_run_start_and_stop(client):
     assert (await (await client.get("/api/status")).json())["run"]["state"] == "running"
     await client.post("/api/run/stop", headers=H)
     assert (await (await client.get("/api/status")).json())["run"]["state"] == "stopped"
+
+
+async def test_calibration_is_sent_to_the_run(client):
+    panel = client.panel
+    echo = "import sys\nfor line in sys.stdin: print('got', line.strip(), flush=True)"
+    panel.runner = RunManager([sys.executable, "-c", echo], stop_timeout_s=3)
+    nothing = await client.post("/api/aids/calibrate", json={"on": True}, headers=H)
+    assert (await nothing.json())["done"] is False  # not running: nothing to tell
+    assert (await client.post("/api/aids/calibrate", json={"on": "yes"}, headers=H)).status == 400
+    assert (await client.post("/api/aids/calibrate", json={"on": True})).status == 403
+    await client.post("/api/run/start", headers=H)
+    sent = await client.post("/api/aids/calibrate", json={"on": True}, headers=H)
+    assert (await sent.json())["done"] is True
+    for _ in range(50):
+        if "got calibrate on" in panel.runner.tail():
+            break
+        await asyncio.sleep(0.1)
+    assert "got calibrate on" in panel.runner.tail()
+    await client.post("/api/run/stop", headers=H)
 
 
 async def test_doctor_output_is_scrubbed(config_path, tmp_path):

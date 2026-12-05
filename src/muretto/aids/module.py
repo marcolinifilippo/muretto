@@ -11,7 +11,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from muretto.core.bus import COACH_SUMMARY, SESSION_STARTED, STATE_UPDATED
+from muretto.core.bus import COACH_SUMMARY, RADIO_CONTROL, SESSION_STARTED, STATE_UPDATED
 from muretto.core.config import ConfigError, load_config
 from muretto.core.interfaces import AudioClip
 from muretto.core.types import CoachSummary, PitStatus, RaceState, SessionInfo
@@ -35,8 +35,11 @@ _active: AidsPolicy | None = None
 _reload: Callable[[], None] | None = None
 _module: AidsModule | None = None
 _calibrate: Callable[[bool], None] | None = None
+_test_beeps: Callable[[], None] | None = None
 
-PlayBeep = Callable[[AudioClip], Awaitable[None]]
+# Plays a beep that is due at ``due_at`` (Unix seconds) and says where it went: "discord",
+# "local" (the computer's own output) or "late" (not played: it could not be in time).
+PlayBeep = Callable[..., Awaitable[str | None]]
 Latency = Callable[[], float | None]
 
 
@@ -65,6 +68,21 @@ def request_calibration(on: bool) -> bool:
         return False
     calibrate(on)
     return True
+
+
+def request_test_beeps() -> bool:
+    """Play a countdown of three beeps right now, whatever the session ("Prova bip" in the
+    panel). Safe to call from any thread. False if the aids are not running."""
+    test = _test_beeps
+    if test is None:
+        return False
+    test()
+    return True
+
+
+def status() -> dict[str, object] | None:
+    """What the beeps are doing, for the panel. None if the aids are not running."""
+    return _module.status() if _module is not None else None
 
 
 def register_beep_output(play: PlayBeep, latency_s: Latency) -> None:
@@ -125,15 +143,19 @@ class AidsModule:
         self._clips: tuple[AudioClip, AudioClip] | None = None
         self._length_m: float | None = None
         self._playing: set[asyncio.Task[None]] = set()
+        self._lap: int | None = None
+        self._counts = _new_counts()
+        self._last_lap_counts: dict[str, object] | None = None
 
     # --- lifecycle ------------------------------------------------------------------
 
     async def start(self) -> None:
-        global _active, _reload, _module, _calibrate
+        global _active, _reload, _module, _calibrate, _test_beeps
         self._loop = asyncio.get_running_loop()
         _active = self.policy
         _reload = self._threadsafe(self.reload)
         _calibrate = self._threadsafe_calibrate
+        _test_beeps = self._threadsafe(self._start_test)
         _module = self
         self._unsubscribe = [
             self._bus.subscribe(STATE_UPDATED, self._on_state),
@@ -143,7 +165,7 @@ class AidsModule:
         self._task = asyncio.create_task(self._run_beeps(), name="aids-beeps")
 
     async def stop(self) -> None:
-        global _active, _reload, _module, _calibrate
+        global _active, _reload, _module, _calibrate, _test_beeps
         for unsubscribe in self._unsubscribe:
             unsubscribe()
         self._unsubscribe = []
@@ -159,6 +181,7 @@ class AidsModule:
             _module = None
         _reload = None
         _calibrate = None
+        _test_beeps = None
 
     def _threadsafe(self, call: Callable[[], None]) -> Callable[[], None]:
         def request() -> None:
@@ -191,9 +214,60 @@ class AidsModule:
         self._plan = []
         if on:
             logger.info("Beep calibration on: the beeps count down to the start/finish line")
+            self._say("system.beep_calibration_on")
+            if not self.policy.config.beeps_on(self._column):
+                self._say("system.beeps_off_here")
         else:
             logger.info("Beep calibration off")
+            self._say("system.beep_calibration_off")
         self._wake.set()
+
+    def _say(self, phrase: str) -> None:
+        """Ask the radio to say a phrase of the system catalog."""
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return  # not running: nobody to say it
+        task = loop.create_task(self._bus.publish(RADIO_CONTROL, f"say:{phrase}"))
+        self._playing.add(task)
+        task.add_done_callback(self._playing.discard)
+
+    def status(self) -> dict[str, object]:
+        """For the panel: are the beeps on in each kind of session, is a calibration going,
+        where the beeps of the last lap went."""
+        config = self.policy.config
+        return {
+            "on": {
+                column: config.beeps_on(column) for column in ("time_trial", "qualifying", "race")
+            },
+            "column": self._column,
+            "calibrating": self._calibrating,
+            "has_output": self.player is not None,
+            "last_lap": self._last_lap_counts,
+        }
+
+    # --- test beeps ---------------------------------------------------------------------
+
+    def _start_test(self) -> None:
+        if self.player is None:
+            logger.warning("Beep test: no output to play on")
+            return
+        if not self.policy.config.beeps_on(self._column):
+            self._say("system.beeps_off_here")
+        task = asyncio.create_task(self._run_test(), name="aids-beep-test")
+        self._playing.add(task)
+        task.add_done_callback(self._playing.discard)
+
+    async def _run_test(self) -> None:
+        """Three beeps, now, at the interval of the settings, the last one longer."""
+        interval = self._planner.interval_s
+        start = self._clock() + 0.1
+        results = []
+        for index in range(self._planner.count):
+            due = start + index * interval
+            await asyncio.sleep(max(0.0, due - self._clock()))
+            results.append(await self._play_beep(index, due, "test"))
+        logger.info("Beep test: %s", ", ".join(str(r) for r in results))
 
     def _on_session(self, session: SessionInfo) -> None:
         self._forget_session(session)
@@ -298,6 +372,7 @@ class AidsModule:
         if state.session.session_uid != self._session_uid and state.session.session_uid:
             self._forget_session(state.session)
         self._length_m = state.session.track_length_m
+        self._note_lap(state.player.current_lap)
         player = state.player
         in_pit = player.pit_status not in (None, PitStatus.NONE)
         if player.lap_distance_m is None or player.speed_kph is None or in_pit:
@@ -307,6 +382,30 @@ class AidsModule:
         self._sample = Sample(state.timestamp, player.lap_distance_m, player.speed_kph)
         self._replan()
         self._wake.set()
+
+    def _note_lap(self, lap: int | None) -> None:
+        """One line in the log for every lap: how many beeps played, dropped, and where."""
+        if lap is None or lap == self._lap:
+            return
+        previous, counts = self._lap, self._counts
+        self._lap, self._counts = lap, _new_counts()
+        if previous is None:
+            return
+        on = self.policy.config.beeps_on(self._column)
+        if not (on or self._calibrating or any(counts.values())):
+            return  # the beeps are off and nothing was tried: nothing to say
+        summary: dict[str, object] = {"lap": previous, "on": on, "calibrating": self._calibrating,
+                                      **counts}  # fmt: skip
+        self._last_lap_counts = summary
+        played = counts["discord"] + counts["local"]
+        logger.info(
+            "Beeps of lap %d: %d played (discord %d, local %d), %d dropped late, "
+            "%d not played%s%s",
+            previous, played, counts["discord"], counts["local"], counts["dropped"],
+            counts["discarded"],
+            "" if on else " [beeps are off in this session]",
+            " [calibration]" if self._calibrating else "",
+        )  # fmt: skip
 
     def _delay_s(self) -> float:
         measured = self.output_latency() if self.output_latency is not None else None
@@ -362,6 +461,7 @@ class AidsModule:
             logger.debug(
                 "Beep %d of corner %s dropped: %.0f ms late", beep.index, beep.label, -wait * 1000
             )
+            self._counts["dropped"] += 1
             return
         # Its own task: playing a beep must not delay the next one.
         task = asyncio.create_task(self._play(beep), name="aids-beep")
@@ -369,13 +469,30 @@ class AidsModule:
         task.add_done_callback(self._playing.discard)
 
     async def _play(self, beep: Beep) -> None:
+        await self._play_beep(beep.index, beep.at, beep.label)
+
+    async def _play_beep(self, index: int, due_at: float, label: str) -> str | None:
         play = self.player
         if play is None:
-            return
+            self._counts["discarded"] += 1
+            return None
         if self._clips is None:
             self._clips = (count_beep(), point_beep())
-        clip = self._clips[1] if beep.index == self._planner.count - 1 else self._clips[0]
+        clip = self._clips[1] if index == self._planner.count - 1 else self._clips[0]
         try:
-            await play(clip)
+            where = await play(clip, due_at=due_at)
         except Exception:
             logger.exception("Beep not played")
+            self._counts["discarded"] += 1
+            return None
+        if where == "late":
+            self._counts["dropped"] += 1
+        elif where == "discord":
+            self._counts["discord"] += 1
+        else:
+            self._counts["local"] += 1
+        return where or "local"
+
+
+def _new_counts() -> dict[str, int]:
+    return {"discord": 0, "local": 0, "dropped": 0, "discarded": 0}

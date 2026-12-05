@@ -41,6 +41,9 @@ PHRASES = {
         "safety_car.deployed": ("Safety car!",),
         "system.nothing_to_repeat": ("Niente da ripetere.",),
         "system.radio_muted": ("Silenzio radio.",),
+        "system.beep_calibration_on": ("Calibrazione: bip al traguardo.",),
+        "system.discord_off_mac": ("Discord non va, parlo dal Mac.",),
+        "system.discord_off_pc": ("Discord non va, parlo dal PC.",),
         "system.radio_unmuted": ("Radio attiva.",),
         "system.verbosity_essential": ("Essenziale.",),
         "system.verbosity_normal": ("Normale.",),
@@ -507,3 +510,32 @@ async def test_the_radio_reports_the_delay_of_its_output(radio) -> None:
     assert h.module.output_latency_s() == 0.045
     plain = await radio()
     assert plain.module.output_latency_s() is None
+
+
+async def test_a_beep_that_cannot_be_in_time_is_dropped_not_played_late(radio) -> None:
+    output = FakeOutput(play_s=0.15)
+    h = await radio(output=output)
+    assert await h.module.play_beep(BEEP, due_at=time.time() - 1.0) == "late"
+    assert output.played == 0
+    assert await h.module.play_beep(BEEP, due_at=time.time()) == "local"
+    assert output.played == 1
+
+
+async def test_another_module_can_ask_for_a_system_phrase(radio) -> None:
+    h = await radio()
+    await h.bus.publish(RADIO_CONTROL, "say:system.beep_calibration_on")
+    await h.wait_for(1)
+    assert h.spoken == ["Calibrazione: bip al traguardo."]
+
+
+async def test_the_discord_output_notice_is_said_once_on_the_local_device(radio) -> None:
+    import sys
+
+    output = FakeOutput()
+    output.on_notice = None  # what the Discord output has
+    h = await radio(output=output)
+    assert callable(output.on_notice)
+    output.on_notice("discord_off")  # from the Discord thread
+    await h.wait_for(1)
+    assert h.spoken == ["Discord non va, parlo dal Mac." if sys.platform == "darwin"
+                        else "Discord non va, parlo dal PC."]  # fmt: skip

@@ -18,6 +18,7 @@ It touches private methods, so it is limited to the version it was checked with 
 
 from __future__ import annotations
 
+import contextlib
 import logging
 from typing import Any
 
@@ -44,10 +45,8 @@ def describe(connection: Any, members: int | None = None) -> str:
             f"epoch={getattr(session, 'epoch', None)}",
             f"ready={getattr(session, 'ready', None)}",
         ]
-        try:
+        with contextlib.suppress(Exception):
             parts.append(f"group_members={len(session.get_user_ids())}")
-        except Exception:
-            pass
     parts.append(f"pending={sorted(getattr(connection, 'dave_pending_transitions', {}))}")
     if members is not None:
         parts.append(f"channel_members={members}")

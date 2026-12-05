@@ -188,6 +188,32 @@ async def test_telemetry_status_follows_the_status_file(client):
     await panel.runner.stop()
 
 
+async def test_voice_status_buttons_and_stdin_commands(client):
+    panel = client.panel
+    echo = "import sys\nfor line in sys.stdin: print('got', line.strip(), flush=True)"
+    panel.runner = RunManager([sys.executable, "-c", echo], stop_timeout_s=3)
+    idle = await (await client.get("/api/status")).json()
+    assert idle["voice"] == {"discord": None, "beeps": None}
+    for path in ("/api/aids/test", "/api/discord/retry"):
+        assert (await (await client.post(path, headers=H)).json())["done"] is False
+        assert (await client.post(path)).status == 403
+    await client.post("/api/run/start", headers=H)
+    pid = panel.runner.snapshot()["pid"]
+    for path in ("/api/aids/test", "/api/discord/retry"):
+        assert (await (await client.post(path, headers=H)).json())["done"] is True
+    for _ in range(50):
+        if "got beep test" in panel.runner.tail() and "got discord retry" in panel.runner.tail():
+            break
+        await asyncio.sleep(0.1)
+    assert "got beep test" in panel.runner.tail() and "got discord retry" in panel.runner.tail()
+    discord = {"mode": "local", "state": "gave_up", "rejoins": 2}
+    beeps = {"on": {"race": False}, "column": "race", "calibrating": False, "has_output": True}
+    panel.status_path.write_text(json.dumps({"pid": pid, "discord": discord, "beeps": beeps}))
+    voice = (await (await client.get("/api/status")).json())["voice"]
+    assert voice == {"discord": discord, "beeps": beeps}
+    await panel.runner.stop()
+
+
 # ----------------------------------------------------- from another device: the PIN
 
 

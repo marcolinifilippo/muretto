@@ -314,6 +314,9 @@ function render(s) {
   parts.push(el("div", { class: "card" }, el("h2", {}, "Telemetria"), el("div", { class: "row" }, ...telemetry),
     running && !t.receiving ? el("p", { class: "help" }, "Controlla che il gioco mandi la telemetria a questo computer, sulla porta " + t.port + ".") : ""));
 
+  const voiceCards = voiceStatus(s, running);
+  parts.push(...voiceCards);
+
   parts.push(el("div", { class: "card" }, el("h2", {}, "Errori recenti"),
     s.problems.length ? el("pre", {}, s.problems.join("\n")) : el("span", { class: "dim" }, "Nessuno.")));
 
@@ -332,6 +335,49 @@ function render(s) {
   const box = document.querySelector("#logbox");
   if (box && atEnd) box.scrollTop = box.scrollHeight;
 }
+const COLUMN_NAMES = { time_trial: "prova a tempo", qualifying: "qualifica", race: "gara" };
+const DISCORD_STATES = {
+  ready: ["Discord", "ok", "La voce dell'ingegnere esce su Discord."],
+  connecting: ["Sul computer", "warn", "Discord non e' pronto (ancora): intanto parla dal computer."],
+  gave_up: ["Sul computer", "bad", "Discord non e' partito dopo due nuovi tentativi: per tutta la sessione parla dal computer. Premi Riprova Discord per provare ancora."],
+  not_in_channel: ["Sul computer", "off", "Non sei in un canale vocale del server: parla dal computer."],
+};
+function voiceStatus(s, running) {
+  const cards = [];
+  const voice = s.voice || {};
+  if (running && voice.discord) {
+    const [label, cls, text] = DISCORD_STATES[voice.discord.state] || [voice.discord.state, "off", ""];
+    cards.push(el("div", { class: "card" }, el("h2", {}, "Uscita della voce"),
+      el("div", { class: "row" }, el("span", { class: "pill " + cls }, label), el("span", { class: "dim" }, text)),
+      el("div", { class: "row", style: "margin-top:10px" },
+        el("button", { class: "b grey", disabled: busy, onclick: (e) => voiceAction(e.target, "/api/discord/retry", "Riprovo Discord: guarda lo stato tra qualche secondo.") }, "Riprova Discord"))));
+  }
+  if (running && voice.beeps) {
+    const b = voice.beeps, on = b.on || {};
+    const offHere = on[b.column] === false;
+    const pills = Object.keys(COLUMN_NAMES).map((c) =>
+      el("span", { class: "pill " + (on[c] ? "ok" : "off") }, COLUMN_NAMES[c] + ": " + (on[c] ? "accesi" : "spenti")));
+    const last = b.last_lap;
+    cards.push(el("div", { class: "card" }, el("h2", {}, "Bip di frenata"),
+      el("div", { class: "row" }, ...pills),
+      offHere ? el("div", { class: "msg note", style: "margin-top:10px" }, "Bip spenti in " + COLUMN_NAMES[b.column] + ": accendili da Impostazioni, Aiuto: bip di frenata.") : "",
+      el("div", { class: "row", style: "margin-top:10px" },
+        el("button", { class: "b", disabled: busy || !b.has_output, onclick: (e) => voiceAction(e.target, "/api/aids/test", "Tre bip, adesso.") }, "Prova bip"),
+        b.calibrating ? el("span", { class: "pill warn" }, "Calibrazione in corso") : ""),
+      el("p", { class: "help" }, "Prova bip suona subito tre bip, da qualunque sessione e anche con i bip spenti. La calibrazione e' un'altra cosa: a ogni giro i tre bip contano alla rovescia verso il traguardo, e serve a regolare la correzione (Impostazioni, Aiuto: bip di frenata). Non suona nulla finche' non passi dal traguardo."),
+      last ? el("div", { class: "dim" }, "Giro " + last.lap + ": " + (last.discord + last.local) + " bip suonati (Discord " + last.discord + ", computer " + last.local + "), " + last.dropped + " scartati perche' in ritardo.") : ""));
+  }
+  return cards;
+}
+async function voiceAction(button, path, okText) {
+  button.disabled = true;
+  try {
+    const r = await api(path, "POST");
+    flashNote(r.done ? okText : "Muretto non e' acceso: avvialo da qui.");
+  } catch (e) { flash(e.message); }
+  button.disabled = false;
+}
+function flashNote(text) { $("tab-stato").prepend(el("div", { class: "msg note" }, text)); }
 async function runDoctor() {
   busy = true; doctorOutput = { lines: ["Controllo in corso..."] }; render(lastStatus);
   try { doctorOutput = await api("/api/doctor", "POST"); }
@@ -405,7 +451,7 @@ function beepLead(id, current, send) {
     el("div", { class: "row", style: "margin-top:8px" },
       el("button", { class: "b grey", onclick: (e) => calibrate(e.target, true) }, "Avvia la prova di calibrazione"),
       el("button", { class: "b grey", onclick: (e) => calibrate(e.target, false) }, "Ferma la prova")),
-    el("div", { class: "help" }, "Prova: con Muretto acceso e il gioco in pista, passa dal traguardo a velocita' costante. Prima del traguardo suonano tre bip, il terzo deve coincidere con il momento in cui passi la linea. Se suona dopo, sposta il cursore verso destra; se suona prima, verso sinistra. Salva e riprova. Alla fine ferma la prova."));
+    el("div", { class: "help" }, "La calibrazione fa contare i bip verso il traguardo, non verso le curve: a ogni giro suonano tre bip prima della linea (anche con i bip di frenata spenti), e dalla radio senti \"Calibrazione: bip al traguardo\". Per sentire solo un bip, senza girare, usa Prova bip nella scheda Stato. Prova: con Muretto acceso e il gioco in pista, passa dal traguardo a velocita' costante. Prima del traguardo suonano tre bip, il terzo deve coincidere con il momento in cui passi la linea. Se suona dopo, sposta il cursore verso destra; se suona prima, verso sinistra. Salva e riprova. Alla fine ferma la prova."));
 }
 async function calibrate(button, on) {
   button.disabled = true;

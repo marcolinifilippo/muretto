@@ -65,13 +65,25 @@ class StatusReporter:
             self._write()
 
     def _write(self) -> None:
-        data = {"pid": os.getpid(), "written_at": self._clock(), **self._last}
+        data = {"pid": os.getpid(), "written_at": self._clock(), **self._last, **_outputs()}
         try:
             tmp = self._path.with_suffix(".tmp")
             tmp.write_text(json.dumps(data), encoding="utf-8")
             tmp.replace(self._path)
         except OSError as exc:
             logger.debug("Panel status file not written: %s", exc)
+
+
+def _outputs() -> dict[str, Any]:
+    """Where the engineer's voice goes (Discord or the computer) and what the beeps are doing."""
+    from muretto.aids.module import status as beeps_status
+    from muretto.discord.output import active_output
+
+    output = active_output()
+    return {
+        "discord": output.status() if output is not None else None,
+        "beeps": beeps_status(),
+    }
 
 
 def read_status(path: Path) -> dict[str, Any]:

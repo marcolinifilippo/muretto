@@ -6,7 +6,13 @@ stays "not ready" and the bot sends plain frames nobody hears (found with the ar
 ``davey`` documents ``prepare_transition`` after a welcome/commit and ``execute_transition`` when
 the server says so: this wraps the one discord.py method where both belong.
 
-It touches a private method, so it is limited to the version it was checked with (see the pin in
+A second hole, found on 5 December: when the group is created with the bot in it, the server
+announces the commit (or welcome) with transition id 0 and sends no prepare/execute message at
+all, because transition 0 is the first one and applies at once. discord.py then never tells
+``davey``, the session stays "active but not ready" for good and Discord drops every frame.
+The wrapper of ``received_binary_message`` below prepares and executes transition 0 itself.
+
+It touches private methods, so it is limited to the version it was checked with (see the pin in
 ``pyproject.toml``) and removable: a discord.py that signals the session itself needs no patch.
 """
 
@@ -19,6 +25,33 @@ logger = logging.getLogger(__name__)
 
 CHECKED_VERSION = (2, 7)
 _MARK = "_muretto_dave_fix"
+OP_COMMIT = 29  # MLS_ANNOUNCE_COMMIT_TRANSITION
+OP_WELCOME = 30  # MLS_WELCOME
+OP_NAMES = {25: "external sender", 27: "proposals", OP_COMMIT: "commit", OP_WELCOME: "welcome"}
+
+
+def describe(connection: Any, members: int | None = None) -> str:
+    """One line about the DAVE state of a voice connection, for the log. Never raises."""
+    if connection is None:
+        return "no voice connection"
+    session = getattr(connection, "dave_session", None)
+    parts = [f"protocol_version={getattr(connection, 'dave_protocol_version', None)}"]
+    if session is None:
+        parts.append("session=none")
+    else:
+        parts += [
+            f"status={getattr(getattr(session, 'status', None), 'name', None)}",
+            f"epoch={getattr(session, 'epoch', None)}",
+            f"ready={getattr(session, 'ready', None)}",
+        ]
+        try:
+            parts.append(f"group_members={len(session.get_user_ids())}")
+        except Exception:
+            pass
+    parts.append(f"pending={sorted(getattr(connection, 'dave_pending_transitions', {}))}")
+    if members is not None:
+        parts.append(f"channel_members={members}")
+    return " ".join(parts)
 
 
 def apply_dave_fix() -> bool:
@@ -50,7 +83,40 @@ def apply_dave_fix() -> bool:
 
     setattr(execute_transition, _MARK, True)
     state_class._execute_transition = execute_transition  # type: ignore[method-assign]
+    _wrap_binary_messages()
     return True
+
+
+def _wrap_binary_messages() -> None:
+    from discord.gateway import DiscordVoiceWebSocket
+
+    original = DiscordVoiceWebSocket.received_binary_message
+    if getattr(original, _MARK, False):
+        return
+
+    async def received_binary_message(self: Any, msg: bytes) -> None:
+        await original(self, msg)
+        op = msg[2] if len(msg) > 2 else None
+        connection = getattr(self, "_connection", None)
+        if op not in OP_NAMES or connection is None:
+            return
+        transition_id = None
+        if op in (OP_COMMIT, OP_WELCOME) and len(msg) >= 5:
+            transition_id = int.from_bytes(msg[3:5], "big")
+        logger.debug("DAVE %s %s: %s", OP_NAMES[op], transition_id, describe(connection))
+        session = getattr(connection, "dave_session", None)
+        if transition_id == 0 and session is not None and not session.ready:
+            version = connection.dave_protocol_version
+            try:
+                session.prepare_transition(0, version)
+                session.execute_transition(0)
+            except Exception:
+                logger.warning("DAVE transition 0 failed in davey", exc_info=True)
+            else:
+                logger.info("DAVE: first transition applied (%s)", describe(connection))
+
+    setattr(received_binary_message, _MARK, True)
+    DiscordVoiceWebSocket.received_binary_message = received_binary_message  # type: ignore[method-assign]
 
 
 def encryption_ready(connection: Any) -> bool:

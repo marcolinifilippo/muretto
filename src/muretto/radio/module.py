@@ -11,10 +11,12 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import sys
 import time
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
+from muretto.aids.beeps import LATE_S as BEEP_LATE_S
 from muretto.aids.module import (
     active_policy,
     braking_zone_within,
@@ -57,6 +59,7 @@ TICK_S = 0.25
 # A sentence needs this much more than its length clear of the beeps, to start and to end.
 ZONE_MARGIN_S = 0.3
 # Confirmations and repeats: spoken soon, never repeated themselves.
+LOCAL_DEVICE = "mac" if sys.platform == "darwin" else "pc"  # where the engineer speaks instead
 CONTROL_KEY = "radio.control"
 CONTROL_VALID_S = 10.0
 # Bus messages from the driver's conversation: each gets its own dedupe key.
@@ -118,6 +121,11 @@ class RadioModule:
         if callable(measure):
             await asyncio.to_thread(measure)
         register_beep_output(self.play_beep, self.output_latency_s)
+        if hasattr(self._output, "on_notice"):  # the Discord output tells what happened to it
+            loop = asyncio.get_running_loop()
+            self._output.on_notice = lambda kind: loop.call_soon_threadsafe(
+                self.on_radio_control, f"say:system.{kind}_{LOCAL_DEVICE}"
+            )
         self._task = asyncio.create_task(self._run(), name="radio")
 
     async def stop(self) -> None:
@@ -184,6 +192,9 @@ class RadioModule:
             "less": lambda: self.change_verbosity(-1),
             "more": lambda: self.change_verbosity(+1),
         }
+        if command.startswith("say:"):  # another module asks for a phrase of the system catalog
+            self._say_control(command[4:])
+            return
         action = actions.get(command)
         if action is None:
             logger.warning("Unknown radio control command: %r", command)
@@ -223,18 +234,25 @@ class RadioModule:
         latency = getattr(self._output, "latency_s", None)
         return latency() if callable(latency) else None
 
-    async def play_beep(self, clip: AudioClip) -> None:
+    async def play_beep(self, clip: AudioClip, due_at: float | None = None) -> str:
         """Play a beep now. It comes before everything: a sentence being spoken is cut off
-        (and goes back in the queue, to be said when the braking is over)."""
+        (and goes back in the queue, to be said when the braking is over).
+
+        A beep never plays late: if it is more than ``LATE_S`` past ``due_at`` (Unix seconds)
+        when the output is free, it is dropped. Returns where it played: ``discord``,
+        ``local``, or ``late`` when it was dropped."""
         if self._phrase_playing:
             self._cut_for_beep = True
             self._output.stop()
         async with self._play_lock:
+            if due_at is not None and time.time() - due_at > BEEP_LATE_S:
+                return "late"
             started = time.monotonic()
             await asyncio.to_thread(self._output.play, clip)
             if time.monotonic() - started < clip.duration_s / 2:
                 # A stop meant for the sentence found the beep instead: play it again.
                 await asyncio.to_thread(self._output.play, clip)
+            return getattr(self._output, "last_played_on", None) or "local"
 
     # --- controls ---------------------------------------------------------
 

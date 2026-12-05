@@ -2,7 +2,7 @@ from dataclasses import replace
 
 import pytest
 
-from muretto.coach import minimap
+from muretto.coach import minimap, outlines
 from muretto.coach.compare import compare
 from muretto.coach.corners import corner_map
 from muretto.coach.library import LapLibrary
@@ -24,11 +24,13 @@ def test_the_layout_has_the_outline_and_the_corner_where_it_is(library):
     found = minimap.layout(library, "Sample circuit", 0)
     assert found is not None
     assert found["track"] == "Sample circuit" and found["length_m"] == 1000.0
-    assert len(found["outline"]) == 101  # one point every 10 m, plus the line
+    assert found["source"] == "lap"  # no ready-made outline for this track
+    assert len(found["outline"]) == outlines.POINTS
     [corner] = found["corners"]
-    lap = sample_lap_trace()
-    index = round(corner["apex_m"] / lap.step_m)
-    assert (corner["x"], corner["z"]) == (round(lap.x_m[index], 1), round(lap.z_m[index], 1))
+    # The corner is where the outline is at the distance of its apex: the same place a car
+    # at that lap distance is drawn.
+    place = outlines.from_trace(sample_lap_trace(), 1000.0).at(corner["apex_m"] / 1000.0)
+    assert (corner["x"], corner["z"]) == (round(place[0], 1), round(place[1], 1))
     assert corner["direction"] == "right" and corner["gear_at_apex"] == 3
     assert "corner" not in corner  # the label is its own key
 

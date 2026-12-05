@@ -265,15 +265,18 @@ def test_encryption_not_ready_means_fallback_not_silence(make) -> None:
     assert len(local.played) == 1 and backend.voices[0].played == []
 
 
-def test_encryption_that_becomes_ready_is_waited_for(make) -> None:
+def test_a_clip_never_waits_for_the_encryption(make) -> None:
     backend = FakeBackend(10)
     out, local = make(backend)
     wait_for(lambda: backend.voices)
     voice = backend.voices[0]
     voice.ready = False
-    threading.Timer(0.15, lambda: setattr(voice, "ready", True)).start()
+    threading.Timer(0.3, lambda: setattr(voice, "ready", True)).start()
+    started = time.monotonic()
     out.play(clip())
-    assert len(voice.played) == 1 and local.played == []
+    assert time.monotonic() - started < 0.2  # no wait at all, not even a short one
+    assert len(local.played) == 1 and voice.played == []
+    assert out.last_played_on == "local"
 
 
 def test_a_join_that_never_gets_ready_is_retried_and_discord_comes_back(make, caplog) -> None:
@@ -361,3 +364,65 @@ def test_the_delay_is_a_frame_plus_half_the_round_trip_and_the_local_one_without
     backend.voices[0].rtt_s = 0.06
     assert out.latency_s() == pytest.approx(0.05)
     assert out.measure_latency() == 0.03 and local.measured == 1
+
+
+def test_it_gives_up_after_two_new_tries_says_so_once_and_stays_local(make, caplog) -> None:
+    caplog.set_level(logging.INFO, logger="muretto.discord.output")
+    backend = FakeBackend(10)
+    backend.not_ready_joins = 100
+    out, local = make(backend, ready_timeout_s=0.03, rejoin_s=0.03, max_rejoins=2)
+    notices: list[str] = []
+    out.on_notice = notices.append
+    wait_for(lambda: notices)
+    assert notices == ["discord_off"]
+    joins = len(backend.voices)
+    assert joins == 3  # the first join and two new tries
+    time.sleep(0.3)
+    assert len(backend.voices) == joins  # no more joining
+    assert notices == ["discord_off"]
+    assert out.status() == {"mode": "local", "state": "gave_up", "rejoins": 2}
+    out.play(clip())
+    assert len(local.played) == 1 and out.last_played_on == "local"
+    backend.user_moves(None)
+    backend.user_moves(10)  # the user leaves and comes back: still no join
+    time.sleep(0.2)
+    assert len(backend.voices) == joins
+
+
+def test_retry_after_giving_up_joins_again_and_discord_comes_back(make) -> None:
+    backend = FakeBackend(10)
+    backend.not_ready_joins = 3
+    out, _local = make(backend, ready_timeout_s=0.03, rejoin_s=0.03, max_rejoins=2)
+    notices: list[str] = []
+    out.on_notice = notices.append
+    wait_for(lambda: notices)
+    assert out.retry()
+    wait_for(lambda: out.status()["state"] == "ready")
+    assert out.status()["mode"] == "discord"
+    out.play(clip())
+    assert len(backend.voices[-1].played) == 1 and out.last_played_on == "discord"
+
+
+def test_the_status_says_where_the_sound_goes(make) -> None:
+    out, _ = make(FakeBackend(None))
+    wait_for(lambda: out.status()["state"] == "not_in_channel")
+    out2, _ = make(FakeBackend(10))
+    wait_for(lambda: out2.status()["state"] == "ready")
+    assert out2.status()["mode"] == "discord"
+
+
+def test_a_countdown_of_three_beeps_with_discord_not_ready_comes_out_on_time_locally(make) -> None:
+    """The 5 December bug: each beep waited 3 s for Discord, so they came 3, 6 and 9 s late."""
+    backend = FakeBackend(10)
+    backend.not_ready_joins = 100
+    out, local = make(backend, ready_timeout_s=0.05, rejoin_s=30.0)
+    wait_for(lambda: backend.voices)
+    times: list[float] = []
+    local.play = lambda audio: times.append(time.monotonic())  # type: ignore[method-assign]
+    start = time.monotonic() + 0.05
+    for index in range(3):
+        due = start + index * 0.3
+        time.sleep(max(0.0, due - time.monotonic()))
+        out.play(clip(60))
+        assert abs(times[index] - due) < 0.25  # the bug was 3 s per beep
+    assert out.last_played_on == "local"

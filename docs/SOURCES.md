@@ -14,6 +14,7 @@ Regola pratica: **prima di copiare un file, controlla qui**. Se la fonte non c'Ã
 | [engenheiro](https://github.com/yohanfv/engenheiro) | MIT (verificato) | Simulatore di sessione (`simulador.py`), modello di strategia a soste (`estrategia.py`), gestione dei tasti UDP Action, idee per le frasi radio. Codice e commenti sono in portoghese |
 | [agentic-race-engineer](https://github.com/trikialaa/agentic-race-engineer) | MIT (verificato) | Struttura della catena vocale, contesto di gara allegato a ogni domanda, impianto di valutazione delle risposte |
 | [TracingInsights 2025](https://github.com/TracingInsights/2025) | Apache-2.0 (verificato il 15 novembre 2026) | Dati per pista: tempo perso ai box, posizione delle curve. Citare la fonte e segnalare le modifiche. I tempi ai box sono in `strategy/pitloss.py`, presi attraverso engenheiro; i numeri delle curve in `coach/data/corners.json` (le 24 piste del gioco, dal 5/12/2026), presi direttamente da `<GP>/Race/corners.json` |
+| [f1-circuits](https://github.com/bacinger/f1-circuits) (bacinger) | MIT (verificato il 5 dicembre 2026: `LICENSE.md` nella repo) | Il tracciato di ogni pista in GeoJSON. Usato per la minimappa: convertito una volta da `tools/build_outlines.py` in `coach/data/outlines/<pista>.json`. La repo dice che i dati iniziali vengono da una mappa pubblica di Google My Maps e che le altitudini vengono da pagine di Formula 1 e Wikipedia: l'MIT Ã¨ la licenza dei suoi file, non una garanzia sull'origine dei dati, e lo teniamo scritto qui |
 
 ## Solo idee, niente codice
 

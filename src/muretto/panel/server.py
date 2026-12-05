@@ -203,6 +203,9 @@ async def status(request: web.Request) -> web.Response:
             telemetry["receiving"] = age <= TELEMETRY_STALE_S
         telemetry["session_type"] = info.get("session_type")
         telemetry["track"] = info.get("track")
+    voice: dict[str, Any] = {"discord": None, "beeps": None}
+    if run["state"] == RUNNING and info.get("pid") == run["pid"]:
+        voice = {"discord": info.get("discord"), "beeps": info.get("beeps")}
     if run["state"] != RUNNING and config is not None:
         loop = asyncio.get_running_loop()
         free = await loop.run_in_executor(
@@ -215,6 +218,7 @@ async def status(request: web.Request) -> web.Response:
         {
             "run": run,
             "telemetry": telemetry,
+            "voice": voice,
             "problems": [panel.scrub(line) for line in panel.runner.problems()],
             "log": [panel.scrub(line) for line in panel.runner.tail()],
             "config": {"path": str(panel.config_path), "error": config_error},
@@ -261,6 +265,18 @@ async def aids_calibrate(request: web.Request) -> web.Response:
         return web.json_response({"error": "manca on (true o false)"}, status=400)
     done = await panel.runner.calibrate(body["on"])
     return web.json_response({"ok": True, "done": done})
+
+
+async def aids_test(request: web.Request) -> web.Response:
+    """Play a countdown of three beeps now in the running ``muretto run``."""
+    panel: Panel = request.app[PANEL_KEY]  # type: ignore[assignment]
+    return web.json_response({"ok": True, "done": await panel.runner.test_beeps()})
+
+
+async def discord_retry(request: web.Request) -> web.Response:
+    """Try Discord again in the running ``muretto run``."""
+    panel: Panel = request.app[PANEL_KEY]  # type: ignore[assignment]
+    return web.json_response({"ok": True, "done": await panel.runner.retry_discord()})
 
 
 async def doctor(request: web.Request) -> web.Response:
@@ -426,6 +442,8 @@ def create_app(panel: Panel) -> web.Application:
             web.post("/api/run/{action}", run_action),
             web.post("/api/doctor", doctor),
             web.post("/api/aids/calibrate", aids_calibrate),
+            web.post("/api/aids/test", aids_test),
+            web.post("/api/discord/retry", discord_retry),
             web.get("/api/settings", get_settings),
             web.put("/api/settings", put_settings),
             web.get("/api/audio/devices", audio_devices),

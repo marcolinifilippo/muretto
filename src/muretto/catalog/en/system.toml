@@ -30,3 +30,18 @@ variants = ["Already at the minimum, essentials only."]
 
 [system.verbosity_max]
 variants = ["Already at the maximum, you get everything."]
+
+[system.beep_calibration_on]
+variants = ["Calibration: beeps at the finish line."]
+
+[system.beep_calibration_off]
+variants = ["Calibration finished."]
+
+[system.beeps_off_here]
+variants = ["The braking beeps are off in this session: turn them on in the panel."]
+
+[system.discord_off_mac]
+variants = ["Discord is not working, speaking from the Mac."]
+
+[system.discord_off_pc]
+variants = ["Discord is not working, speaking from the PC."]

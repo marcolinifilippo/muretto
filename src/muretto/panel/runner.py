@@ -114,6 +114,14 @@ class RunManager:
         """Tell a running ``run`` to start or end the beep calibration. False if not running."""
         return await self._tell(b"calibrate on\n" if on else b"calibrate off\n")
 
+    async def test_beeps(self) -> bool:
+        """Play a countdown of three beeps now. False if ``run`` is not running."""
+        return await self._tell(b"beep test\n")
+
+    async def retry_discord(self) -> bool:
+        """Try Discord again. False if ``run`` is not running."""
+        return await self._tell(b"discord retry\n")
+
     async def _tell(self, line: bytes) -> bool:
         proc = self._proc
         if proc is None or self.state != RUNNING or proc.stdin is None:

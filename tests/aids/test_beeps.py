@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import logging
 import time
 from pathlib import Path
 
@@ -12,11 +13,11 @@ import pytest
 from muretto.aids.beeps import BEEPS, BeepPlanner, Sample, crossings
 from muretto.aids.brakepoints import BrakeMap, BrakePoint, WorstCorners, from_lap
 from muretto.aids.config import AidsConfig
-from muretto.aids.module import AidsModule, braking_zone_within
+from muretto.aids.module import AidsModule, braking_zone_within, request_test_beeps
 from muretto.app import AppContext
 from muretto.coach.analysis import track_map
 from muretto.coach.compare import measure
-from muretto.core.bus import STATE_UPDATED, EventBus
+from muretto.core.bus import RADIO_CONTROL, STATE_UPDATED, EventBus
 from muretto.core.catalog import Catalog
 from muretto.core.config import Config, ConfigError, load_config
 from muretto.core.interfaces import AudioClip
@@ -261,8 +262,9 @@ class Played:
     def __init__(self) -> None:
         self.at: list[tuple[float, float]] = []  # (time, duration of the clip)
 
-    async def __call__(self, clip: AudioClip) -> None:
+    async def __call__(self, clip: AudioClip, due_at: float | None = None) -> str:
         self.at.append((time.time(), clip.duration_s))
+        return "local"
 
 
 async def run_approach(module: AidsModule, bus: EventBus, *, seconds=4.0, hz=5.0):
@@ -386,3 +388,69 @@ async def test_the_worst_setting_keeps_only_the_costly_corners():
     assert [p.label for p in module._wanted_map().points] == ["7"]
     module._worst.clear()  # nothing learned yet: all of them, not none
     assert [p.label for p in module._wanted_map().points] == ["1", "7"]
+
+
+async def test_the_test_beeps_play_three_now_and_say_where(caplog):
+    caplog.set_level(logging.INFO, logger="muretto.aids.module")
+    module, _bus = module_for()  # every aid off: the test plays anyway
+    module._planner.interval_s = 0.2
+    played = Played()
+    module.player, module.output_latency = played, lambda: 0.0
+    await module.start()
+    try:
+        assert request_test_beeps()
+        await asyncio.sleep(0.9)
+    finally:
+        await module.stop()
+    assert len(played.at) == 3
+    assert played.at[1][0] - played.at[0][0] == pytest.approx(0.2, abs=0.05)
+    assert "Beep test: local, local, local" in caplog.text
+    assert request_test_beeps() is False  # stopped
+
+
+async def test_a_beep_the_output_could_not_play_in_time_is_counted_as_dropped():
+    module, _bus = module_for(braking_beeps={"time_trial": "auto"})
+
+    async def too_late(clip, due_at=None):
+        return "late"
+
+    module.player = too_late
+    await module._play_beep(0, 0.0, "1")
+    assert module._counts["dropped"] == 1 and module._counts["local"] == 0
+
+
+async def test_one_log_line_per_lap_with_what_played_and_where(caplog):
+    caplog.set_level(logging.INFO, logger="muretto.aids.module")
+    module, bus = module_for(braking_beeps={"time_trial": "auto"})
+    module._column = "time_trial"
+    await module.start()
+    try:
+
+        def lap(n):
+            s = state_at(time.time(), 100.0)
+            return dataclasses.replace(s, player=dataclasses.replace(s.player, current_lap=n))
+
+        await bus.publish(STATE_UPDATED, lap(1))
+        module._counts.update(discord=2, local=3, dropped=1)
+        await bus.publish(STATE_UPDATED, lap(2))
+        await bus.publish(STATE_UPDATED, lap(2))
+    finally:
+        await module.stop()
+    lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("Beeps of lap")]
+    assert lines == ["Beeps of lap 1: 5 played (discord 2, local 3), 1 dropped late, 0 not played"]
+    assert module.status()["last_lap"]["lap"] == 1
+
+
+async def test_status_says_when_the_beeps_are_off_and_calibration_says_so_to_the_radio():
+    module, bus = module_for()  # the beeps are off everywhere by default
+    heard: list[str] = []
+    bus.subscribe(RADIO_CONTROL, heard.append)
+    await module.start()
+    try:
+        assert module.status()["on"] == {"time_trial": False, "qualifying": False, "race": False}
+        module._column = "time_trial"
+        module.set_calibration(True)
+        await asyncio.sleep(0.05)
+    finally:
+        await module.stop()
+    assert heard == ["say:system.beep_calibration_on", "say:system.beeps_off_here"]

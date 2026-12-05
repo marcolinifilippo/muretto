@@ -25,6 +25,14 @@ from muretto.discord.audio import to_discord_pcm
 logger = logging.getLogger(__name__)
 
 FRAME_S = 0.02  # Discord voice is sent in frames of 20 ms
+MAX_REJOINS = 2  # joins again at most this many times when the encryption does not get ready
+
+_active: DiscordOutput | None = None
+
+
+def active_output() -> DiscordOutput | None:
+    """The Discord output of the running app, for the panel's status. None without one."""
+    return _active
 
 
 class DiscordUnavailable(Exception):
@@ -88,6 +96,7 @@ class DiscordOutput:
         ready_timeout_s: float = 10.0,
         play_margin_s: float = 15.0,
         rejoin_s: float = 15.0,
+        max_rejoins: int = MAX_REJOINS,
     ) -> None:
         self._backend_factory = backend_factory
         self._fallback = fallback
@@ -97,6 +106,11 @@ class DiscordOutput:
         self._ready_timeout_s = ready_timeout_s
         self._play_margin_s = play_margin_s
         self._rejoin_s = rejoin_s
+        self._max_rejoins = max_rejoins
+        self._retry_task: asyncio.Future[None] | None = None
+        self._gave_up = False  # no more tries this session: everything goes to the fallback
+        self.on_notice: Callable[[str], None] | None = None  # the radio says what happened
+        self.last_played_on: str | None = None  # "discord" or "local": where the last sound went
         self._unready_since: float | None = None  # joined, but the encryption is not ready
         self._rejoins = 0
 
@@ -116,14 +130,19 @@ class DiscordOutput:
 
     def start(self) -> None:
         """Start connecting in the background. Returns at once."""
+        global _active
         if self._thread is not None:
             return
+        _active = self
         self._loop = asyncio.new_event_loop()
         self._thread = threading.Thread(target=self._thread_main, name="discord", daemon=True)
         self._thread.start()
 
     def close(self) -> None:
         """Leave the channel and stop the background loop."""
+        global _active
+        if _active is self:
+            _active = None
         loop, thread = self._loop, self._thread
         if loop is None or thread is None:
             return
@@ -205,7 +224,7 @@ class DiscordOutput:
         """Joined but the encryption never gets ready (it happens on some starts): keep
         trying in the background, joining again with growing pauses, and say when it works."""
         if voice.is_ready():
-            if self._unready_since is not None:
+            if self._unready_since is not None or self._degraded:
                 self._unready_since, self._rejoins = None, 0
                 self._degraded = False
                 logger.info("Discord: voice encryption is ready, the engineer speaks there again")
@@ -214,8 +233,14 @@ class DiscordOutput:
         if self._unready_since is None:
             self._unready_since = now
             return
-        pause = min(self._rejoin_s * 2**self._rejoins, max(self._max_retry_s, self._rejoin_s))
+        if self._rejoins >= self._max_rejoins:
+            pause = self._rejoin_s  # the last try has had its time
+        else:
+            pause = min(self._rejoin_s * 2**self._rejoins, max(self._max_retry_s, self._rejoin_s))
         if now - self._unready_since < pause or self._target is None:
+            return
+        if self._rejoins >= self._max_rejoins:
+            await self._give_up(voice)
             return
         self._rejoins += 1
         logger.warning(
@@ -230,6 +255,85 @@ class DiscordOutput:
         await self._sync()
         self._unready_since = time.monotonic()
 
+    async def _give_up(self, voice: Voice) -> None:
+        """The encryption never gets ready: leave the channel and stay on the local output
+        for the rest of the session (``retry`` lets the driver try again). Said once."""
+        logger.warning(
+            "Discord: the voice encryption did not get ready after %d new tries: "
+            "the engineer speaks on the local output for the rest of the session. "
+            "Press 'Riprova Discord' in the panel to try again. %s",
+            self._max_rejoins,
+            self._diagnostics(voice),
+        )
+        self._gave_up = True
+        self._degraded = True
+        self._unready_since = None
+        async with self._lock:  # type: ignore[union-attr]
+            self._voice = None
+            with contextlib.suppress(Exception):
+                await voice.disconnect()
+        self._notice("discord_off")
+
+    def _diagnostics(self, voice: Voice | None) -> str:
+        describe = getattr(voice, "diagnostics", None)
+        try:
+            return str(describe()) if callable(describe) else ""
+        except Exception:
+            return ""
+
+    def _notice(self, kind: str) -> None:
+        handler = self.on_notice
+        if handler is None:
+            return
+        try:
+            handler(kind)
+        except Exception:
+            logger.exception("Discord notice %s not delivered", kind)
+
+    def retry(self) -> bool:
+        """Try Discord again after the output gave up (or while it is on the local output).
+        Safe to call from any thread. False if the output is not running."""
+        loop = self._loop
+        if loop is None or self._thread is None:
+            return False
+        with contextlib.suppress(RuntimeError):  # loop already closed
+            loop.call_soon_threadsafe(self._reset_and_sync)
+        return True
+
+    def _reset_and_sync(self) -> None:
+        logger.info("Discord: trying again at the driver's request")
+        self._gave_up = False
+        self._rejoins = 0
+        self._unready_since = None
+        self._retry_task = asyncio.ensure_future(self._retry_join())
+
+    async def _retry_join(self) -> None:
+        voice = self._voice
+        if voice is not None and voice.is_connected() and not voice.is_ready():
+            self._voice = None
+            with contextlib.suppress(Exception):
+                await voice.disconnect()
+        if self._backend is not None and self._lock is not None:
+            await self._sync()
+
+    def status(self) -> dict[str, object]:
+        """Where the sound goes now, for the panel: ``mode`` is ``discord`` or ``local`` and
+        ``state`` says why (ready, connecting, gave_up, not_in_channel)."""
+        voice = self._voice
+        if self._gave_up:
+            state = "gave_up"
+        elif voice is not None and voice.is_ready():
+            state = "ready"
+        elif voice is not None or self._target is not None:
+            state = "connecting"
+        else:
+            state = "not_in_channel"
+        return {
+            "mode": "discord" if state == "ready" else "local",
+            "state": state,
+            "rejoins": self._rejoins,
+        }
+
     async def _on_user_channel(self, channel_id: int | None) -> None:
         self._target = channel_id
         await self._sync()
@@ -237,6 +341,8 @@ class DiscordOutput:
     async def _sync(self) -> None:
         """Make the bot's voice connection match the channel the user is in."""
         assert self._lock is not None and self._backend is not None
+        if self._gave_up and self._target is not None:
+            return  # no more tries until the driver asks
         async with self._lock:
             target, voice = self._target, self._voice
             try:
@@ -271,7 +377,11 @@ class DiscordOutput:
         deadline = time.monotonic() + timeout_s
         while not voice.is_ready():
             if time.monotonic() >= deadline or not voice.is_connected():
-                logger.warning("Discord: voice encryption not ready after %.0f s", timeout_s)
+                logger.warning(
+                    "Discord: voice encryption not ready after %.0f s (%s)",
+                    timeout_s,
+                    self._diagnostics(voice),
+                )
                 return False
             await asyncio.sleep(0.05)
         return True
@@ -309,8 +419,14 @@ class DiscordOutput:
 
     def _play(self, audio: AudioClip) -> None:
         loop = self._loop
-        if loop is None or self._voice is None:
+        voice = self._voice
+        if loop is None or voice is None:
             self._play_fallback(audio, "not in a voice channel")
+            return
+        if not voice.is_ready():
+            # Never wait for Discord: a sentence or a beep that cannot go out now goes to the
+            # local output now (a late beep is worse than none).
+            self._play_fallback(audio, "voice encryption not ready")
             return
         try:
             pcm = to_discord_pcm(audio.pcm, audio.sample_rate_hz, audio.channels)
@@ -334,26 +450,20 @@ class DiscordOutput:
         voice = self._voice
         if voice is None or not voice.is_connected():
             raise DiscordUnavailable("not connected to the voice channel")
-        if not voice.is_ready() and not await self._wait_ready_quietly(voice, 3.0):
+        if not voice.is_ready():
             raise DiscordUnavailable("voice encryption not ready")
         if self._stop.is_set():
             return
         self._set_playing("discord")
+        self.last_played_on = "discord"
         await voice.play(pcm)
-
-    async def _wait_ready_quietly(self, voice: Voice, timeout_s: float) -> bool:
-        deadline = time.monotonic() + timeout_s
-        while not voice.is_ready():
-            if time.monotonic() >= deadline or not voice.is_connected():
-                return False
-            await asyncio.sleep(0.05)
-        return True
 
     def _play_fallback(self, audio: AudioClip, reason: str) -> None:
         if not self._degraded:
             logger.warning("Discord not available (%s): speaking on the local output", reason)
             self._degraded = True
         self._set_playing("fallback")
+        self.last_played_on = "local"
         try:
             self._fallback.play(audio)
         finally:

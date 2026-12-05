@@ -15,7 +15,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from muretto.discord.config import DiscordConfig
-from muretto.discord.dave import apply_dave_fix, encryption_ready
+from muretto.discord.dave import apply_dave_fix, describe, encryption_ready
 from muretto.discord.output import DiscordFatal, DiscordUnavailable
 
 logger = logging.getLogger(__name__)
@@ -67,6 +67,12 @@ class DiscordPyVoice:
 
     def is_ready(self) -> bool:
         return self.is_connected() and encryption_ready(getattr(self._vc, "_connection", None))
+
+    def diagnostics(self) -> str:
+        """The DAVE state and the people in the channel, for the log."""
+        channel = getattr(self._vc, "channel", None)
+        members = len(getattr(channel, "members", []) or []) or None
+        return describe(getattr(self._vc, "_connection", None), members)
 
     @property
     def rtt_s(self) -> float | None:

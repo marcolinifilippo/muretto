@@ -12,6 +12,7 @@ from collections import deque
 from enum import Enum
 from typing import Any
 
+from muretto.coach.minimap import cars as map_cars
 from muretto.core.types import (
     CarState,
     EngineerEvent,
@@ -116,6 +117,10 @@ class DashboardData:
         self._pit_events: dict[str, tuple[EngineerEvent, float]] = {}
         self._session_uid: int | None = None
 
+    @property
+    def state(self) -> RaceState | None:
+        return self._state
+
     def on_state(self, state: RaceState, now: float) -> None:
         uid = state.session.session_uid
         if uid != self._session_uid:
@@ -173,6 +178,8 @@ class DashboardData:
                 "session": _session(state.session),
                 "player": jsonable(state.player),
                 "standings": [_standing(car) for car in state.cars],
+                # Where the cars are, for the minimap (the outline comes from /api/map).
+                "map_cars": map_cars(state),
                 "ahead": {
                     "driver_name": None if ahead is None else ahead.driver_name,
                     "gap_ms": state.player.gap_to_ahead_ms,

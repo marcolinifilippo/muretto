@@ -44,6 +44,7 @@ from muretto.telemetry.packets import (
     PacketCarTelemetry,
     PacketFinalClassification,
     PacketLapData,
+    PacketMotion,
     PacketParticipants,
     PacketSession,
     PacketSessionHistory,
@@ -149,6 +150,7 @@ class StateBuilder:
         self._telemetry: PacketCarTelemetry | None = None
         self._status: PacketCarStatus | None = None
         self._damage: PacketCarDamage | None = None
+        self._motion: PacketMotion | None = None
         self._tyre_sets: dict[int, PacketTyreSets] = {}  # by car index
         self._history: dict[int, PacketSessionHistory] = {}
         # The CarLap tuple of each car, rebuilt only when its history packet is replaced.
@@ -197,6 +199,8 @@ class StateBuilder:
             self._telemetry = packet
         elif isinstance(packet, PacketCarDamage):
             self._damage = packet
+        elif isinstance(packet, PacketMotion):
+            self._motion = packet
         elif isinstance(packet, PacketTyreSets):
             if packet.car_index < NUM_CARS:
                 self._tyre_sets[packet.car_index] = packet
@@ -385,6 +389,7 @@ class StateBuilder:
         damage = self._damage.cars[index] if self._damage and not restricted else None
         telemetry = self._telemetry.cars[index] if self._telemetry and not restricted else None
         history = self._history.get(index)
+        motion = self._motion.cars[index] if self._motion else None
         stints = self._stints_of(index)
         is_race = kind is SessionType.RACE
         leader = lap.car_position == 1
@@ -422,6 +427,8 @@ class StateBuilder:
             current_lap=lap.current_lap_num,
             sector=lap.sector + 1,
             lap_distance_m=lap.lap_distance_m,
+            world_x_m=motion.world_position_x_m if motion else None,
+            world_z_m=motion.world_position_z_m if motion else None,
             result_status=gamedata.RESULT_STATUS.get(lap.result_status),
             last_lap_ms=lap.last_lap_time_ms or None,
             best_lap_ms=best_lap,

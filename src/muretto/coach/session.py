@@ -26,6 +26,7 @@ from muretto.coach.regrid import GridError
 from muretto.coach.setup import report as setup_report
 from muretto.coach.stint import STINT, stint_reference
 from muretto.coach.summary import summarize
+from muretto.coach.trackmap import stable_map
 from muretto.core.types import CoachSummary, LapTrace
 
 logger = logging.getLogger(__name__)
@@ -69,7 +70,7 @@ class SessionCoach:
         self.one_shot = bool(context.one_shot_qualifying)
         self.own = [lap for lap in self.own if lap.context.lap != context.lap]  # flashback
         self.own.append(trace)
-        corners = track_map(trace, [*self.own, *self.others, *self.saved])
+        corners = self._corners(trace)
         others = [*self.others, *self.saved]
         # The battery trend counts every clean lap in a row, compared or not.
         before = tuple(self.balances)
@@ -80,10 +81,21 @@ class SessionCoach:
             self.balances = []
         return self._review(trace, corners, others, before)
 
+    def _corners(self, trace: LapTrace) -> CornerMap:
+        """The one corner map of the track (made at the first clean lap, then kept)."""
+        pool = [*self.own, *self.others, *self.saved]
+        if self.library is None:
+            return track_map(trace, pool)
+        try:
+            return stable_map(self.library, trace, pool)
+        except (OSError, LapFileError) as exc:
+            logger.warning("Corner map not read: %s", exc)
+            return track_map(trace, pool)
+
     def _review_last(self) -> CoachSummary | None:
         """The player's last lap again, now that another car has finished a lap."""
         trace = self.own[-1]
-        corners = track_map(trace, [*self.own, *self.others, *self.saved])
+        corners = self._corners(trace)
         return self._review(trace, corners, [*self.others, *self.saved], ())
 
     def _review(

@@ -230,7 +230,7 @@ class EngineerModule:
             for entry, trace in saved
             if entry.origin == "recorded" and trace.context.is_player
         ]
-        return worst_corners(own[-MAX_PAST_LAPS:], count)
+        return worst_corners(own[-MAX_PAST_LAPS:], count, library=self._library)
 
     def briefing_talk(self, state: RaceState) -> talk.Talk:
         """The briefing for this state (reads the library: not for the event loop)."""
@@ -239,7 +239,9 @@ class EngineerModule:
 
     def debrief_talk(self, state: RaceState) -> talk.Talk:
         """The debrief for this state, from the laps of this session."""
-        return talk.debrief(state, worst_corners(self.laps), self._catalog, self._lang)
+        return talk.debrief(
+            state, worst_corners(self.laps, library=self._library), self._catalog, self._lang
+        )
 
 
 def _plan_of(state: RaceState) -> Any:

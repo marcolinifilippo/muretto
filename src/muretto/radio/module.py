@@ -13,7 +13,7 @@ import contextlib
 import logging
 import time
 from collections.abc import Callable
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from muretto.aids.module import (
     active_policy,
@@ -135,6 +135,18 @@ class RadioModule:
         if callable(closer):
             await asyncio.to_thread(closer)
 
+    def _spoken(self, data: dict[str, Any]) -> dict[str, Any]:
+        """The data with the short form of a corner next to its number: ``corner_shape``
+        ("left_2", from the corner map) becomes "6, la sinistra in seconda,"."""
+        key = data.get("corner_shape")
+        if key is None:
+            return data
+        words = self._catalog.terms(self._lang, "shape").get(str(key))
+        spoken = {k: v for k, v in data.items() if k != "corner_shape"}
+        if words and "corner" in data:
+            spoken["corner"] = f"{data['corner']}, {words},"
+        return spoken
+
     # --- bus handlers (quick, never block) --------------------------------
 
     def on_engineer_event(self, event: EngineerEvent) -> None:
@@ -142,7 +154,7 @@ class RadioModule:
             logger.debug("Engineer event '%s' not spoken: aid is off here", event.type)
             return
         try:
-            text = self._catalog.render(event.type, event.data, self._lang)
+            text = _tidy(self._catalog.render(event.type, self._spoken(event.data), self._lang))
         except CatalogError as exc:
             logger.warning("Engineer event '%s' not spoken: %s", event.type, exc)
             return
@@ -362,3 +374,8 @@ class RadioModule:
         self._wake.clear()
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(self._wake.wait(), TICK_S)
+
+
+def _tidy(text: str) -> str:
+    """A comma where the sentence already has one or a colon: ",," and ",:" are one mark."""
+    return text.replace(",,", ",").replace(",:", ":").replace(",.", ".").replace(", ,", ",")

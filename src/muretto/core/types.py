@@ -273,6 +273,10 @@ class CarState:
     current_lap: int | None = None
     sector: int | None = None  # 1, 2 or 3
     lap_distance_m: float | None = None
+    # Where the car is on the track, in the game's world metres (top view: x and z).
+    # None when the game sends no Motion packet yet.
+    world_x_m: float | None = None
+    world_z_m: float | None = None
     result_status: ResultStatus | None = None
 
     # times

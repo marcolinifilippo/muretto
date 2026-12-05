@@ -15,7 +15,10 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from muretto.coach import minimap
+from muretto.coach import tools as coach_tools
 from muretto.core.bus import ENGINEER_EVENT, RADIO_SPOKEN, STATE_UPDATED
+from muretto.core.catalog import Catalog
 from muretto.dashboard.config import DashboardConfig
 from muretto.dashboard.snapshot import DashboardData
 
@@ -54,6 +57,8 @@ class DashboardModule:
         self.config = ctx.config.section("dashboard", DashboardConfig)
         self.data = DashboardData()
         self._clock = clock
+        self._lang = ctx.config.driver.language
+        self._cause_words: dict[str, str] | None = None
         self._unsubscribe: list[Any] = []
         self._clients: set[web.WebSocketResponse] = set()
         self._runner: web.AppRunner | None = None
@@ -81,6 +86,7 @@ class DashboardModule:
                 web.get("/", self._index),
                 web.get("/ws", self._websocket),
                 web.get("/api/state", self._api_state),
+                web.get("/api/map", self._api_map),
             ]
         )
         self._runner = web.AppRunner(app, access_log=None)
@@ -143,6 +149,36 @@ class DashboardModule:
         from aiohttp import web
 
         return web.Response(text=self._message(), content_type="application/json")
+
+    def _causes(self) -> dict[str, str]:
+        if self._cause_words is None:
+            self._cause_words = dict(Catalog.load().terms(self._lang, "cause"))
+        return self._cause_words
+
+    def map_data(self) -> dict[str, Any]:
+        """The outline and corners of the track of the session, and what the last lap cost
+        in each corner. Rarely changes: the page asks again when ``map_key`` changes."""
+        state = self.data.state
+        session = None if state is None else state.session
+        found = minimap.layout(
+            coach_tools.latest.library,
+            None if session is None else session.track_name,
+            None if session is None else session.track_id,
+        )
+        comparison = coach_tools.latest.comparison
+        if found is not None and comparison is not None:
+            name = found.get("track")
+            if name is not None and comparison.lap.context.track_name != name:
+                comparison = None  # the last lap is from another track
+        causes = self._causes()
+        return {"layout": found, "losses": minimap.losses(comparison, causes)}
+
+    async def _api_map(self, request: web.Request) -> web.Response:
+        from aiohttp import web
+
+        return web.Response(
+            text=json.dumps(self.map_data(), allow_nan=False), content_type="application/json"
+        )
 
     async def _websocket(self, request: web.Request) -> web.StreamResponse:
         from aiohttp import web

@@ -122,6 +122,15 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     energy.add_argument("--top", type=int, default=3, help="corners shown per lap (default: 3)")
     energy.set_defaults(func=cmd_energy)
 
+    corners = commands.add_parser("corners", help="The corner map of a track, as the coach uses it")
+    corners.add_argument("track", help="track folder, as in 'muretto coach laps'")
+    corners.add_argument(
+        "--fresh",
+        action="store_true",
+        help="show what the map would be if made now, without saving it or reading the saved one",
+    )
+    corners.set_defaults(func=cmd_corners)
+
     setup = commands.add_parser(
         "setup", help="Brake bias and differential: lockups and wheelspin lap by lap"
     )
@@ -178,6 +187,44 @@ def cmd_extract(args: argparse.Namespace) -> int:
     except RecordingError as exc:
         return _fail(str(exc))
     print(f"{seen} laps in the recording, {len(keeper.kept)} kept in {library.root}")
+    return EXIT_OK
+
+
+def cmd_corners(args: argparse.Namespace) -> int:
+    from muretto.coach.reference import clean
+    from muretto.coach.trackmap import fresh_map, map_path, read_map, stable_map
+
+    try:
+        _, library = _open(args)
+    except ConfigError as exc:
+        return _fail(str(exc))
+    laps = [trace for _, trace in library.laps(args.track)]
+    usable = [lap for lap in laps if clean(lap)]
+    if not usable:
+        return _fail(f"no clean lap of {args.track!r} in {library.root}")
+    lap = min(usable, key=lambda t: t.time_s[-1] or 1e9)
+    if args.fresh:
+        stored = fresh_map(library, lap, laps)
+        if stored is None:
+            return _fail("no lap to make a map from")
+        heading = "not saved"
+    else:
+        stable_map(library, lap, laps)
+        stored = read_map(map_path(library, args.track))
+        if stored is None:
+            return _fail("the map could not be saved")
+        heading = "saved"
+    source = stored.source
+    print(
+        f"{args.track} ({heading}): {len(stored.corners.corners)} corners of "
+        f"{stored.corners.track_length_m:.0f} m, from the {source.kind} lap "
+        f"{source.lap_number} of car {source.car_index} ({source.lap})"
+    )
+    for corner in stored.corners.corners:
+        print(
+            f"  {corner.label:>6}  {corner.apex_m:7.0f} m  {corner.min_speed_kph:5.0f} km/h"
+            f"  braking from {corner.entry_m:.0f} m"
+        )
     return EXIT_OK
 
 
@@ -366,9 +413,10 @@ def _reference_choice(library: LapLibrary, against: str | None, track: str):
 
 
 def cmd_review(args: argparse.Namespace) -> int:
-    from muretto.coach.analysis import review, track_map
+    from muretto.coach.analysis import review
     from muretto.coach.library import track_folder
     from muretto.coach.rootcause import mistakes
+    from muretto.coach.trackmap import stable_map
     from muretto.telemetry.laps import traces_from_recording
 
     try:
@@ -387,7 +435,7 @@ def cmd_review(args: argparse.Namespace) -> int:
     except (LookupError, LapFileError) as exc:
         return _fail(str(exc))
     saved = [trace for _, trace in library.laps(track)]
-    corners = track_map(mine[0], [*traces, *saved])
+    corners = stable_map(library, mine[0], [*traces, *saved], store=False)
     name = mine[0].context.track_name or track
     print(f"{name}: turns {', '.join(c.label for c in corners.corners)}")
     for lap in mine:
@@ -459,9 +507,9 @@ WHEEL_SHORT = {"front_left": "FL", "front_right": "FR", "rear_left": "RL", "rear
 def cmd_tyres(args: argparse.Namespace) -> int:
     """Per lap: wear and sideways work of each tyre, the corners that cost the
     hardest-worked tyre most, and the lockups and wheelspin. No reference needed."""
-    from muretto.coach.analysis import track_map
     from muretto.coach.library import track_folder
     from muretto.coach.summary import MIN_EVENT_M
+    from muretto.coach.trackmap import stable_map
     from muretto.coach.tyres import WHEELS, lap_work, tyre_measures
     from muretto.telemetry.laps import traces_from_recording
 
@@ -477,7 +525,7 @@ def cmd_tyres(args: argparse.Namespace) -> int:
         return _fail("no lap of yours in this recording")
     track = track_folder(mine[0].context)
     saved = [trace for _, trace in library.laps(track)]
-    corners = track_map(mine[0], [*traces, *saved])
+    corners = stable_map(library, mine[0], [*traces, *saved], store=False)
     name = mine[0].context.track_name or track
     print(f"{name}: turns {', '.join(c.label for c in corners.corners)}")
     print("Work: sideways sliding work of each tyre in kJ, what wears it. FL FR RL RR.")
@@ -539,13 +587,13 @@ def cmd_setup(args: argparse.Namespace) -> int:
     wheels and of rear wheelspin, then the advice and the effect of a change as the
     session went on. No reference needed."""
     from muretto.coach import setup
-    from muretto.coach.analysis import track_map
     from muretto.coach.reference import clean
     from muretto.coach.summary import setup_findings, setup_lines
+    from muretto.coach.trackmap import stable_map
     from muretto.telemetry.laps import traces_from_recording
 
     try:
-        _open(args)
+        _, library = _open(args)
         if not args.recording.is_file():
             return _fail(f"{args.recording}: no such file")
         traces = [mend(t) for t in traces_from_recording(args.recording)]
@@ -554,7 +602,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
     mine = [t for t in traces if t.context.is_player]
     if not mine:
         return _fail("no lap of yours in this recording")
-    corners = track_map(mine[0], traces)
+    corners = stable_map(library, mine[0], traces, store=False)
     print(
         f"{mine[0].context.track_name or '?'}: turns {', '.join(c.label for c in corners.corners)}"
     )
@@ -593,11 +641,11 @@ def cmd_setup(args: argparse.Namespace) -> int:
 def cmd_energy(args: argparse.Namespace) -> int:
     """Per lap: energy spent and recovered, the battery, where the allowance ran out,
     the corners that used most, and what the rules found. No reference needed."""
-    from muretto.coach.analysis import track_map
     from muretto.coach.energy import energy_map, issues
     from muretto.coach.library import track_folder
     from muretto.coach.reference import clean
     from muretto.coach.summary import ISSUE_TEXT
+    from muretto.coach.trackmap import stable_map
     from muretto.core.types import SessionType
     from muretto.telemetry.laps import traces_from_recording
 
@@ -613,7 +661,7 @@ def cmd_energy(args: argparse.Namespace) -> int:
         return _fail("no lap of yours in this recording")
     track = track_folder(mine[0].context)
     saved = [trace for _, trace in library.laps(track)]
-    corners = track_map(mine[0], [*traces, *saved])
+    corners = stable_map(library, mine[0], [*traces, *saved], store=False)
     name = mine[0].context.track_name or track
     print(f"{name}: turns {', '.join(c.label for c in corners.corners)}")
     balances: list[float] = []

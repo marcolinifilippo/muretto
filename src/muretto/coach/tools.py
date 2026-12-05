@@ -1,12 +1,17 @@
 """The coach's tools for the language model (see ``muretto.conversation.tools``).
 
 The model picks a tool, the coach gives the measured figures, the model words the
-answer. Five tools:
+answer. Six tools:
 - ``coach_lap_losses``: where the last lap lost time (never for the tyres);
 - ``coach_tyres``: where and in which phase the tyres are worked hardest, by corner and sector;
 - ``coach_energy``: where the battery went, and where it was used badly;
 - ``coach_setup``: brake bias and differential, advice and the effect of a change;
-- ``coach_corner_detail``: everything measured in one corner of the last lap.
+- ``coach_corner_detail``: everything measured in one corner of the last lap;
+- ``corner_info``: how a corner is made (direction, gear, kind, what comes before and after).
+
+Every tool that names a corner gives its shape too, the same fields (``shape.fields``),
+read from the one corner map of the track: the model must never describe a corner that
+no tool described.
 
 They read the last comparison the coach made (``latest``), which ``CoachModule``
 sets after each lap of the player. Importing this module offers the tools to every
@@ -21,7 +26,11 @@ from dataclasses import dataclass
 from typing import Any
 
 from muretto.coach.compare import LIFT, CornerResult, LapComparison
+from muretto.coach.corners import Corner
+from muretto.coach.library import LapLibrary, track_folder
 from muretto.coach.rootcause import Mistake, mistakes
+from muretto.coach.shape import fields as shape_fields
+from muretto.coach.shape import match_corner
 from muretto.coach.summary import (
     CAUSE_TEXT,
     ENERGY,
@@ -38,9 +47,10 @@ from muretto.coach.summary import (
     setup_findings,
     whose_lap,
 )
+from muretto.coach.trackmap import map_path, read_map
 from muretto.coach.tyres import WHEELS, lap_work
 from muretto.conversation.tools import Tool, register
-from muretto.core.types import RaceState
+from muretto.core.types import LapContext, RaceState
 
 
 @dataclass(slots=True)
@@ -49,6 +59,8 @@ class Latest:
 
     comparison: LapComparison | None = None
     why: str | None = None  # why the last lap was not compared, if it was not
+    library: LapLibrary | None = None  # where the corner map of the track is kept
+    corners: tuple[Corner, ...] | None = None  # a made-up map, for the evals (``use_shanghai``)
 
 
 latest = Latest()
@@ -59,6 +71,83 @@ def _no_lap_note() -> str:
     if latest.why:
         return f"no lap compared yet: {latest.why}"
     return "no lap compared yet: the coach has not seen a lap of the driver end"
+
+
+def _shaped(corners: tuple[Corner, ...], value: Any) -> Any:
+    """``value`` with the shape of every corner it names: a dict with a "corner" label gets
+    a "shape" with the fields of that corner on the map (the same everywhere)."""
+    if isinstance(value, list):
+        return [_shaped(corners, item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    out = {key: _shaped(corners, item) for key, item in value.items()}
+    label = out.get("corner")
+    if isinstance(label, str) and "shape" not in out:
+        found = next((c for c in corners if c.label == label), None)
+        if found is not None:
+            out["shape"] = {k: v for k, v in shape_fields(found).items() if k != "corner"}
+    return out
+
+
+def _with_shapes(run: Any) -> Any:
+    def wrapped(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
+        result = run(state, args)
+        comparison = latest.comparison
+        if comparison is None:
+            return result
+        return _shaped(tuple(r.corner for r in comparison.corners), result)
+
+    wrapped.__name__ = getattr(run, "__name__", "tool")
+    return wrapped
+
+
+def corner_info(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
+    """How a corner of this track is made: "where is turn 6?", "which one is turn 6?"."""
+    asked = str(args.get("corner", "")).strip()
+    corners, track = _track_corners(state)
+    if not corners:
+        return {
+            "track": track,
+            "note": (
+                "no corner map for this track yet: it is made from the first clean lap, "
+                "so nothing can be said about the shape of a corner"
+            ),
+        }
+    found = match_corner(corners, asked)
+    if found is None:
+        return {
+            "track": track,
+            "note": f"no corner {asked!r} on the map of this track",
+            "corners": [c.label for c in corners],
+        }
+    index = corners.index(found)
+    info = shape_fields(found)
+    info["track"] = track
+    info["apex_at_m"] = round(found.apex_m)
+    info["previous_corner"] = corners[index - 1].label if index > 0 else None
+    info["next_corner"] = corners[index + 1].label if index + 1 < len(corners) else None
+    info["how_to_read"] = (
+        "direction, gear, kind and what comes before and after are measured on one lap of "
+        "the track; tell only these, and say nothing else about the shape of the corner"
+    )
+    return info
+
+
+def _track_corners(state: RaceState) -> tuple[tuple[Corner, ...], str | None]:
+    """The corners of the track of the session: the saved map, else the last comparison's."""
+    session = state.session
+    name = session.track_name if session is not None else None
+    comparison = latest.comparison
+    if latest.corners is not None:
+        return latest.corners, name
+    if latest.library is not None and session is not None:
+        context = LapContext(car_index=0, lap=0, track_id=session.track_id, track_name=name)
+        stored = read_map(map_path(latest.library, track_folder(context)))
+        if stored is not None:
+            return stored.corners.corners, name
+    if comparison is not None and (name is None or comparison.lap.context.track_name == name):
+        return tuple(r.corner for r in comparison.corners), comparison.lap.context.track_name
+    return (), name
 
 
 def lap_losses(_state: RaceState, _args: dict[str, Any]) -> dict[str, Any]:
@@ -293,6 +382,7 @@ def use_sample() -> LapComparison:
     from muretto.coach.analysis import review
     from muretto.coach.compare import Reference
     from muretto.coach.corners import corner_map
+    from muretto.coach.shape import with_shapes
     from muretto.core.testing import sample_lap_trace
 
     reference = sample_lap_trace()
@@ -304,12 +394,86 @@ def use_sample() -> LapComparison:
     third = lap.context.lap_time_ms - 12_000 if lap.context.lap_time_ms else None
     context = replace(lap.context, sector_times_ms=(6_000, 6_000, third) if third else None)
     lap = replace(lap, wheel_slip_ratio=tuple(ratios), context=context)
-    corners = corner_map([reference])
+    corners = with_shapes(corner_map([reference]), reference, None)
     comparison = review(
         lap, [], reference=Reference.of(reference, corners, "best"), corners=corners
     )
     latest.comparison = comparison
     return comparison  # type: ignore[return-value]
+
+
+def use_shanghai() -> None:
+    """Answer ``corner_info`` from a few corners of Shanghai as measured on the laps of
+    4/12/2026 (for the evals): turn 6 is the right hairpin in first gear."""
+    from muretto.coach.corners import CornerShape, Neighbour
+
+    def corner(index, label, apex, speed, direction, gear, kind, turn, before, after):
+        shape = CornerShape(direction, gear, kind, turn, before, after)
+        return Corner(index, apex, apex - 80.0, speed, number=label, shape=shape)
+
+    latest.comparison = None
+    latest.corners = (
+        corner(
+            1,
+            "4",
+            1005.0,
+            158.0,
+            "left",
+            4,
+            "medium",
+            95.9,
+            Neighbour("corner", 98, "3", "slow"),
+            Neighbour("straight", 465),
+        ),
+        corner(
+            2,
+            "6",
+            1602.0,
+            81.0,
+            "right",
+            1,
+            "hairpin",
+            150.3,
+            Neighbour("straight", 465),
+            Neighbour("corner", 112, "6b", "fast"),
+        ),
+        corner(
+            3,
+            "11-12",
+            3158.0,
+            94.0,
+            "left",
+            2,
+            "slow",
+            48.7,
+            Neighbour("straight", 350),
+            Neighbour("corner", 98, "12b", "medium"),
+        ),
+        corner(
+            4,
+            "13",
+            3375.0,
+            193.0,
+            "right",
+            5,
+            "fast",
+            91.0,
+            Neighbour("corner", 120, "12b", "medium"),
+            Neighbour("long_straight", 1275),
+        ),
+        corner(
+            5,
+            "14-15",
+            4808.0,
+            69.0,
+            "right",
+            2,
+            "hairpin",
+            167.3,
+            Neighbour("long_straight", 1275),
+            Neighbour("corner", 102, "15b", "fast"),
+        ),
+    )
 
 
 def lap_energy(_state: RaceState, _args: dict[str, Any]) -> dict[str, Any]:
@@ -505,7 +669,7 @@ ENERGY_TOOL = Tool(
         "corner. For 'where do I use too much ERS', 'where do I get the energy wrong'."
     ),
     parameters={"type": "object", "properties": {}},
-    run=lap_energy,
+    run=_with_shapes(lap_energy),
 )
 SETUP_TOOL = Tool(
     name="coach_setup",
@@ -522,7 +686,7 @@ TYRES_TOOL = Tool(
         "most, by corner and sector. For 'where do I use the tyres too much'."
     ),
     parameters={"type": "object", "properties": {}},
-    run=lap_tyres,
+    run=_with_shapes(lap_tyres),
 )
 LAP_LOSSES = Tool(
     name="coach_lap_losses",
@@ -532,7 +696,7 @@ LAP_LOSSES = Tool(
         "Not for tyres (coach_tyres) or energy (coach_energy)."
     ),
     parameters={"type": "object", "properties": {}},
-    run=lap_losses,
+    run=_with_shapes(lap_losses),
 )
 CORNER = Tool(
     name="coach_corner_detail",
@@ -542,10 +706,25 @@ CORNER = Tool(
         "properties": {"corner": {"type": "string", "description": "corner number, e.g. 15"}},
         "required": ["corner"],
     },
-    run=corner_detail,
+    run=_with_shapes(corner_detail),
+)
+
+CORNER_INFO = Tool(
+    name="corner_info",
+    description=(
+        "How a corner is made: direction, gear, kind, before/after. For 'where/which is "
+        "turn 6'. The only source for a corner's shape."
+    ),
+    parameters={
+        "type": "object",
+        "properties": {"corner": {"type": "string"}},
+        "required": ["corner"],
+    },
+    run=corner_info,
 )
 
 register(LAP_LOSSES)
+register(CORNER_INFO)
 register(TYRES_TOOL)
 register(CORNER)
 register(ENERGY_TOOL)

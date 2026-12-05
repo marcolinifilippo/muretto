@@ -69,7 +69,15 @@ def _corners(prefix: str, worst: tuple[CornerLoss, ...]) -> list[Piece]:
 
 
 def _corner_facts(worst: tuple[CornerLoss, ...]) -> list[dict[str, Any]]:
-    return [{"corner": c.label, "average_loss_s": c.loss_s, "laps_measured": c.laps} for c in worst]
+    return [
+        {
+            "corner": c.label,
+            "average_loss_s": c.loss_s,
+            "laps_measured": c.laps,
+            **({"shape": c.shape} if c.shape else {}),
+        }
+        for c in worst
+    ]
 
 
 def first_rain_minutes(state: RaceState) -> int | None:

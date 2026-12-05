@@ -53,7 +53,7 @@ SOFTWARE.
 Author: TracingInsights (https://tracinginsights.com/)
 License: Apache-2.0
 Files: src/muretto/strategy/pitloss.py (pit loss times per track, through engenheiro's `mapas/curvas.json`, which derives them from TracingInsights public data; modified: reduced to the green flag, safety car and virtual safety car values, and scaled by 0.85 at run time)
-Files: src/muretto/coach/data/corners.json (corner numbers and their distance from the line, from `British Grand Prix/Race/corners.json` and `Belgian Grand Prix/Race/corners.json`, layouts of 2022 and 2021 as published by MultiViewer; modified: only number and distance kept, distances rounded to the metre)
+Files: src/muretto/coach/data/corners.json (corner numbers and their distance from the line for the 24 tracks of the game, from `<Grand Prix>/Race/corners.json` of the Australian, Chinese, Bahrain, Spanish, Monaco, Canadian, British, Hungarian, Belgian, Italian, Singapore, Japanese, Abu Dhabi, United States, Sao Paulo, Austrian, Mexico City, Azerbaijan, Dutch, Emilia Romagna, Saudi Arabian, Miami, Las Vegas and Qatar Grand Prix, layouts as published by MultiViewer (the year of each is in the file); modified: only number (with its letter) and distance kept, distances rounded to the metre, plus the grand prix name, the layout year and the circuit's published length added)
 
 ```
                                  Apache License

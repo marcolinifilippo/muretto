@@ -28,12 +28,36 @@ FULL_THROTTLE = 0.9
 
 
 @dataclass(frozen=True, slots=True)
+class Neighbour:
+    """What is just before or just after a corner."""
+
+    what: str  # "long_straight", "straight" or "corner"
+    distance_m: float  # length of the straight, or metres from this apex to the other one
+    corner: str | None = None  # label of the corner, when what is "corner"
+    corner_kind: str | None = None  # its kind (hairpin, slow, ...)
+
+
+@dataclass(frozen=True, slots=True)
+class CornerShape:
+    """How a corner is made, measured on the lap the map comes from (see ``shape.py``)."""
+
+    direction: str | None  # "left" or "right", from the steering at the slowest point
+    gear: int | None  # at the slowest point
+    kind: str | None  # hairpin, chicane, slow, medium, fast or almost_flat
+    heading_change_deg: float | None  # how far the car turns through the corner
+    before: Neighbour | None
+    after: Neighbour | None
+    name: str | None = None  # the name the corner is known by, when it has one
+
+
+@dataclass(frozen=True, slots=True)
 class Corner:
     index: int  # 1 for the first corner after the line
     apex_m: float  # where the cars are slowest, median over the laps
     entry_m: float  # where they start slowing for it: the tract begins here
     min_speed_kph: float  # median slowest speed, to tell slow corners from fast ones
     number: str | None = None  # the official number, such as "7" or "16-17", when known
+    shape: CornerShape | None = None  # how the corner is made, when the map has it
 
     @property
     def label(self) -> str:

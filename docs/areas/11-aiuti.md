@@ -199,9 +199,9 @@ Le quattro fasi chiuse, ciascuna con "Fatto quando" soddisfatto, CI verde su mac
 
 **Non fatto**:
 
-- **Ritardo di Discord**: `DiscordOutput` non ha `latency_s()`, quindi con Discord il ritardo misurato è 0 e conta solo il cursore. Lo avevo previsto (un fotogramma da 20 ms più mezzo RTT del canale vocale) ma la modifica toccava `discord/` e non l'ho fatta senza il tuo via. Il percorso fino alle cuffie della Xbox non si misura da software in nessun caso.
+- **Ritardo di Discord** (fatto dopo il tuo via, commit `discord:`): `DiscordOutput.latency_s()` = un fotogramma da 20 ms più metà RTT del canale vocale (`average_latency` di discord.py), o il ritardo dell'uscita locale quando suona il ripiego; non provato con Discord vero. Il percorso fino alle cuffie della Xbox non si misura da software in nessun caso: conta il cursore.
 - Il tono dei bip (880 Hz due volte, 1320 Hz più lungo il terzo) è una mia scelta, da sentire.
 
 **Da provare dal vivo** (Filippo): accendere `braking_beeps` in prova a tempo dal pannello, prova a tempo a Monaco o Spa con un riferimento in `laps/`; fare la prova di calibrazione sul traguardo con l'uscita locale e poi con Discord; controllare che tre bip precedano la frenata e il terzo cada dove si inizia a frenare; una frase lunga in coda con frenata vicina deve aspettare.
 
-**Dubbi aperti**: (1) `worst` senza dati usa tutte le curve: ti va bene o preferisci silenzio? (2) il ritardo di Discord: ok toccare `discord/` per `latency_s()`? (3) un bip taglia anche una frase `CRITICAL` già in corso (che riparte se valida): confermato nel piano, da sentire. (4) la calibrazione usa il traguardo: a velocità di gara è difficile giudicare, meglio un giro a 100-150 km/h.
+**Dubbi aperti**: (1) `worst` senza dati usa tutte le curve: ti va bene o preferisci silenzio? (2) (3) un bip taglia anche una frase `CRITICAL` già in corso (che riparte se valida): confermato nel piano, da sentire. (3) la calibrazione usa il traguardo: a velocità di gara è difficile giudicare, meglio un giro a 100-150 km/h.

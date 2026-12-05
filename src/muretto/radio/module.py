@@ -15,7 +15,12 @@ import time
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from muretto.aids.module import active_policy
+from muretto.aids.module import (
+    active_policy,
+    braking_zone_within,
+    register_beep_output,
+    unregister_beep_output,
+)
 from muretto.core.bus import (
     ENGINEER_EVENT,
     GAME_EVENT,
@@ -28,7 +33,7 @@ from muretto.core.bus import (
     STATE_UPDATED,
 )
 from muretto.core.catalog import CatalogError
-from muretto.core.interfaces import AudioOutput, TextToSpeech
+from muretto.core.interfaces import AudioClip, AudioOutput, TextToSpeech
 from muretto.core.types import (
     EngineerEvent,
     GameEvent,
@@ -49,6 +54,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 TICK_S = 0.25
+# A sentence needs this much more than its length clear of the beeps, to start and to end.
+ZONE_MARGIN_S = 0.3
 # Confirmations and repeats: spoken soon, never repeated themselves.
 CONTROL_KEY = "radio.control"
 CONTROL_VALID_S = 10.0
@@ -83,6 +90,10 @@ class RadioModule:
         self._tts = tts
         self._output = output
         self._wake = asyncio.Event()
+        # One sound at a time on the output: a beep waits for the sentence it has cut off to let go.
+        self._play_lock = asyncio.Lock()
+        self._phrase_playing = False
+        self._cut_for_beep = False
         self._unsubscribe: list[Callable[[], None]] = []
         self._task: asyncio.Task[None] | None = None
 
@@ -102,9 +113,15 @@ class RadioModule:
         opener = getattr(self._output, "start", None)
         if callable(opener):
             opener()
+        # The braking beeps (aids) play on this output and need to know how late it is.
+        measure = getattr(self._output, "measure_latency", None)
+        if callable(measure):
+            await asyncio.to_thread(measure)
+        register_beep_output(self.play_beep, self.output_latency_s)
         self._task = asyncio.create_task(self._run(), name="radio")
 
     async def stop(self) -> None:
+        unregister_beep_output(self.play_beep)
         for unsubscribe in self._unsubscribe:
             unsubscribe()
         self._unsubscribe = []
@@ -199,6 +216,26 @@ class RadioModule:
         elif action and action == self._mute_action:
             self.toggle_mute()
 
+    # --- braking beeps ------------------------------------------------------
+
+    def output_latency_s(self) -> float | None:
+        """How long the output takes to make a sound heard, when it can tell."""
+        latency = getattr(self._output, "latency_s", None)
+        return latency() if callable(latency) else None
+
+    async def play_beep(self, clip: AudioClip) -> None:
+        """Play a beep now. It comes before everything: a sentence being spoken is cut off
+        (and goes back in the queue, to be said when the braking is over)."""
+        if self._phrase_playing:
+            self._cut_for_beep = True
+            self._output.stop()
+        async with self._play_lock:
+            started = time.monotonic()
+            await asyncio.to_thread(self._output.play, clip)
+            if time.monotonic() - started < clip.duration_s / 2:
+                # A stop meant for the sentence found the beep instead: play it again.
+                await asyncio.to_thread(self._output.play, clip)
+
     # --- controls ---------------------------------------------------------
 
     def repeat(self) -> None:
@@ -277,18 +314,33 @@ class RadioModule:
             except Exception:
                 logger.exception("Synthesis failed: %s", item.message.text)
                 continue
-            if not await self._wait_until_speakable(item):
+            if not await self._wait_until_speakable(item, clip.duration_s):
                 continue
+            spoken_s = 0.0
             self.queue.start(item)
             if not item.dedupe_key.startswith(CONTROL_KEY):
                 self.last_spoken = item.message
             try:
                 await self._bus.publish(RADIO_SPOKEN, item.message)
-                await asyncio.to_thread(self._output.play, clip)
+                async with self._play_lock:
+                    self._phrase_playing = True
+                    began = time.monotonic()
+                    try:
+                        await asyncio.to_thread(self._output.play, clip)
+                    finally:
+                        self._phrase_playing = False
+                        spoken_s = time.monotonic() - began
             except Exception:
                 logger.exception("Playback failed: %s", item.message.text)
             finally:
                 self.queue.finish()
+                if self._cut_for_beep:
+                    # A beep cut it off: it goes back in line and is said if it is still valid
+                    # (not if it had all but ended).
+                    self._cut_for_beep = False
+                    if spoken_s < clip.duration_s - 0.2:
+                        self.queue.put_back(item)
+                        self._wake.set()
 
     async def _next_speakable(self) -> QueuedMessage:
         while True:
@@ -299,9 +351,10 @@ class RadioModule:
                     return item
             await self._sleep()
 
-    async def _wait_until_speakable(self, item: QueuedMessage) -> bool:
+    async def _wait_until_speakable(self, item: QueuedMessage, duration_s: float = 0.0) -> bool:
         """After synthesis: give way to something more urgent, wait for a quiet
-        moment again if needed, and drop the message if it went stale."""
+        moment again if needed, and drop the message if it went stale. A sentence does not
+        start where it would run into the braking beeps (a critical call does not wait)."""
         while True:
             if self.queue.is_expired(item):
                 logger.debug("Radio expired before speaking: %s", item.message.text)
@@ -310,7 +363,10 @@ class RadioModule:
             if waiting is not None and waiting < item.message.priority:
                 self.queue.put_back(item)
                 return False
-            if self.gate.can_speak(item.message.priority):
+            critical = item.message.priority is Priority.CRITICAL
+            if (critical or not braking_zone_within(duration_s + ZONE_MARGIN_S)) and (
+                self.gate.can_speak(item.message.priority)
+            ):
                 return True
             await self._sleep()
 

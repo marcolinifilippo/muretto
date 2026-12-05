@@ -24,6 +24,8 @@ from muretto.discord.audio import to_discord_pcm
 
 logger = logging.getLogger(__name__)
 
+FRAME_S = 0.02  # Discord voice is sent in frames of 20 ms
+
 
 class DiscordUnavailable(Exception):
     """Discord cannot play this clip right now. The fallback output takes it."""
@@ -273,6 +275,25 @@ class DiscordOutput:
                 return False
             await asyncio.sleep(0.05)
         return True
+
+    # --- delay of a sound ---------------------------------------------------------------
+
+    def measure_latency(self) -> float | None:
+        """Measure the local fallback, which plays whenever Discord cannot."""
+        measure = getattr(self._fallback, "measure_latency", None)
+        return measure() if callable(measure) else None
+
+    def latency_s(self) -> float | None:
+        """How late a sound is, as far as this computer can tell: one frame of 20 ms plus half
+        the round trip to Discord's voice server. What the voice channel and the console add
+        on the way to the headphones cannot be measured from here: the driver sets it with the
+        beep calibration. While the clips go to the local fallback, that one's delay."""
+        voice = self._voice
+        if voice is not None and not self._degraded:
+            rtt = getattr(voice, "rtt_s", None)
+            return FRAME_S + (rtt / 2 if rtt else 0.0)
+        local = getattr(self._fallback, "latency_s", None)
+        return local() if callable(local) else None
 
     # --- AudioOutput ----------------------------------------------------------------
 

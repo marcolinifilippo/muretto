@@ -435,3 +435,75 @@ async def test_unknown_control_is_ignored(radio, caplog) -> None:
     await asyncio.sleep(0.2)
     assert h.spoken == []
     assert "louder" in caplog.text
+
+
+# --- braking beeps: they come before the voice -----------------------------------------
+
+BEEP = AudioClip(pcm=b"\x00\x00" * 100, sample_rate_hz=1000)  # 0.1 s
+
+
+async def test_a_beep_cuts_a_sentence_and_the_sentence_is_said_again_afterwards(radio) -> None:
+    class LongTTS(FakeTTS):
+        def synthesize(self, text: str, lang: str) -> AudioClip:
+            return AudioClip(pcm=b"\x00\x00" * 1000, sample_rate_hz=1000)  # a 1 s sentence
+
+    output = FakeOutput(play_s=0.6)
+    h = await radio(tts=LongTTS(), output=output)
+    await h.bus.publish(ENGINEER_EVENT, event("tyre.wear_high", Priority.NORMAL, "tyre",
+                                              wear_pct=62.0))  # fmt: skip
+    await h.wait_for(1)
+    await asyncio.sleep(0.15)  # the sentence is playing
+    await h.module.play_beep(BEEP)  # (the fake plays every clip for 0.6 s)
+    await h.wait_for(2, timeout=4.0)
+    assert h.spoken == ["Gomme al 62%.", "Gomme al 62%."]
+    assert output.stopped == 1
+
+
+async def test_a_beep_on_a_quiet_radio_plays_at_once_and_stops_nothing(radio) -> None:
+    output = FakeOutput(play_s=0.15)  # a real output takes as long as the clip (0.1 s)
+    h = await radio(output=output)
+    await h.module.play_beep(BEEP)
+    assert output.played == 1 and output.stopped == 0
+
+
+async def test_a_sentence_waits_for_the_countdown_but_a_critical_call_does_not(
+    radio, monkeypatch
+) -> None:
+    import muretto.radio.module as radio_module
+
+    zone = {"on": True}
+    monkeypatch.setattr(radio_module, "braking_zone_within", lambda seconds: zone["on"])
+    h = await radio()
+    await h.bus.publish(ENGINEER_EVENT, event("tyre.wear_high", Priority.NORMAL, "tyre",
+                                              wear_pct=62.0))  # fmt: skip
+    await asyncio.sleep(0.5)
+    assert h.spoken == []  # held back
+    await h.bus.publish(ENGINEER_EVENT, event("safety_car.deployed", Priority.CRITICAL, "sc"))
+    await h.wait_for(1)
+    assert h.spoken == ["Safety car!"]
+    zone["on"] = False
+    await h.wait_for(2)
+    assert h.spoken == ["Safety car!", "Gomme al 62%."]
+
+
+async def test_a_sentence_that_waited_too_long_for_the_beeps_is_dropped(radio, monkeypatch) -> None:
+    import muretto.radio.module as radio_module
+
+    monkeypatch.setattr(radio_module, "braking_zone_within", lambda seconds: True)
+    h = await radio()
+    await h.bus.publish(ENGINEER_EVENT, event("tyre.wear_high", Priority.NORMAL, "tyre",
+                                              valid_for_s=0.3, wear_pct=62.0))  # fmt: skip
+    await asyncio.sleep(0.6)
+    assert h.spoken == []
+    assert len(h.module.queue) == 0
+
+
+async def test_the_radio_reports_the_delay_of_its_output(radio) -> None:
+    class Timed(FakeOutput):
+        def latency_s(self) -> float:
+            return 0.045
+
+    h = await radio(output=Timed())
+    assert h.module.output_latency_s() == 0.045
+    plain = await radio()
+    assert plain.module.output_latency_s() is None

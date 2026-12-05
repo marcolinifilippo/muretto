@@ -211,3 +211,19 @@ def test_launcher_stops_even_if_it_inherits_an_ignored_sigint(tmp_path):
         assert child.wait(timeout=15) == 0
     finally:
         child.kill()
+
+
+async def test_calibrate_goes_to_a_running_run_only():
+    echo = "import sys\nfor line in sys.stdin: print('got', line.strip(), flush=True)"
+    manager = RunManager([sys.executable, "-c", echo])
+    assert not await manager.calibrate(True)
+    await manager.start()
+    assert await manager.calibrate(True)
+    assert await manager.calibrate(False)
+    for _ in range(50):
+        lines = manager.tail()
+        if "got calibrate on" in lines and "got calibrate off" in lines:
+            break
+        await asyncio.sleep(0.1)
+    assert "got calibrate on" in manager.tail() and "got calibrate off" in manager.tail()
+    await manager.stop()

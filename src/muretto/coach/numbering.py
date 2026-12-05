@@ -8,6 +8,9 @@ and ``AFTER_APEX_M`` after its slowest point. A found corner can take several
 ("16-17": Vale and Club taken as one); official corners taken flat out get none.
 A found corner left without a number takes the nearest one with a "b" ("13b").
 Without data for a track the corners keep their order: 1, 2, 3...
+
+The official markers sit before the slowest point (the apex comes 20-70 m later on
+the tracks checked), hence the tolerance after the apex.
 """
 
 from __future__ import annotations
@@ -57,14 +60,17 @@ def number_corners(corner_map: CornerMap, track_name: str | None) -> CornerMap:
         if fits:
             names[min(fits)[1]].append(number)
     numbered = []
+    extras: dict[str, int] = {}
     for corner, found in zip(corners, names, strict=True):
         if found:
             label = found[0] if len(found) == 1 else f"{found[0]}-{found[-1]}"
         else:
             # A corner the real circuit does not number (or numbers elsewhere): the
-            # nearest official number with a "b", so it never looks like another one.
+            # nearest official number with a letter ("6b", then "6c"), so it never
+            # looks like another one and no two corners share a label.
             nearest = min(official, key=lambda item: abs(item[1] - corner.apex_m))[0]
-            label = f"{nearest}b"
+            extras[nearest] = extras.get(nearest, 0) + 1
+            label = f"{nearest}{chr(ord('a') + extras[nearest])}"
         numbered.append(replace(corner, number=label))
     return replace(corner_map, corners=tuple(numbered))
 

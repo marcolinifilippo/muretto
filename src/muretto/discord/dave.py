@@ -41,7 +41,7 @@ def describe(connection: Any, members: int | None = None) -> str:
         parts.append("session=none")
     else:
         parts += [
-            f"status={getattr(getattr(session, 'status', None), 'name', None)}",
+            f"status={getattr(session, 'status', None)}",
             f"epoch={getattr(session, 'epoch', None)}",
             f"ready={getattr(session, 'ready', None)}",
         ]

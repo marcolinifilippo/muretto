@@ -205,3 +205,12 @@ Le quattro fasi chiuse, ciascuna con "Fatto quando" soddisfatto, CI verde su mac
 **Da provare dal vivo** (Filippo): accendere `braking_beeps` in prova a tempo dal pannello, prova a tempo a Monaco o Spa con un riferimento in `laps/`; fare la prova di calibrazione sul traguardo con l'uscita locale e poi con Discord; controllare che tre bip precedano la frenata e il terzo cada dove si inizia a frenare; una frase lunga in coda con frenata vicina deve aspettare.
 
 **Dubbi aperti**: (1) `worst` senza dati usa tutte le curve: ti va bene o preferisci silenzio? (2) (3) un bip taglia anche una frase `CRITICAL` già in corso (che riparte se valida): confermato nel piano, da sentire. (3) la calibrazione usa il traguardo: a velocità di gara è difficile giudicare, meglio un giro a 100-150 km/h.
+
+### Correzioni del 5 dicembre 2026 (ramo `fix/discord-bip-mappa`)
+
+Dopo la prova a tempo di Shanghai: i bip erano **spenti** (predefinito, nel `config.toml` di Filippo non c'è `[aids]`), la calibrazione contava verso il traguardo senza dirlo, e con Discord non pronto i bip arrivavano a 3, 6, 9 s dal traguardo.
+- **Mai in ritardo**: la radio (`play_beep(clip, due_at)`) scarta un bip che, quando l'uscita è libera, è già più di 80 ms oltre l'ora; l'uscita Discord non aspetta più (vedi area 8): non pronta = uscita locale subito. Test con un conto alla rovescia di tre bip e Discord "non pronto": escono in orario dall'uscita locale (`tests/discord/test_output.py`).
+- **Pannello**, scheda Stato: "Bip di frenata" mostra acceso/spento per prova a tempo, qualifica e gara, con l'avviso "Bip spenti in prova a tempo: accendili da Impostazioni"; **Prova bip** (tre bip subito, anche con i bip spenti; `beep test` sullo stdin del launcher, `POST /api/aids/test`); testo che spiega la calibrazione (conta verso il traguardo, non verso le curve, anche con i bip spenti, a ogni giro) sia lì sia in Impostazioni.
+- **Radio**: all'avvio della calibrazione dice "Calibrazione: bip al traguardo" (e, se i bip sono spenti in quella sessione, che lo sono); alla fine "Calibrazione finita". Meccanismo: `RADIO_CONTROL` con `say:system.<frase>`.
+- **Log**: una riga per giro, `Beeps of lap N: X played (discord a, local b), Y dropped late, Z not played [beeps are off in this session] [calibration]`; l'ultima riga è anche nel pannello.
+- **Non provato**: i bip veri in cuffia dopo queste correzioni; Windows. **Da decidere (Filippo)**: se tenere i bip spenti di default (ora lo sono e il pannello lo dice).

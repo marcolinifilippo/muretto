@@ -234,3 +234,45 @@ Dopo la prova a tempo di Shanghai: i bip erano **spenti** (predefinito, nel `con
 **Come provarla (Filippo)**: 1) nel gioco assegna la UDP Action 5 a un tasto; 2) `muretto panel`, Stato, avvia Muretto e fai due o tre giri in prova a tempo sulla pista (serve la mappa delle curve in `laps/<pista>/corners.json`: si fa da sola dai giri); 3) scheda Giri, "Segna i cartelli", poi un giro lento: premi il tasto a ogni cartello 150, 100, 50 prima di ogni curva e ascolta "cento, curva 6"; a fine giro senti il riepilogo; 4) "Ferma"; 5) in un giro dopo, frena presto o tardi a una curva segnata: il consiglio a fine giro cita il cartello. Controlla le tacche nella minimappa del cruscotto e prova Esporta tutto / Importa.
 
 **Dubbi aperti**: (1) con `[aids.landmarks]` spenta anche le conferme della taratura tacciono (passano dalla stessa riga): preferisci che la taratura parli sempre? (2) si salva una curva solo con i tre cartelli: va bene, o salvo anche quelli parziali? (3) il cartello è cercato entro 60 m dal punto di frenata: più largo o più stretto?
+
+### Fase D — ERS (11 dicembre 2026, ramo `area/11-aiuti-d`)
+
+**Verifica: l'ERS dell'IA è simulato davvero? Sì.** Metodo come l'area 12 per le gomme: per ogni auto e ogni giro, dai pacchetti CarStatus/CarTelemetry/LapData delle registrazioni (batteria, modalità, energia spesa e recuperata nel giro, gas, freno, velocità; giri senza box). Script: non nel repo, ripetibile con `Parser` e `read_recording`.
+
+| | Bahrain `20261202-124004` | Losail e Abu Dhabi `20261203-212201` |
+|---|---|---|
+| auto IA / giri puliti | 19 / 94 | 20 / 252 |
+| spesa per giro, IA (mediana, 10°-90° percentile) | 2,16 MJ (1,77-2,62) | 1,94 MJ (1,63-2,97) |
+| spesa per giro, io | 2,03 MJ (5 giri) | 2,85 MJ (8 giri) |
+| recupero per giro, IA / io | 4,41 / 4,26 MJ | 4,03 / 5,83 MJ |
+| escursione della batteria nella sessione (mediana IA) | 75 % | 70 % |
+| modalità dell'IA | 72 % medio, 8 % sorpasso, 4 % giro lanciato, 16 % nessuna | 82 % medio, 12 % sorpasso, 4 % giro lanciato, 2 % nessuna |
+| correlazione tra variazione della batteria e freno / gas / velocità (IA) | +0,35 / -0,43 / -0,30 | +0,19 / -0,24 / -0,12 |
+| (io) | +0,46 / -0,60 / -0,47 | +0,12 / -0,18 / -0,13 |
+
+- Nessuna auto ha la batteria ferma. La batteria **scende** col gas a fondo e la velocità, **risale** frenando, con lo stesso segno del pilota e valori più bassi (l'IA sta quasi sempre in "medio" e non usa sorpasso e giro lanciato come noi). Spesa e recupero per giro dell'IA sono dello stesso ordine dei miei.
+- Un limite: la variazione della batteria in un giro **non** è recuperato meno speso, né per l'IA né per me (errore mediano 2,0-2,4 MJ; correlazione 0,4-0,5 per l'IA, 0,8-1,0 per me). I contatori del gioco non sono il bilancio della batteria: per i consigli si usano sempre la **batteria** e i contatori presi separatamente, mai la loro differenza.
+- **Conseguenza**: gli avvisi di battaglia contro l'IA restano accesi (`AI_ERS_SIMULATED = True` in `aids/ers.py`; se un giorno una verifica dicesse il contrario, basta metterlo a `False` e l'avviso tace contro le auto IA e le risposte lo dicono; online con avversari umani restano comunque). Per prudenza l'avviso scatta solo con 20 punti di batteria in più di distanza.
+
+**Fatto D1 — ERS degli altri** (scritto e provato con test; **non provato dal vivo**):
+
+- `core:` `CarState.ers_deployed_lap_mj` e `ers_harvested_lap_mj` (megajoule dalla linea, recuperato = MGU-K + MGU-H; `None` se il gioco non li dà). Valorizzati da `telemetry/state.py` per ogni auto (già nel CarStatus), documentati in `docs/CONTRACTS.md`. Nessun significato di campi esistenti cambia.
+- Strumento `ers_of` (`aids/tools.py`): batteria, modalità e MJ del giro di un pilota, di una squadra o mio; senza `who`, io contro l'auto davanti e dietro con "most_battery"; con dati nascosti (online) una nota e `null`, nessun numero inventato.
+- Evento `ers.rival_more_battery.{ahead,behind}` (aiuto `ers`): un'auto entro 1,5 s con almeno 20 punti di batteria più di me; una volta, di nuovo solo dopo che il vantaggio è sceso sotto 8 punti (isteresi).
+- Nuova riga della tabella `[aids.ers]` (tre colonne, livelli come le altre; **prova a tempo spenta** di default).
+
+**Fatto D2 — piano ERS**:
+
+- `aids/ers.py` (`make_plan`, `plan_from_library`): dai giri puliti propri della pista nella libreria (almeno 3, al massimo 12), con la mappa stabile dell'area 13 e la mappa dell'energia del coach (`coach/energy.py`). Per ogni tratto (curva più rettilineo che segue): metri a gas pieno (rettilineo se almeno 250 m), spesa massima e mediana, recupero, batteria all'inizio. **Qualifica**: si spende tutta l'energia ammessa (4 MJ) nei rettilinei più lunghi, in ordine, finché ci sta (al massimo 4); **gara**: bilancio sul giro (si spende al più quello che si recupera, meno 0,4 MJ di riserva per attaccare e difendere) e "in difesa arriva al rettilineo principale con almeno X per cento". I livelli di batteria (a passi del 5 %) camminano lungo il giro con spesa e recupero misurati. Recupero = il gruppo di curve consecutive che recuperano di più ("recupera dalla 11 alla 13").
+- Senza dati la risposta lo dice e non inventa: meno di 3 giri puliti, nessun giro con batteria, **energia non simulata nei giri salvati** (la prova a tempo a Spa: batteria ferma e contatori a zero).
+- Strumento `coach_energy_plan` (`aids/tools.py`), parametro facoltativo `mode` (qualifying o race; se manca dalla sessione). Dà i numeri e la forma corta delle curve; le frasi le dice il modello.
+- Radio, con l'aiuto `ers` acceso (non in prova a tempo): il piano **una volta** a inizio sessione (una riga per modo, una per rettilineo, il recupero e, in gara, la difesa); un promemoria breve ("Poca batteria per la 6: sei al 40 per cento, il piano dice 70") quando, a 150 m da un rettilineo del piano, la batteria è 15 punti sotto il livello previsto; una volta per passaggio (si riarma quando ti allontani). Priorità: piano NORMAL, promemoria HIGH, avviso sul rivale NORMAL; passano tutti dal filtro della tabella e le precedenze della radio (bip, poi CRITICAL) non cambiano. Testi in `catalog/{it,en}/aids.toml`.
+- Domande della valutazione (`muretto ask eval`, scenario `ers`): "Quanto ERS ha Verstappen?", "Chi ha più batteria tra me e chi mi sta dietro?", "Come uso l'ERS su questa pista?", "Qual è la strategia per la batteria per questa gara?". **Non girate con un modello vero** (servono le chiavi e Filippo): i test controllano solo che gli strumenti rispondano.
+
+**Lunghezza degli schemi degli strumenti** (test `test_the_schemas_stay_small`): prima della fase D 5403 caratteri su 5500; con i due strumenti nuovi sarebbero stati 5749. **Il limite non è stato toccato**: ho accorciato le descrizioni di 12 strumenti (`driver`/`events`/`sectors`/`WHO`, `compare_options`, `energy`, `game_strategy`, `coach_lap_losses`, `coach_tyres`, `coach_energy`, `coach_setup`, `coach_corner_detail`, `corner_info`, `engineer_talk`; stessi significati, meno esempi) e ora sono 5478: +75 caratteri in tutto, circa +20 token a ogni domanda. Le descrizioni accorciate stanno in file di altre aree (coach, engineer, conversation): solo testo, nessuna logica; da riguardare con le loro aree.
+
+**Non fatto / non provato**: il piano e il promemoria su un giro vero con la batteria vera (le prove sono su giri costruiti); nessun giro reale con tutte le curve e l'energia nei test; le domande con un modello vero; Windows. Il piano non conosce il vento, il traffico, né dove si sorpassa davvero: è un bilancio dei **tuoi** giri puliti, non un ottimo; in qualifica con pochi giri (3-4) i livelli sono di massima.
+
+**Da provare dal vivo (Filippo)**: 1) in gara o qualifica su una pista con almeno 3 giri puliti salvati, a inizio sessione senti il piano (e controlla che i rettilinei e le curve siano quelli giusti); 2) arriva a un rettilineo con la batteria bassa: un promemoria; 3) con un'auto IA vicina con molta più batteria di te: l'avviso una volta; 4) chiedi le quattro domande.
+
+**Dubbi aperti**: (1) soglia dell'avviso sul rivale (20 punti) e del promemoria (15): da tarare; (2) in gara il piano vale quanto le tue gare passate: se le hai guidate con la batteria quasi sempre "media", i livelli non sono quelli di un giro lanciato.

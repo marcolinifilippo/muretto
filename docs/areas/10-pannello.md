@@ -81,6 +81,8 @@ App nativa. Accesso da fuori casa. Più utenti. Modificare la gara dal pannello.
 - Un `core:` minimo: `app.py` (vedi CONTRACTS).
 - **Prove**: `uv run pytest` (tutto), `uv run ruff check .`, `uv run ruff format --check .`. Nel browser del Mac: stato con `muretto sim`, impostazioni, "In pista" con la dashboard vera, giri estratti da una registrazione di Silverstone, creazione e apertura di un report. **Non provato**: Windows (script, `netstat`, il doppio clic), telefono sulla rete, audio vero, Discord dal pannello, importazione di uno zip arrivato da un altro computer.
 
+**Spegnimento automatico** (11 dicembre 2026, ramo `feat/spegnimento-auto`): se `muretto run` esce con codice 75 (nessuna telemetria per `[system] idle_shutdown_min` minuti, vedi area 0) il pannello si chiude con lui, stampa il motivo ed esce con 75, così non resta nessun processo acceso. `RunManager` ha `on_idle_shutdown` e `idle_reason`; `Avvia Muretto.cmd` riconosce il 75 e mostra il motivo prima di `pause`. Se lo ferma l'utente dal pannello, il pannello resta aperto. Il campo compare da solo nella sezione Sistema (viene da `config.example.toml`). **Non provato su Windows.**
+
 **Da fare**:
 
 1. Filippo prova le schede nuove (Giri, Sessioni, In pista).

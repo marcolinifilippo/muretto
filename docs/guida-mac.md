@@ -61,6 +61,8 @@ uv run muretto panel --start
 
 Avvia la sessione sulla Xbox: dopo qualche secondo senti l'ingegnere. Se non arriva nulla, controlla IP, porta, formato e che Mac e Xbox siano sulla stessa rete (non una rete "ospiti"). I problemi sono gli stessi della guida Windows, punto 8.
 
+Se dimentichi Muretto acceso, si spegne da solo dopo un'ora senza telemetria dal gioco (cinque minuti prima ricevi una notifica del Mac, e il Mac in stop conta come tempo passato). Il tempo si cambia con `idle_shutdown_min` nella sezione `[system]` di `config.toml` (0 = mai), o dal pannello.
+
 ## 7. Aggiornare
 
 ```bash

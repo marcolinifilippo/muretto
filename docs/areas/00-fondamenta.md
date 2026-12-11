@@ -63,6 +63,16 @@ Criteri "Fatto quando": i primi quattro sono soddisfatti (la "macchina pulita" �
 - `muretto run` con la porta UDP occupata (o un altro `OSError` all'avvio di un modulo) non mostra più la traccia Python: stampa su stderr un messaggio con la via d'uscita ed esce con codice 1. La riga con il numero della porta la scrive il modulo di telemetria nel log. Test in `tests/test_cli.py`. Provato a mano su macOS occupando la 20777; su Windows lo prova solo la CI.
 - `CarState` ha `tyre_damage_pct` e `tyre_sets` (commit `core:`), vedi `CONTRACTS.md`.
 
+**Spegnimento automatico** (11 dicembre 2026, ramo `feat/spegnimento-auto`): `[system] idle_shutdown_min` (60; 0 = mai) spegne `muretto run` dopo tanto tempo senza pacchetti UDP.
+
+- Il conto parte dall'ultimo pacchetto ricevuto (`ReceiverStats.last_packet_awake`, area 1), o dall'avvio se non ne è arrivato nessuno. Ogni pacchetto lo azzera, anche quelli dei menu.
+- Orologio: `src/muretto/clock.py` (`awake_clock`) conta anche il sonno. Su macOS è `CLOCK_MONOTONIC` (provato: su questo Mac vale 1,79 milioni di secondi contro i 757 mila di `time.monotonic()`, che nel sonno si ferma). Su Windows è `GetTickCount64`, **non provato su Windows**. Al risveglio, se il tempo è passato, spegne al controllo successivo (ogni 15 s).
+- `src/muretto/idle.py`: `IdleWatchdog` (avviso, scadenza, notifica). Avviso 5 minuti prima (con un limite corto, a metà: con `idle_shutdown_min = 2` arriva a 1 minuto), una riga nel log e una notifica di sistema, mai la voce. macOS: `osascript`, provato solo a livello di comando nei test. Windows: toast di PowerShell più il titolo della console, **non provato su Windows**.
+- Alla scadenza il watchdog chiede `App.request_stop`: stessa via di Ctrl+C, i moduli si fermano in ordine inverso (registrazione salvata, sessione e report chiusi, Discord, microfono). Nel log: `Nessuna telemetria da 60 minuti: muretto si spegne`. Codice d'uscita 75 (`EXIT_IDLE`).
+- Il pannello (`panel/runner.py`, `panel/command.py`): se `run` esce con 75 il pannello si chiude con lui, stampa il motivo ed esce con 75. `Avvia Muretto.cmd` riconosce il 75 e mostra il motivo prima di `pause`.
+- **Pacchetti nei menu** (analisi delle registrazioni leggibili in `recordings/`, 11 dicembre 2026): con `session_uid` 0 arrivano solo pacchetti Event (id 3, i tasti) e Session History (id 11), pochi: da 0 a 1584 per registrazione. Non c'è un flusso continuo, quindi un'ora nei menu senza toccare i tasti conta come inattività, come richiesto. La pausa più lunga mai vista tra due pacchetti è 1859 s (31 minuti), sotto i 60.
+- Prova a mano: `idle_shutdown_min = 2` in `config.toml`, poi `uv run muretto run` senza gioco: dopo 1 minuto la riga di avviso e la notifica, dopo 2 lo spegnimento (`echo $?` dà 75). Test: `uv run pytest tests/test_idle.py` (orologio finto: azzeramento a ogni pacchetto, avviso a 55 minuti, spegnimento a 60, risveglio dopo il sonno, 0 = mai).
+
 **Da fare**, in ordine:
 
 1. Unire la pull request numero 1 in `main` (lo fa Filippo). Da quel momento può partire l'area 1.

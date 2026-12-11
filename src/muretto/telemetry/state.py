@@ -463,6 +463,12 @@ class StateBuilder:
                 else None
             ),
             ers_mode=gamedata.ERS_MODE.get(status.ers_deploy_mode) if status else None,
+            ers_deployed_lap_mj=status.ers_deployed_this_lap_j / 1e6 if status else None,
+            ers_harvested_lap_mj=(
+                (status.ers_harvested_this_lap_mguk_j + status.ers_harvested_this_lap_mguh_j) / 1e6
+                if status
+                else None
+            ),
             drs_allowed=bool(status.drs_allowed) if status else None,
             front_left_wing_damage_pct=(
                 float(damage.front_left_wing_damage_pct) if damage else None

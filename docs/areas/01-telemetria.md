@@ -114,6 +114,8 @@ uv run muretto replay tests/telemetry/data/silverstone_quali_race.murec.gz --spe
 - Il simulatore (`sim/`) non manda ancora TyreSets: nelle gare simulate `tyre_sets` resta `None`.
 - Verifica: `uv run pytest tests/telemetry` (test su `silverstone_quali_race.murec.gz`: lettura, ricodifica byte per byte, stato).
 
+**Spegnimento automatico** (11 dicembre 2026, richiesta di Filippo, modifica minima fatta dall'area 0): `ReceiverStats.last_packet_awake` registra l'istante di ogni pacchetto sull'orologio che conta anche il sonno (`muretto/clock.py`); lo legge `muretto/idle.py`. Nei menu arrivano solo pacchetti Event e Session History con `session_uid` 0, vedi il Registro dell'area 0.
+
 **Da fare**, in ordine:
 
 1. Registrare una gara online con `muretto record` (non `run`): serve per decidere come trattare i nomi nascosti e per verificare i dati limitati degli altri piloti. Vedi "Prova dal vivo" qui sotto.

@@ -13,10 +13,13 @@ from collections import deque
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
+from muretto.idle import EXIT_IDLE
+
 logger = logging.getLogger(__name__)
 
 STOP_TIMEOUT_S = 10.0
 KEEP_LINES = 500
+_IDLE_LINE = re.compile(r"Nessuna telemetria da [^:]+: muretto si spegne")
 _PROBLEM = re.compile(r"\b(WARNING|ERROR|CRITICAL)\b|^Error:|Traceback \(most recent")
 
 STOPPED = "stopped"
@@ -36,6 +39,7 @@ class RunManager:
         env: Mapping[str, str] | None = None,
         clock: Callable[[], float] = time.time,
         stop_timeout_s: float = STOP_TIMEOUT_S,
+        on_idle_shutdown: Callable[[], None] | None = None,
     ) -> None:
         self._command = list(command)
         self._env = dict(env or {})
@@ -45,6 +49,9 @@ class RunManager:
         self._reader: asyncio.Task[None] | None = None
         self._lock = asyncio.Lock()
         self._asked_to_stop = False
+        # Called when ``run`` switched itself off for lack of telemetry: the panel closes too.
+        self.on_idle_shutdown = on_idle_shutdown
+        self.idle_reason: str | None = None
         self.state = STOPPED
         self.started_at: float | None = None
         self.exit_code: int | None = None
@@ -74,6 +81,7 @@ class RunManager:
                 **kwargs,
             )
             self._asked_to_stop = False
+            self.idle_reason = None
             self.exit_code = None
             self.lines.clear()  # the errors of an earlier run are not this run's
             self.started_at = self._clock()
@@ -169,7 +177,16 @@ class RunManager:
         finally:
             code = await proc.wait()
             self.exit_code = code
-            if self._asked_to_stop or code == 0:
+            if code == EXIT_IDLE and not self._asked_to_stop:
+                self.state = STOPPED
+                found = next(
+                    (m.group(0) for _, t in self.lines if (m := _IDLE_LINE.search(t))), None
+                )
+                self.idle_reason = found or "Nessuna telemetria per troppo tempo: muretto si spegne"
+                self._note(f"[panel] muretto run switched itself off: {self.idle_reason}")
+                if self.on_idle_shutdown is not None:
+                    self.on_idle_shutdown()
+            elif self._asked_to_stop or code == 0:
                 self.state = STOPPED
             else:
                 self.state = FAILED

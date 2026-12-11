@@ -98,6 +98,7 @@ Se un passo non funziona il programma ti dice cosa controllare: puoi ripetere tu
 - **Domanda a voce**: tieni premuto UDP Action 1, parla, rilascia. Due bip: ascolta / ha finito.
 - Frasi utili: "distacco da chi mi precede", "come stanno le gomme", "quanto carburante ho", "posso mettere le hard?", "ripeti", "silenzio radio", "parla di meno".
 - **Per chiudere**: fai Ctrl+C nella finestra nera, oppure chiudila: l'ingegnere si ferma con il pannello. A fine sessione viene scritto da solo un resoconto.
+- **Si spegne da solo**: se per un'ora non arriva telemetria dal gioco (anche se resti nei menu), Muretto si chiude e la finestra ti dice perché; cinque minuti prima compare un avviso. Per cambiare il tempo, o per non spegnerlo mai (0), apri **Impostazioni** > **Sistema** > `idle_shutdown_min`.
 - Windows può chiedere se consentire Muretto nel firewall: scegli **Consenti** (solo "Reti private").
 
 ## 8. Problemi comuni

@@ -27,12 +27,14 @@ from muretto.core.bus import EventBus
 from muretto.core.catalog import Catalog, CatalogError
 from muretto.core.config import Config, ConfigError, load_config, resolve_path
 from muretto.core.log import setup_logging
+from muretto.idle import EXIT_IDLE, IdleWatchdog
 
 logger = logging.getLogger(__name__)
 
 EXIT_OK = 0
 EXIT_FAILED = 1
 EXIT_USAGE = 2
+# EXIT_IDLE (75, in muretto.idle): run switched itself off after a long time without telemetry.
 
 # Subcommands other areas will provide. Until they do, a placeholder explains it.
 PLANNED_COMMANDS = {
@@ -116,9 +118,11 @@ def cmd_run(args: argparse.Namespace) -> int:
         logger.warning("No module is available yet, nothing to run")
         return EXIT_OK
 
+    app = App(ctx, modules)
+    app.idle = _idle_watchdog(config, modules, app.request_stop)
     logger.info("muretto %s running. Press Ctrl+C to stop.", __version__)
     try:
-        asyncio.run(App(ctx, modules).run())
+        asyncio.run(app.run())
     except KeyboardInterrupt:
         logger.info("Stopped")
     except OSError as exc:
@@ -135,7 +139,22 @@ def cmd_run(args: argparse.Namespace) -> int:
         else:
             print(f"Error: muretto could not start ({reason}).", file=sys.stderr)
         return EXIT_FAILED
+    if app.idle is not None and app.idle.expired:
+        return EXIT_IDLE
     return EXIT_OK
+
+
+def _idle_watchdog(config: Config, modules: dict, on_expire) -> IdleWatchdog | None:
+    """The idle shutdown of ``[system] idle_shutdown_min``, if on and telemetry is running."""
+    from muretto.setup.config import SystemConfig
+
+    minutes = config.section("system", SystemConfig).idle_shutdown_min
+    telemetry = modules.get("telemetry")
+    receiver = getattr(telemetry, "receiver", None)
+    if minutes <= 0 or receiver is None:
+        return None
+    logger.info("Muretto switches itself off after %d minutes without telemetry", minutes)
+    return IdleWatchdog(minutes, lambda: receiver.stats.last_packet_awake, on_expire)
 
 
 # --------------------------------------------------------------------------- doctor

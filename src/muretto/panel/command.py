@@ -15,6 +15,7 @@ from pathlib import Path
 
 from muretto.core.config import ConfigError, load_config, resolve_path
 from muretto.core.log import setup_logging
+from muretto.idle import EXIT_IDLE
 from muretto.panel.config import PanelConfig
 
 logger = logging.getLogger(__name__)
@@ -56,7 +57,10 @@ def cmd_panel(args: argparse.Namespace) -> int:
         panel_config, secrets, level, directory = PanelConfig(), frozenset(), "INFO", "logs"
     setup_logging(level, directory, secrets)
     try:
-        asyncio.run(serve(config_path, panel_config, args.no_browser, args.start))
+        idle_reason = asyncio.run(serve(config_path, panel_config, args.no_browser, args.start))
+        if idle_reason:
+            print(f"Muretto si e' spento da solo. {idle_reason}. Il pannello si chiude con lui.")
+            return EXIT_IDLE
     except KeyboardInterrupt:
         logger.info("Panel closed")
     except OSError as exc:
@@ -74,7 +78,8 @@ def cmd_panel(args: argparse.Namespace) -> int:
 
 async def serve(
     config_path: Path, panel_config: PanelConfig, no_browser: bool, start_run: bool
-) -> None:
+) -> str | None:
+    """Serve the panel until Ctrl+C. Returns why ``run`` switched itself off, if it did."""
     from aiohttp import web
 
     from muretto.dashboard.module import lan_address
@@ -83,7 +88,12 @@ async def serve(
     from muretto.panel.status import STATUS_ENV
 
     status_path = Path(tempfile.gettempdir()) / f"muretto-panel-status-{os.getpid()}.json"
-    runner = RunManager(run_command(str(config_path)), env={STATUS_ENV: str(status_path)})
+    closed = asyncio.Event()  # set when muretto run switches itself off: nothing must stay on
+    runner = RunManager(
+        run_command(str(config_path)),
+        env={STATUS_ENV: str(status_path)},
+        on_idle_shutdown=closed.set,
+    )
     panel = Panel(config_path, runner, status_path, panel_config)
     runner_app = web.AppRunner(create_app(panel), access_log=None)
     await runner_app.setup()
@@ -111,8 +121,9 @@ async def serve(
     if start_run:
         await runner.start()
     try:
-        await asyncio.Event().wait()
+        await closed.wait()
     finally:
         await runner.shutdown()
         await runner_app.cleanup()
         status_path.unlink(missing_ok=True)
+    return runner.idle_reason

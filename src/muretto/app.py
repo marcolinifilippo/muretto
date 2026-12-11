@@ -10,15 +10,19 @@ How an area plugs in (both hooks are optional and live in ``muretto/<area>/__ini
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import importlib
 import logging
 from dataclasses import dataclass
 from types import ModuleType
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from muretto.core.bus import EventBus
 from muretto.core.catalog import Catalog
 from muretto.core.config import Config
+
+if TYPE_CHECKING:
+    from muretto.idle import IdleWatchdog
 
 logger = logging.getLogger(__name__)
 
@@ -90,9 +94,12 @@ def discover_modules(
 
 
 class App:
-    def __init__(self, ctx: AppContext, modules: dict[str, Module]) -> None:
+    def __init__(
+        self, ctx: AppContext, modules: dict[str, Module], idle: IdleWatchdog | None = None
+    ) -> None:
         self.ctx = ctx
         self.modules = modules
+        self.idle = idle  # optional: switches the app off after a long time without telemetry
         self._stop = asyncio.Event()
 
     def request_stop(self) -> None:
@@ -101,13 +108,20 @@ class App:
     async def run(self) -> None:
         """Start the modules, wait for ``request_stop`` or cancellation, stop them."""
         started: list[tuple[str, Module]] = []
+        watcher: asyncio.Task[None] | None = None
         try:
             for name, module in self.modules.items():
                 await module.start()
                 started.append((name, module))
                 logger.info("Module '%s' started", name)
+            if self.idle is not None and self.idle.enabled:
+                watcher = asyncio.create_task(self.idle.run(), name="idle-watchdog")
             await self._stop.wait()
         finally:
+            if watcher is not None:
+                watcher.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await watcher
             for name, module in reversed(started):
                 try:
                     await module.stop()

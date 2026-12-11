@@ -10,9 +10,19 @@ SESSIONS = ("time_trial", "qualifying", "race")
 # "essential", "normal" and "full" like the radio levels. Critical calls always pass.
 LEVELS = ("auto", "off", "essential", "normal", "full")
 # Aids with a table in [aids] today.
-KINDS = ("coach", "strategy", "gaps", "briefing", "debrief", "quali", "undercut", "braking_beeps")
+KINDS = (
+    "coach",
+    "strategy",
+    "gaps",
+    "briefing",
+    "debrief",
+    "quali",
+    "undercut",
+    "braking_beeps",
+    "landmarks",
+)
 # Aids that are a sound and not a sentence: they have no levels, only on ("auto") and "off".
-SWITCH_KINDS = ("braking_beeps",)
+SWITCH_KINDS = ("braking_beeps", "landmarks")
 BEEP_CORNERS = ("all", "worst")
 BEEP_REFERENCES = ("session", "best")
 # What an aid does in a session when its table has no value: the three of the first
@@ -63,6 +73,11 @@ class AidsConfig:
     undercut: dict[str, str] = field(default_factory=_table)
     # The countdown of beeps before each braking point: "auto" is on, "off" is off.
     braking_beeps: dict[str, str] = field(default_factory=_table)
+    # The braking advice told against the boards (150, 100, 50) the driver has marked:
+    # "auto" is on, "off" is off. Marking them is always possible.
+    landmarks: dict[str, str] = field(default_factory=_table)
+    # The UDP Action that marks a board during the landmark calibration.
+    landmark_action: int = 5
     # Braking beeps: how much earlier than the delay the output is known to have they play
     # (seconds, the driver's own correction from the calibration; negative = later).
     beep_lead_s: float = 0.0
@@ -77,6 +92,10 @@ class AidsConfig:
     def __post_init__(self) -> None:
         for kind in KINDS:
             _check(kind, getattr(self, kind))
+        if not 1 <= self.landmark_action <= 12:
+            raise ValueError(
+                f"landmark_action must be between 1 and 12, got {self.landmark_action}"
+            )
         if not -0.5 <= self.beep_lead_s <= 0.5:
             raise ValueError(f"beep_lead_s must be between -0.5 and 0.5, got {self.beep_lead_s}")
         if not 0.2 <= self.beep_interval_s <= 1.5:

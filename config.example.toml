@@ -246,6 +246,10 @@ beep_corners = "all"
 # In a time trial it is always the reference of the track.
 reference_for_beeps = "session"
 
+# The UDP Action (button of the game's UDP actions) that marks a braking board while you
+# calibrate the boards from the panel. 2 stays "repeat the last message".
+landmark_action = 5
+
 [aids.coach]
 # Coach advice at the end of a lap.
 time_trial = "auto"
@@ -299,6 +303,14 @@ race = "auto"
 time_trial = "off"
 qualifying = "off"
 race = "off"
+
+[aids.landmarks]
+# Braking advice told against the boards (150, 100, 50 m) you have marked on the track:
+# "brake 10 metres after the 100". Without marked boards it is told in metres from where you
+# brake now. "auto" is on, "off" is off. Marking the boards works in any case.
+time_trial = "auto"
+qualifying = "auto"
+race = "auto"
 
 [panel]
 # The management page opened by "muretto panel": start and stop muretto, change

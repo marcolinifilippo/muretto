@@ -1,0 +1,45 @@
+# Driving aids phrases (area 11): braking boards. Format: src/muretto/core/catalog.py.
+
+# Braking advice told against the nearest board (150, 100, 50 metres) the driver has marked
+# on the track. Replaces coach.mistake.<cause> when there is a board.
+[coach.mistake.brakes_early.sign]
+variants = [
+    "Turn {corner}, you brake too early: brake {sign}. {impact_kph:.0f} km/h down {impact_at}, {cost_s:.1f} lost {through}.",
+    "Turn {corner}, brake {sign}, not before: {impact_kph:.0f} km/h down {impact_at}, {cost_s:.1f} lost {through}.",
+]
+
+[coach.mistake.overshoots.sign]
+variants = [
+    "Turn {corner}, you brake late and run wide: brake {sign}. {impact_kph:.0f} km/h down {impact_at}, {cost_s:.1f} lost {through}.",
+]
+
+# Marking the boards: one press of the button per board, in order towards the corner.
+[landmarks.start]
+variants = ["Boards: press the button at each board, 150, 100 and 50, in order towards the corner."]
+
+[landmarks.marked]
+variants = ["{board}, turn {corner}."]
+
+[landmarks.ignored]
+variants = ["Not marked: no corner nearby."]
+
+[landmarks.no_map]
+variants = ["I don't have the corner map of this track yet: drive a few laps first."]
+
+[landmarks.no_session]
+variants = ["You have to be on track to mark the boards."]
+
+[landmarks.stopped]
+variants = ["Boards: marking finished."]
+
+[landmarks.summary]
+variants = ["Board lap finished: {done} corners out of {total}. Missing {left}."]
+
+[landmarks.complete]
+variants = ["Board lap finished: all {total} corners have their boards."]
+
+# The braking point told against the board ({m} metres, {board} the board).
+[terms.landmark_sign]
+after = "{m} metres after the {board}"
+before = "{m} metres before the {board}"
+at = "at the {board}"

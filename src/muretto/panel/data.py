@@ -16,6 +16,8 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+from muretto.aids.landmarks import FILE_NAME as LANDMARKS_FILE
+from muretto.aids.landmarks import LandmarkError, LandmarkStore
 from muretto.coach.lapfile import SUFFIX, LapFileError
 from muretto.coach.library import LapEntry, LapLibrary
 from muretto.core.types import SessionType
@@ -118,9 +120,15 @@ def laps_overview(library: LapLibrary) -> dict[str, Any]:
         entry = by_path.get(path)
         if entry is not None and name in tracks:
             tracks[name]["proposal"] = lap_json(entry, reference_paths)
+    marked = {
+        item["track"]: item for item in LandmarkStore(library.root / LANDMARKS_FILE).overview()
+    }
+    for name, track in tracks.items():
+        track["landmarks"] = marked.get(name)
     return {
         "tracks": sorted(tracks.values(), key=lambda t: t["name"].lower()),
         "total_bytes": sum(e.size_bytes for e in entries),
+        "landmarks": sorted(marked.values(), key=lambda item: item["track"]),
     }
 
 
@@ -140,23 +148,61 @@ def export_zip(library: LapLibrary, track: str | None = None) -> bytes:
     if track is not None and not SAFE_NAME.fullmatch(track):
         raise DataError("Pista non valida.")
     entries = library.entries(track)
-    if not entries:
+    boards = _landmarks_text(library, track)
+    if not entries and boards is None:
         raise DataError("Non ci sono giri da esportare.")
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         for entry in entries:
             archive.write(entry.path, f"{entry.track}/{entry.path.name}")
+        if boards is not None:
+            archive.writestr(LANDMARKS_FILE, boards)
     return buffer.getvalue()
 
 
+def _landmarks_text(library: LapLibrary, track: str | None) -> str | None:
+    """The braking boards the driver marked (of one track, or all) as a file, or None."""
+    from muretto.aids.landmarks import dump
+
+    found = LandmarkStore(library.root / LANDMARKS_FILE).read()
+    if track is not None:
+        found = {name: boards for name, boards in found.items() if name == track}
+    return dump(found) if found else None
+
+
+def _import_landmarks(library: LapLibrary, text: str, summary: dict[str, int]) -> bool:
+    try:
+        result = LandmarkStore(library.root / LANDMARKS_FILE).merge(text)
+    except LandmarkError:
+        return False
+    summary["added"] += result["added"]
+    summary["kept"] += result["kept"]
+    return True
+
+
 def import_laps(library: LapLibrary, content: bytes) -> dict[str, Any]:
-    """Take in a ``.mulap`` or a zip of them. Each lap is checked before it is kept."""
+    """Take in a ``.mulap``, a zip of them, or braking boards (``landmarks.json``, alone or
+    in the zip). Each lap is checked before it is kept; boards never replace your own."""
     imported: list[str] = []
     failed: list[str] = []
+    boards = {"added": 0, "kept": 0}
+    found_boards = False
+    if content.lstrip()[:1] == b"{":
+        try:
+            text = content.decode("utf-8")
+        except UnicodeDecodeError:
+            raise DataError("Il file non e' valido.") from None
+        if not _import_landmarks(library, text, boards):
+            raise DataError("Non e' un file di cartelli di Muretto.")
+        return {"imported": [], "failed": [], "landmarks": boards}
     with tempfile.TemporaryDirectory(prefix="muretto-import-") as folder:
         work = Path(folder)
         if zipfile.is_zipfile(io.BytesIO(content)):
             with zipfile.ZipFile(io.BytesIO(content)) as archive:
+                for info in archive.infolist():
+                    if info.filename == LANDMARKS_FILE and info.file_size <= 1_000_000:
+                        text = archive.read(info).decode("utf-8", "replace")
+                        found_boards = _import_landmarks(library, text, boards) or found_boards
                 infos = [i for i in archive.infolist() if i.filename.endswith(SUFFIX)]
                 if len(infos) > MAX_IMPORT_FILES:
                     raise DataError("Lo zip contiene troppi giri.")
@@ -173,9 +219,12 @@ def import_laps(library: LapLibrary, content: bytes) -> dict[str, Any]:
             target = work / f"lap{SUFFIX}"
             target.write_bytes(content)
             _import_one(library, target, "giro", imported, failed)
-    if not imported and not failed:
+    if not imported and not failed and not found_boards:
         raise DataError("Nel file non ci sono giri di Muretto.")
-    return {"imported": imported, "failed": failed}
+    result: dict[str, Any] = {"imported": imported, "failed": failed}
+    if found_boards:
+        result["landmarks"] = boards
+    return result
 
 
 def _import_one(

@@ -275,3 +275,39 @@ async def test_sessions_report_and_usage_routes(client):
 async def test_live_page_needs_the_dashboard_on(client):
     assert (await client.get("/live")).status == 200
     assert (await client.get("/api/state")).status == 503
+
+
+def test_boards_travel_with_the_laps_and_never_replace_yours(library, tmp_path):
+    import io
+    import zipfile
+
+    from muretto.aids.landmarks import LandmarkStore
+
+    library.save(trace(lap=1, time_ms=91_000))
+    mine = LandmarkStore(library.root / "landmarks.json")
+    mine.set_corner("silverstone", 5891.0, "1", {150: 1.0, 100: 2.0, 50: 3.0})
+    assert data.laps_overview(library)["landmarks"] == [
+        {"track": "silverstone", "corners": 1, "complete": 1}
+    ]
+    archive = data.export_zip(library)
+    assert "landmarks.json" in zipfile.ZipFile(io.BytesIO(archive)).namelist()
+
+    friend = LapLibrary(tmp_path / "friend")
+    first = data.import_laps(friend, archive)
+    assert first["landmarks"] == {"added": 1, "kept": 0}
+    friend_store = LandmarkStore(friend.root / "landmarks.json")
+    friend_store.set_corner("silverstone", 5891.0, "2", {150: 9.0})
+    again = data.import_laps(friend, mine.export_text().encode())  # the file alone
+    assert again["landmarks"] == {"added": 0, "kept": 1}
+    assert sorted(friend_store.track("silverstone").corners) == ["1", "2"]
+    with pytest.raises(data.DataError):
+        data.import_laps(friend, b'{"version": 9}')
+
+
+def test_boards_alone_can_be_exported(library):
+    from muretto.aids.landmarks import LandmarkStore
+
+    LandmarkStore(library.root / "landmarks.json").set_corner("spa", 7004.0, "1", {100: 5.0})
+    assert data.export_zip(library, "spa")  # no laps, but boards: a zip all the same
+    with pytest.raises(data.DataError):
+        data.export_zip(library, "monza")

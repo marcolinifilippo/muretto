@@ -4,6 +4,7 @@
 
 Reads standard input: the line ``reload`` makes ``run`` read the ``[aids]`` settings
 again; ``calibrate on`` and ``calibrate off`` start and end the braking beep calibration;
+``landmarks on`` and ``landmarks off`` start and end marking the braking boards;
 ``beep test`` plays a countdown of three beeps now; ``discord retry`` tries Discord again;
 the line ``stop``, or the end of the input (the panel is gone), interrupts ``run`` as
 Ctrl+C would, so it stops cleanly and writes its report. This works the same on macOS
@@ -31,6 +32,10 @@ def _watch_stdin() -> None:
             from muretto.aids.module import request_calibration
 
             request_calibration(command.endswith("on"))
+        elif command in ("landmarks on", "landmarks off"):
+            from muretto.aids.module import request_landmarks
+
+            request_landmarks(command.endswith("on"))
         elif command == "beep test":
             from muretto.aids.module import request_test_beeps
 

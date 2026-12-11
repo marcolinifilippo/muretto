@@ -122,6 +122,10 @@ class RunManager:
         """Tell a running ``run`` to start or end the beep calibration. False if not running."""
         return await self._tell(b"calibrate on\n" if on else b"calibrate off\n")
 
+    async def landmarks(self, on: bool) -> bool:
+        """Tell a running ``run`` to start or end marking the braking boards."""
+        return await self._tell(b"landmarks on\n" if on else b"landmarks off\n")
+
     async def test_beeps(self) -> bool:
         """Play a countdown of three beeps now. False if ``run`` is not running."""
         return await self._tell(b"beep test\n")

@@ -254,3 +254,22 @@ async def test_login_without_a_pin_set_never_succeeds(tmp_path, monkeypatch):
     Remote(monkeypatch)
     async with TestClient(TestServer(create_app(panel))) as client:
         assert (await client.post("/api/login", json={"pin": ""}, headers=H)).status == 401
+
+
+async def test_landmarks_marking_is_sent_to_the_run(client):
+    panel = client.panel
+    echo = "import sys\nfor line in sys.stdin: print('got', line.strip(), flush=True)"
+    panel.runner = RunManager([sys.executable, "-c", echo], stop_timeout_s=3)
+    nothing = await client.post("/api/aids/landmarks", json={"on": True}, headers=H)
+    assert (await nothing.json())["done"] is False
+    assert (await client.post("/api/aids/landmarks", json={"on": 1}, headers=H)).status == 400
+    assert (await client.post("/api/aids/landmarks", json={"on": True})).status == 403
+    await client.post("/api/run/start", headers=H)
+    sent = await client.post("/api/aids/landmarks", json={"on": True}, headers=H)
+    assert (await sent.json())["done"] is True
+    for _ in range(50):
+        if "got landmarks on" in panel.runner.tail():
+            break
+        await asyncio.sleep(0.1)
+    assert "got landmarks on" in panel.runner.tail()
+    await client.post("/api/run/stop", headers=H)

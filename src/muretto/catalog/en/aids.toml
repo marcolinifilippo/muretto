@@ -43,3 +43,34 @@ variants = ["Board lap finished: all {total} corners have their boards."]
 after = "{m} metres after the {board}"
 before = "{m} metres before the {board}"
 at = "at the {board}"
+
+# Battery (ERS): the plan at the start of the session, a reminder, who has more charge (area 11, phase D).
+[ers.plan.qualifying]
+variants = ["Battery plan for the flying lap: spend it all where it pays most."]
+
+[ers.plan.race]
+variants = ["Battery plan for the race: a balance over the lap, with a reserve to attack and defend."]
+
+[ers.plan.main]
+variants = ["On the main straight overtake down to {until_pct} percent, then medium."]
+
+[ers.plan.spend]
+variants = ["Out of turn {corner}, overtake down to {until_pct} percent, then medium."]
+
+[ers.plan.recover]
+variants = ["Recover from turn {first} to turn {last}."]
+
+[ers.plan.recover_one]
+variants = ["Recover at turn {corner}."]
+
+[ers.plan.defend]
+variants = ["To defend, reach the main straight with at least {reserve_pct} percent."]
+
+[ers.reminder]
+variants = ["Low battery for turn {corner}: you are at {actual_pct} percent, the plan says {planned_pct}."]
+
+[ers.rival_more_battery.behind]
+variants = ["{driver} behind you has {diff_pct} percent more battery."]
+
+[ers.rival_more_battery.ahead]
+variants = ["{driver} ahead has {diff_pct} percent more battery."]

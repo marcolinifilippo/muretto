@@ -319,6 +319,10 @@ class CarState:
     # energy
     ers_store_pct: float | None = None
     ers_mode: ErsMode | None = None
+    # Energy since the line, megajoules, as the game counts it: spent (deployed) and
+    # recovered (MGU-K plus MGU-H). None when the game does not say (hidden online data).
+    ers_deployed_lap_mj: float | None = None
+    ers_harvested_lap_mj: float | None = None
     drs_allowed: bool | None = None
 
     # damage (0 = intact, 100 = destroyed)

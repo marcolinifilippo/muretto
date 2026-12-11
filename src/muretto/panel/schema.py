@@ -42,6 +42,7 @@ SECTION_TITLES = {
     "aids.undercut": "Aiuto: radar undercut",
     "aids.braking_beeps": "Aiuto: bip di frenata",
     "aids.landmarks": "Aiuto: cartelli di frenata",
+    "aids.ers": "Aiuto: batteria (ERS)",
     "report": "Report",
     "dashboard": "Dashboard",
     "logging": "Log",
@@ -54,7 +55,7 @@ AID_SWITCH = ["auto", "off"]  # a sound has no levels: on or off
 CHOICES: dict[tuple[str, str], list[str]] = {
     **{
         (f"aids.{kind}", column): AID_LEVELS
-        for kind in ("coach", "strategy", "gaps", "briefing", "debrief", "quali", "undercut")
+        for kind in ("coach", "strategy", "gaps", "briefing", "debrief", "quali", "undercut", "ers")
         for column in ("time_trial", "qualifying", "race")
     },
     **{

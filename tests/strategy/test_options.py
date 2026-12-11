@@ -69,3 +69,10 @@ def test_none_without_wear():
 
 def test_none_near_the_end():
     assert strategy_options(race(27)) is None
+
+
+def test_short_race_fastest_plan_is_no_stop():
+    for total, lap in [(3, 2), (5, 4), (10, 6)]:
+        pits.keeper.reset()
+        options = strategy_options(race(lap, rate=2.0, total=total))
+        assert options is not None and options.fastest.stops == 0

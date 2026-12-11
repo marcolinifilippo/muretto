@@ -39,6 +39,13 @@ forward = []
 [system]
 # Windows only: lower muretto's priority so the game always gets the processor first.
 low_priority = true
+# Switch muretto off by itself after this many minutes without telemetry from the game, so
+# a muretto left on does not drain the battery. The count starts at the last packet received
+# (or at the start if none came) and every packet resets it; the game sends almost nothing from
+# its menus, so a long time there counts as quiet. It also counts the time the computer sleeps:
+# on wake-up, if the time has passed, muretto switches off at once. A few minutes before, a line
+# in the log and a system notification (no voice on the radio). 0 = never.
+idle_shutdown_min = 60
 
 [logging]
 # DEBUG, INFO, WARNING or ERROR.

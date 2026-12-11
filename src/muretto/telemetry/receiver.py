@@ -13,6 +13,8 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from muretto.clock import awake_clock
+
 logger = logging.getLogger(__name__)
 
 # Called with (packet, arrival time in Unix seconds). Runs on the event loop: keep it quick.
@@ -28,6 +30,8 @@ class ReceiverStats:
     forward_errors: int = 0  # packets that could not be sent on, summed over the destinations
     last_sender: str | None = None  # IP address of the last packet's sender
     last_packet_at: float | None = None  # Unix seconds
+    # Same moment on the clock that counts sleep too (muretto.clock): for the idle shutdown.
+    last_packet_awake: float | None = None
 
 
 class Forwarder:
@@ -133,6 +137,7 @@ class _Protocol(asyncio.DatagramProtocol):
         stats.bytes += len(data)
         stats.last_sender = addr[0]
         stats.last_packet_at = now
+        stats.last_packet_awake = awake_clock()
         if self._forwarder is not None:
             self._forwarder.send(data)  # first of all: the other program must not wait for us
         try:

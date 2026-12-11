@@ -267,6 +267,18 @@ async def aids_calibrate(request: web.Request) -> web.Response:
     return web.json_response({"ok": True, "done": done})
 
 
+async def aids_landmarks(request: web.Request) -> web.Response:
+    """Start or end marking the braking boards in the running ``muretto run``."""
+    panel: Panel = request.app[PANEL_KEY]  # type: ignore[assignment]
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    if not isinstance(body, dict) or not isinstance(body.get("on"), bool):
+        return web.json_response({"error": "manca on (true o false)"}, status=400)
+    return web.json_response({"ok": True, "done": await panel.runner.landmarks(body["on"])})
+
+
 async def aids_test(request: web.Request) -> web.Response:
     """Play a countdown of three beeps now in the running ``muretto run``."""
     panel: Panel = request.app[PANEL_KEY]  # type: ignore[assignment]
@@ -442,6 +454,7 @@ def create_app(panel: Panel) -> web.Application:
             web.post("/api/run/{action}", run_action),
             web.post("/api/doctor", doctor),
             web.post("/api/aids/calibrate", aids_calibrate),
+            web.post("/api/aids/landmarks", aids_landmarks),
             web.post("/api/aids/test", aids_test),
             web.post("/api/discord/retry", discord_retry),
             web.get("/api/settings", get_settings),

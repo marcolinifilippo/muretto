@@ -1,0 +1,45 @@
+# Frasi degli aiuti alla guida (area 11): cartelli di frenata. Formato: src/muretto/core/catalog.py.
+
+# Consiglio di frenata detto con il cartello più vicino (150, 100, 50 metri) che il pilota ha
+# segnato sulla pista. Prende il posto di coach.mistake.<causa> quando il cartello c'è.
+[coach.mistake.brakes_early.sign]
+variants = [
+    "Alla {corner} freni troppo presto: frena {sign}. {impact_kph:.0f} all'ora in meno {impact_at}, {cost_s:.1f} persi {through}.",
+    "Curva {corner}, frena {sign}, non prima: {impact_kph:.0f} all'ora in meno {impact_at}, {cost_s:.1f} persi {through}.",
+]
+
+[coach.mistake.overshoots.sign]
+variants = [
+    "Alla {corner} freni tardi e arrivi lungo: frena {sign}. {impact_kph:.0f} all'ora in meno {impact_at}, {cost_s:.1f} persi {through}.",
+]
+
+# La taratura dei cartelli: una pressione del tasto per cartello, in ordine verso la curva.
+[landmarks.start]
+variants = ["Cartelli: premi il tasto a ogni cartello, 150, 100 e 50, in ordine verso la curva."]
+
+[landmarks.marked]
+variants = ["{board}, curva {corner}."]
+
+[landmarks.ignored]
+variants = ["Non l'ho segnato: nessuna curva vicina."]
+
+[landmarks.no_map]
+variants = ["Non ho ancora la mappa delle curve di questa pista: fai prima qualche giro."]
+
+[landmarks.no_session]
+variants = ["Per segnare i cartelli devi essere in pista."]
+
+[landmarks.stopped]
+variants = ["Cartelli: fine della taratura."]
+
+[landmarks.summary]
+variants = ["Giro di cartelli finito: {done} curve su {total}. Mancano la {left}."]
+
+[landmarks.complete]
+variants = ["Giro di cartelli finito: tutte le {total} curve hanno i cartelli."]
+
+# Il punto di frenata raccontato rispetto al cartello ({m} metri, {board} il cartello).
+[terms.landmark_sign]
+after = "{m} metri dopo il {board}"
+before = "{m} metri prima del {board}"
+at = "al {board}"

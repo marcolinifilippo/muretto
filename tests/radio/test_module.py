@@ -539,3 +539,31 @@ async def test_the_discord_output_notice_is_said_once_on_the_local_device(radio)
     await h.wait_for(1)
     assert h.spoken == ["Discord non va, parlo dal Mac." if sys.platform == "darwin"
                         else "Discord non va, parlo dal PC."]  # fmt: skip
+
+
+async def test_braking_advice_uses_the_board_phrase_when_there_is_a_board(
+    radio, monkeypatch
+) -> None:
+    h = await radio()
+    h.module._catalog = Catalog(
+        {"it": {"coach.mistake.brakes_early": ("Alla {corner} freni {brake_m:.0f} metri prima.",),
+                "coach.mistake.brakes_early.sign": ("Alla {corner} frena {sign}.",)}},
+        terms={"it": {"landmark_sign": {"after": "{m} metri dopo il {board}"}}},
+    )  # fmt: skip
+    seen = {}
+
+    def sign_for(event, terms):
+        seen.update(terms)
+        return "10 metri dopo il 100"
+
+    monkeypatch.setattr("muretto.radio.module.sign_for", sign_for)
+    await h.bus.publish(ENGINEER_EVENT, event("coach.mistake.brakes_early", Priority.NORMAL,
+                                              "k1", corner="6", brake_m=20.0))  # fmt: skip
+    await h.wait_for(1)
+    assert h.spoken == ["Alla 6 frena 10 metri dopo il 100."]
+    assert "after" in seen  # the radio gave the words of the language
+    monkeypatch.setattr("muretto.radio.module.sign_for", lambda event, terms: None)
+    await h.bus.publish(ENGINEER_EVENT, event("coach.mistake.brakes_early", Priority.NORMAL,
+                                              "k2", corner="6", brake_m=20.0))  # fmt: skip
+    await h.wait_for(2)
+    assert h.spoken[1] == "Alla 6 freni 20 metri prima."

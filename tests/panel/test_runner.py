@@ -227,3 +227,19 @@ async def test_calibrate_goes_to_a_running_run_only():
         await asyncio.sleep(0.1)
     assert "got calibrate on" in manager.tail() and "got calibrate off" in manager.tail()
     await manager.stop()
+
+
+async def test_landmarks_marking_goes_to_a_running_run_only():
+    echo = "import sys\nfor line in sys.stdin: print('got', line.strip(), flush=True)"
+    manager = RunManager([sys.executable, "-c", echo])
+    assert not await manager.landmarks(True)
+    await manager.start()
+    assert await manager.landmarks(True)
+    assert await manager.landmarks(False)
+    for _ in range(50):
+        lines = manager.tail()
+        if "got landmarks on" in lines and "got landmarks off" in lines:
+            break
+        await asyncio.sleep(0.1)
+    assert "got landmarks on" in manager.tail() and "got landmarks off" in manager.tail()
+    await manager.stop()

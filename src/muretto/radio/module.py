@@ -21,6 +21,7 @@ from muretto.aids.module import (
     active_policy,
     braking_zone_within,
     register_beep_output,
+    sign_for,
     unregister_beep_output,
 )
 from muretto.core.bus import (
@@ -162,7 +163,11 @@ class RadioModule:
             logger.debug("Engineer event '%s' not spoken: aid is off here", event.type)
             return
         try:
-            text = _tidy(self._catalog.render(event.type, self._spoken(event.data), self._lang))
+            event_type, data = event.type, self._spoken(event.data)
+            sign = sign_for(event, dict(self._catalog.terms(self._lang, "landmark_sign")))
+            if sign and f"{event_type}.sign" in self._catalog.types(self._lang):
+                event_type, data = f"{event_type}.sign", {**data, "sign": sign}
+            text = _tidy(self._catalog.render(event_type, data, self._lang))
         except CatalogError as exc:
             logger.warning("Engineer event '%s' not spoken: %s", event.type, exc)
             return

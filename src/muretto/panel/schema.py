@@ -41,6 +41,7 @@ SECTION_TITLES = {
     "aids.quali": "Aiuto: ingegnere di qualifica",
     "aids.undercut": "Aiuto: radar undercut",
     "aids.braking_beeps": "Aiuto: bip di frenata",
+    "aids.landmarks": "Aiuto: cartelli di frenata",
     "report": "Report",
     "dashboard": "Dashboard",
     "logging": "Log",
@@ -57,7 +58,8 @@ CHOICES: dict[tuple[str, str], list[str]] = {
         for column in ("time_trial", "qualifying", "race")
     },
     **{
-        ("aids.braking_beeps", column): AID_SWITCH
+        (f"aids.{kind}", column): AID_SWITCH
+        for kind in ("braking_beeps", "landmarks")
         for column in ("time_trial", "qualifying", "race")
     },
     ("aids", "beep_corners"): ["all", "worst"],

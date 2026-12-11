@@ -182,9 +182,10 @@ async function loadGiri() {
       el("div", { class: "row" },
         el("span", { class: "dim" }, d.tracks.reduce((n, t) => n + t.laps.length, 0) + " giri, " + mb(d.total_bytes)),
         el("a", { class: "b grey", style: "text-decoration:none;display:inline-block", href: "/api/laps/export" }, "Esporta tutto (zip)"),
-        el("button", { class: "b grey", onclick: () => $("zipIn").click() }, "Importa zip o giro"),
-        el("input", { id: "zipIn", type: "file", accept: ".zip,.mulap", class: "hide", onchange: importFile })),
-      el("div", { id: "importMsg" }))];
+        el("button", { class: "b grey", onclick: () => $("zipIn").click() }, "Importa zip, giro o cartelli"),
+        el("input", { id: "zipIn", type: "file", accept: ".zip,.mulap,.json", class: "hide", onchange: importFile })),
+      el("div", { id: "importMsg" })),
+      landmarksCard(d)];
     if (!d.tracks.length) parts.push(el("p", { class: "dim" }, "Nessun giro salvato. Si salvano da soli mentre guidi."));
     for (const t of d.tracks) {
       const lapsList = el("div", { class: "hide" }, t.laps.map((l) => el("div", { class: "row", style: "padding:8px 0;border-top:1px solid var(--line)" },
@@ -207,6 +208,24 @@ async function loadGiri() {
     box.replaceChildren(...parts);
   } catch (e) { fail(box, e); }
 }
+// The braking boards: marking them while driving, and what is saved per track.
+function landmarksCard(d) {
+  const saved = (d.landmarks || []).map((t) => el("div", { class: "dim" }, t.track + ": " + t.complete + " curve con i tre cartelli"));
+  return el("div", { class: "card" }, el("h2", {}, "Cartelli di frenata"),
+    el("div", { class: "row" },
+      el("button", { class: "b grey", onclick: (e) => landmarksMarking(e.target, true) }, "Segna i cartelli"),
+      el("button", { class: "b grey", onclick: (e) => landmarksMarking(e.target, false) }, "Ferma")),
+    el("div", { class: "help" }, "Con Muretto acceso e il gioco in pista, fai un giro lento. A ogni cartello (150, 100, 50 metri) premi la UDP Action 5, nell'ordine in cui li incontri verso la curva: la radio conferma (\"cento, curva 6\"). Serve la mappa delle curve della pista (qualche giro gia' fatto). A fine giro senti quante curve hanno i tre cartelli. Poi i consigli di frenata dicono \"frena 10 metri dopo il 100\"; senza cartelli restano in metri. Esporta tutto (zip) li porta con i giri; l'importazione non cambia quelli che hai gia'."),
+    ...(saved.length ? saved : [el("div", { class: "dim" }, "Nessun cartello segnato.")]));
+}
+async function landmarksMarking(button, on) {
+  button.disabled = true;
+  try {
+    const r = await api("/api/aids/landmarks", "POST", { on });
+    notice(r.done ? "good" : "note", r.done ? (on ? "Pronto: premi la Action 5 a ogni cartello." : "Fine.") : "Muretto non e' acceso (o e' partito senza il pannello): avvialo dalla scheda Stato.");
+  } catch (e) { notice("err", e.message); }
+  button.disabled = false;
+}
 async function importFile(ev) {
   const file = ev.target.files[0]; if (!file) return;
   const out = $("importMsg"); out.replaceChildren(el("div", { class: "msg note" }, "Importo " + file.name + "..."));
@@ -214,7 +233,7 @@ async function importFile(ev) {
     const res = await fetch("/api/laps/import", { method: "POST", headers: { "X-Muretto": "1" }, body: file, credentials: "same-origin" });
     const j = await res.json();
     if (!res.ok) throw new Error(j.error || "Errore " + res.status);
-    out.replaceChildren(el("div", { class: "msg " + (j.failed.length ? "note" : "good") }, "Importati " + j.imported.length + " giri." + (j.failed.length ? " Non validi: " + j.failed.join(", ") + "." : "")));
+    out.replaceChildren(el("div", { class: "msg " + (j.failed.length ? "note" : "good") }, "Importati " + j.imported.length + " giri" + (j.landmarks && (j.landmarks.added || j.landmarks.kept) ? ", cartelli di " + j.landmarks.added + " curve nuove (" + j.landmarks.kept + " gia' tue, tenute)" : "") + "." + (j.failed.length ? " Non validi: " + j.failed.join(", ") + "." : "")));
     setTimeout(loadGiri, 1500);
   } catch (e) { out.replaceChildren(el("div", { class: "msg err" }, e.message)); }
 }
@@ -503,7 +522,7 @@ function renderSettings() {
 
 const SESSION_NAMES = { time_trial: "Prova a tempo", qualifying: "Qualifica", race: "Gara" };
 const LEVEL_NAMES = { auto: "Come la radio", off: "Spento", essential: "Solo l'essenziale", normal: "Normale", full: "Tutto" };
-const AID_NAMES = { coach: "Consigli del coach a fine giro", strategy: "Avvisi di strategia", gaps: "Distacchi e traffico", briefing: "Briefing a inizio sessione", debrief: "Resoconto a fine sessione", quali: "Ingegnere di qualifica", undercut: "Radar undercut", braking_beeps: "Bip di frenata" };
+const AID_NAMES = { coach: "Consigli del coach a fine giro", strategy: "Avvisi di strategia", gaps: "Distacchi e traffico", briefing: "Briefing a inizio sessione", debrief: "Resoconto a fine sessione", quali: "Ingegnere di qualifica", undercut: "Radar undercut", braking_beeps: "Bip di frenata", landmarks: "Consigli sui cartelli di frenata" };
 const SWITCH_NAMES = { auto: "Acceso", off: "Spento" };
 // One card for all the aids: a row per aid, a column per kind of session.
 function aidsCard(sections, isOpen) {
@@ -522,7 +541,7 @@ function aidsCard(sections, isOpen) {
               const current = settings.values[sec.name]?.[c];
               return el("td", {}, f ? el("select", { "aria-label": (AID_NAMES[kind] || kind) + ", " + SESSION_NAMES[c],
                 onchange: (e) => setPending(sec.name, c, e.target.value) },
-                f.choices.map((l) => el("option", { value: l, selected: l === current }, (kind === "braking_beeps" ? SWITCH_NAMES : LEVEL_NAMES)[l] || l))) : "");
+                f.choices.map((l) => el("option", { value: l, selected: l === current }, (kind === "braking_beeps" || kind === "landmarks" ? SWITCH_NAMES : LEVEL_NAMES)[l] || l))) : "");
             }));
         })))));
 }

@@ -11,13 +11,30 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from muretto.core.bus import COACH_SUMMARY, RADIO_CONTROL, SESSION_STARTED, STATE_UPDATED
+from muretto.core.bus import (
+    COACH_SUMMARY,
+    ENGINEER_EVENT,
+    GAME_EVENT,
+    RADIO_CONTROL,
+    SESSION_STARTED,
+    STATE_UPDATED,
+)
 from muretto.core.config import ConfigError, load_config
 from muretto.core.interfaces import AudioClip
-from muretto.core.types import CoachSummary, PitStatus, RaceState, SessionInfo
+from muretto.core.types import (
+    CoachSummary,
+    EngineerEvent,
+    GameEvent,
+    GameEventType,
+    PitStatus,
+    Priority,
+    RaceState,
+    SessionInfo,
+)
 
 from .beeps import LATE_S, Beep, BeepPlanner, Sample, count_beep, point_beep
 from .config import AidsConfig
+from .landmarks import FILE_NAME, Calibrator, LandmarkStore, spoken_sign
 from .policy import AidsPolicy, column_of
 
 if TYPE_CHECKING:
@@ -36,6 +53,8 @@ _reload: Callable[[], None] | None = None
 _module: AidsModule | None = None
 _calibrate: Callable[[bool], None] | None = None
 _test_beeps: Callable[[], None] | None = None
+_landmarks: Callable[[bool], None] | None = None
+SIGN_EVENTS = ("coach.mistake.brakes_early", "coach.mistake.overshoots")
 
 # Plays a beep that is due at ``due_at`` (Unix seconds) and says where it went: "discord",
 # "local" (the computer's own output) or "late" (not played: it could not be in time).
@@ -78,6 +97,28 @@ def request_test_beeps() -> bool:
         return False
     test()
     return True
+
+
+def request_landmarks(on: bool) -> bool:
+    """Start or end marking the braking boards. Safe to call from any thread. False if the
+    aids are not running."""
+    call = _landmarks
+    if call is None:
+        return False
+    call(on)
+    return True
+
+
+def sign_for(event: EngineerEvent, terms: dict[str, str]) -> str | None:
+    """The braking point of a coach event told against a board ("10 metres after the 100"),
+    or None: not an event about braking, the aid is off here, or no board is near."""
+    return _module.sign_for(event, terms) if _module is not None else None
+
+
+def landmark_ticks() -> list[dict[str, object]]:
+    """The braking boards marked on the track of the session, for the minimap: each one
+    ``{"board", "corner", "d"}`` with ``d`` the metres from the line. Empty if none."""
+    return _module.landmark_ticks(_module._track) if _module is not None else []
 
 
 def status() -> dict[str, object] | None:
@@ -146,26 +187,34 @@ class AidsModule:
         self._lap: int | None = None
         self._counts = _new_counts()
         self._last_lap_counts: dict[str, object] | None = None
+        # Braking boards.
+        self._marking: Calibrator | None = None
+        self._marking_lap: int | None = None
+        self._presses = 0
+        self._spoken = 0
+        self._store: LandmarkStore | None = None
 
     # --- lifecycle ------------------------------------------------------------------
 
     async def start(self) -> None:
-        global _active, _reload, _module, _calibrate, _test_beeps
+        global _active, _reload, _module, _calibrate, _test_beeps, _landmarks
         self._loop = asyncio.get_running_loop()
         _active = self.policy
         _reload = self._threadsafe(self.reload)
         _calibrate = self._threadsafe_calibrate
         _test_beeps = self._threadsafe(self._start_test)
+        _landmarks = self._threadsafe_landmarks
         _module = self
         self._unsubscribe = [
             self._bus.subscribe(STATE_UPDATED, self._on_state),
             self._bus.subscribe(COACH_SUMMARY, self._on_summary),
             self._bus.subscribe(SESSION_STARTED, self._on_session),
+            self._bus.subscribe(GAME_EVENT, self._on_game_event),
         ]
         self._task = asyncio.create_task(self._run_beeps(), name="aids-beeps")
 
     async def stop(self) -> None:
-        global _active, _reload, _module, _calibrate, _test_beeps
+        global _active, _reload, _module, _calibrate, _test_beeps, _landmarks
         for unsubscribe in self._unsubscribe:
             unsubscribe()
         self._unsubscribe = []
@@ -182,6 +231,7 @@ class AidsModule:
         _reload = None
         _calibrate = None
         _test_beeps = None
+        _landmarks = None
 
     def _threadsafe(self, call: Callable[[], None]) -> Callable[[], None]:
         def request() -> None:
@@ -193,6 +243,10 @@ class AidsModule:
     def _threadsafe_calibrate(self, on: bool) -> None:
         if self._loop is not None:
             self._loop.call_soon_threadsafe(self.set_calibration, on)
+
+    def _threadsafe_landmarks(self, on: bool) -> None:
+        if self._loop is not None:
+            self._loop.call_soon_threadsafe(self.set_landmark_marking, on)
 
     def reload(self) -> None:
         """Read ``[aids]`` again. A file that does not load leaves the settings as they are."""
@@ -276,6 +330,7 @@ class AidsModule:
         self._session_uid = session.session_uid
         self._track = track_key(session)
         self._brake_map = None
+        self._marking = None
         self._plan = []
         self._fired.clear()
         if self._worst is not None:
@@ -387,6 +442,9 @@ class AidsModule:
         """One line in the log for every lap: how many beeps played, dropped, and where."""
         if lap is None or lap == self._lap:
             return
+        if self._marking is not None and lap != self._marking_lap:
+            self._marking_lap = lap
+            self._marking_lap_done()
         previous, counts = self._lap, self._counts
         self._lap, self._counts = lap, _new_counts()
         if previous is None:
@@ -430,6 +488,153 @@ class AidsModule:
         return self._planner.zone_within(
             brake_map, sample, now=now, seconds=seconds, delay_s=self._delay_s()
         )
+
+    # --- braking boards -----------------------------------------------------------------
+
+    def _landmark_store(self) -> LandmarkStore:
+        if self._store is None:
+            from muretto.coach.config import CoachConfig
+
+            config = self._ctx.config.section("coach", CoachConfig)
+            self._store = LandmarkStore(Path(config.library_directory) / FILE_NAME)
+        return self._store
+
+    def set_landmark_marking(self, on: bool) -> None:
+        """Start or end marking the boards: from now on the landmark Action marks one."""
+        if not on:
+            if self._marking is not None:
+                self._finish_marking("landmarks.stopped")
+            return
+        track = self._track
+        if track is None or not self._length_m:
+            logger.warning("Landmark marking not started: no session on a known track")
+            self._tell("landmarks.no_session", {})
+            return
+        task = asyncio.create_task(self._start_marking(track, self._length_m))
+        self._playing.add(task)
+        task.add_done_callback(self._playing.discard)
+
+    async def _start_marking(self, track: str, length_m: float) -> None:
+        try:
+            corners = await asyncio.to_thread(self._read_corner_map, track)
+        except Exception:
+            logger.exception("Corner map not read")
+            corners = None
+        if corners is None:
+            self._tell("landmarks.no_map", {})
+            return
+        self._marking = Calibrator(corners, length_m)
+        self._marking_lap = self._lap
+        self._presses = 0
+        logger.info("Landmark marking on for %s: press the action at each board", track)
+        self._tell("landmarks.start", {})
+
+    def _read_corner_map(self, track: str):  # type: ignore[no-untyped-def]
+        from muretto.coach.config import CoachConfig
+        from muretto.coach.library import LapLibrary
+        from muretto.coach.trackmap import map_path, read_map
+
+        config = self._ctx.config.section("coach", CoachConfig)
+        library = LapLibrary(Path(config.library_directory), max_mb=config.max_library_mb)
+        stored = read_map(map_path(library, track))
+        return None if stored is None else stored.corners
+
+    def _on_game_event(self, event: GameEvent) -> None:
+        if event.type is not GameEventType.UDP_ACTION or not event.data.get("pressed"):
+            return
+        if event.data.get("action") != self.policy.config.landmark_action:
+            return
+        marking, sample = self._marking, self._sample
+        if marking is None:
+            return
+        if sample is None or self._clock() - sample.timestamp > STALE_S * 2:
+            self._tell("landmarks.ignored", {})
+            return
+        press = marking.press(sample.distance_m)
+        self._presses += 1
+        if press.status == "ok" and press.board is not None and press.corner is not None:
+            self._tell("landmarks.marked", {"board": press.board, "corner": press.corner})
+            boards = marking.marked.get(press.corner, {})
+            if len(boards) == 3 and self._length_m and self._track:
+                try:
+                    self._landmark_store().set_corner(
+                        self._track, self._length_m, press.corner, boards
+                    )
+                except OSError as exc:
+                    logger.warning("Landmarks not saved: %s", exc)
+        else:
+            self._tell("landmarks.ignored", {})
+
+    def _finish_marking(self, phrase: str) -> None:
+        self._marking = None
+        self._tell(phrase, {})
+
+    def _marking_lap_done(self) -> None:
+        """At the end of a lap of marking: how many corners have their boards, which are left."""
+        marking = self._marking
+        if marking is None or not self._presses:
+            return
+        stored = self._landmark_store().track(self._track or "")
+        done = set(stored.corners) if stored is not None else set()
+        left = [c.label for c in marking.corners.corners if c.label not in done]
+        data: dict[str, object] = {"done": len(done), "total": len(marking.corners.corners)}
+        if left:
+            data["left"] = ", ".join(left[:6]) + (" e altre" if len(left) > 6 else "")
+        self._tell("landmarks.summary" if left else "landmarks.complete", data)
+        self._presses = 0
+
+    def _tell(self, kind: str, data: dict[str, object]) -> None:
+        """Say a line of the landmark marking through the radio (it goes through the aids table)."""
+        self._spoken += 1
+        event = EngineerEvent(
+            type=kind,
+            priority=Priority.HIGH,
+            timestamp=self._clock(),
+            valid_for_s=8.0,
+            dedupe_key=f"landmarks.{self._spoken}",
+            data=data,
+        )
+        try:
+            task = asyncio.get_running_loop().create_task(self._bus.publish(ENGINEER_EVENT, event))
+        except RuntimeError:
+            return
+        self._playing.add(task)
+        task.add_done_callback(self._playing.discard)
+
+    def sign_for(self, event: EngineerEvent, terms: dict[str, str]) -> str | None:
+        """See ``sign_for`` at the top of the module."""
+        if (
+            event.type not in SIGN_EVENTS
+            or self.policy.config.level("landmarks", self._column) == "off"
+        ):
+            return None
+        label = event.data.get("corner")
+        track = self._track
+        if not isinstance(label, str) or track is None:
+            return None
+        from muretto.coach.tools import latest
+
+        comparison = latest.comparison
+        if comparison is None:
+            return None
+        found = next((r for r in comparison.corners if r.corner.label == label), None)
+        point = None if found is None else found.reference.brake_point_m
+        if point is None:
+            return None
+        return spoken_sign(terms, self._landmark_store().track(track), label, point)
+
+    def landmark_ticks(self, track: str | None) -> list[dict[str, object]]:
+        """The marked boards of a track, for the minimap: board, corner, distance in metres."""
+        if track is None:
+            return []
+        found = self._landmark_store().track(track)
+        if found is None:
+            return []
+        return [
+            {"board": board, "corner": label, "d": round(d)}
+            for label, boards in found.corners.items()
+            for board, d in sorted(boards.items())
+        ]
 
     # --- playing ----------------------------------------------------------------------
 

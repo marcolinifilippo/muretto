@@ -348,6 +348,7 @@ async function askMap() {
     if (!r.ok) return;
     const data = await r.json();
     mapState.losses = data.losses;
+    mapState.landmarks = data.landmarks || [];
     const layout = data.layout;
     if (layout && layout.outline.length > 2) {
       if (!hasOutline()) {                       // the first time: draw it, for good
@@ -359,6 +360,7 @@ async function askMap() {
       }
     }
     updateCornerColours();
+    drawLandmarks();
     if (mapState.picked) showCorner(mapState.picked);
   } catch (e) { /* the page keeps what it has */ }
 }
@@ -493,6 +495,8 @@ function drawMap() {
     const [sx, sy] = view.to(points[0][0], points[0][1]);
     svg.append(svgEl("circle", { cx: sx, cy: sy, r: 4, fill: "var(--text)" }));
   }
+  svg.append(svgEl("g", { id: "landmarks" }));
+  drawLandmarks();
   svg.append(svgEl("g", { id: "corners" }));
   drawCorners();
   svg.append(svgEl("g", { id: "cars" }));
@@ -517,6 +521,25 @@ function drawCorners() {
     g.append(svgEl("text", { x: x, y: y + 4, "font-size": c.label.length > 2 ? 10 : 12 }, c.label));
     g.addEventListener("click", () => showCorner(c.label));
     layer.append(g);
+  }
+}
+
+// The braking boards the driver marked (150, 100, 50 m), as ticks across the outline.
+const BOARD_COLOUR = { 150: "#8fa3b8", 100: "#ffc53d", 50: "#ff7a59" };
+function drawLandmarks() {
+  const view = mapState.view, layer = $("landmarks");
+  if (!view || !layer) return;
+  layer.replaceChildren();
+  if (!hasOutline()) return;
+  for (const t of mapState.landmarks || []) {
+    const a = carPlace({ d: t.d }), b = carPlace({ d: t.d + 8 });
+    if (!a || !b) continue;
+    const [x1, y1] = view.to(a[0], a[1]), [x2, y2] = view.to(b[0], b[1]);
+    const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+    const nx = -(y2 - y1) / len * 7, ny = (x2 - x1) / len * 7;
+    const tick = svgEl("line", { x1: x1 - nx, y1: y1 - ny, x2: x1 + nx, y2: y1 + ny, stroke: BOARD_COLOUR[t.board] || "#fff", "stroke-width": 3, "stroke-linecap": "round" });
+    tick.append(svgEl("title", {}, t.board + " m, curva " + t.corner));
+    layer.append(tick);
   }
 }
 

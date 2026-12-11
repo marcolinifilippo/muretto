@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from muretto.aids.module import landmark_ticks
 from muretto.coach import minimap
 from muretto.coach import tools as coach_tools
 from muretto.core.bus import ENGINEER_EVENT, RADIO_SPOKEN, STATE_UPDATED
@@ -176,6 +177,7 @@ class DashboardModule:
         return {
             "layout": found if with_layout else None,
             "losses": minimap.losses(comparison, causes),
+            "landmarks": landmark_ticks(),
         }
 
     async def _api_map(self, request: web.Request) -> web.Response:

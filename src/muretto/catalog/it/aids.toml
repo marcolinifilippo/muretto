@@ -43,3 +43,34 @@ variants = ["Giro di cartelli finito: tutte le {total} curve hanno i cartelli."]
 after = "{m} metri dopo il {board}"
 before = "{m} metri prima del {board}"
 at = "al {board}"
+
+# Batteria (ERS): il piano a inizio sessione, un promemoria, e chi ha più batteria (area 11, fase D).
+[ers.plan.qualifying]
+variants = ["Piano batteria per il giro lanciato: spendi tutto dove rende di più."]
+
+[ers.plan.race]
+variants = ["Piano batteria per la gara: bilancio sul giro, con una riserva per attaccare e difendere."]
+
+[ers.plan.main]
+variants = ["Sul rettilineo principale sorpasso fino al {until_pct} per cento, poi medio."]
+
+[ers.plan.spend]
+variants = ["Alla {corner}, in uscita, sorpasso fino al {until_pct} per cento, poi medio."]
+
+[ers.plan.recover]
+variants = ["Recupera dalla {first} alla {last}."]
+
+[ers.plan.recover_one]
+variants = ["Recupera alla {corner}."]
+
+[ers.plan.defend]
+variants = ["In difesa arriva al rettilineo principale con almeno il {reserve_pct} per cento."]
+
+[ers.reminder]
+variants = ["Poca batteria per la {corner}: sei al {actual_pct} per cento, il piano dice {planned_pct}."]
+
+[ers.rival_more_battery.behind]
+variants = ["{driver} dietro di te ha il {diff_pct} per cento di batteria in più."]
+
+[ers.rival_more_battery.ahead]
+variants = ["{driver} davanti ha il {diff_pct} per cento di batteria in più."]

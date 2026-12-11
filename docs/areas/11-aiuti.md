@@ -155,17 +155,19 @@ Aiuti diversi per pilota o per auto, profili salvati, un editor di cartelli sull
 
 Le quattro fasi chiuse, ciascuna con "Fatto quando" soddisfatto, CI verde su macOS e Windows, e Registro aggiornato. Windows non provato dal vivo: lo si dice.
 
-## Decisioni aperte
+## Decisioni
 
-1. **UDP Action dei cartelli** (fase C): 5 invece della 2, che è già "ripeti".
-2. **`CRITICAL` sempre ammessi** anche con aiuto spento (fase A): proposto sì.
-3. **Prove libere** nella colonna della qualifica (fase A): proposto sì.
-4. **Canale più veloce della posizione** per i bip (fase B): **chiusa il 5 dicembre**, non serve: vedi Registro, fase B.
-5. **Fonte dei cartelli** (fase C): da cercare e proporre prima.
+Tutte chiuse (Filippo, 11 dicembre 2026 per le ultime):
+
+1. **UDP Action dei cartelli** (fase C): la 5, `[aids] landmark_action = 5`; la 2 resta "ripeti".
+2. **`CRITICAL` sempre ammessi** anche con aiuto spento (fase A): sì.
+3. **Prove libere** nella colonna della qualifica (fase A): sì.
+4. **Canale più veloce della posizione** per i bip (fase B): non serve (Registro, fase B).
+5. **Fonte dei cartelli** (fase C): cercata, non esiste (Registro, fase C); solo calibrazione.
 
 ## Registro
 
-**Fatto** (3 dicembre 2026): scheda scritta, piano aggiornato, **fase A scritta e testata in locale** (CI da guardare).
+**Fatto** (fase A, 3 dicembre 2026; le fasi B, C e D sono nelle sezioni sotto): scheda scritta, piano aggiornato, fase A scritta e testata.
 
 - Modulo `src/muretto/aids/`: `config.py` (`[aids.coach]`, `[aids.strategy]`, `[aids.gaps]`, una chiave per colonna `time_trial`/`qualifying`/`race`; livelli `auto`, `off`, `essential`, `normal`, `full`; predefinito `auto` = comportamento di 1.1.0), `policy.py` (`AidsPolicy.allows`, `kind_of` dal prefisso di `type`, `column_of` dal tipo di sessione), `module.py` (segue la sessione da `state.updated`, `reload()`, `request_reload()` sicura da altri thread).
 - Aggancio nella radio (`radio:`): `on_engineer_event` chiede alla policy attiva prima di mettere in coda. `CRITICAL` passa sempre.
@@ -175,14 +177,19 @@ Le quattro fasi chiuse, ciascuna con "Fatto quando" soddisfatto, CI verde su mac
 - **Non provato**: `run` vero con il gioco o con `muretto sim` e il cambio da pannello mentre gira; Windows.
 - Solo i tre aiuti della fase A hanno una tabella in `[aids]` (le altre righe arrivano con le fasi B, C, D, ognuna aggiunge la sua tabella e la sua riga nel pannello): la scheda diceva "in arrivo" nel pannello, non l'ho fatto per non mostrare controlli che non fanno niente.
 
-**Da fare**:
+**Da fare** (aggiornato l'11 dicembre 2026, dopo le fasi C e D; una chat nuova riparte da qui):
 
-1. Filippo prova la fase A dal vivo (vedi sotto) e dice se il comportamento va bene.
-2. Fase B, C, D come sopra, una alla volta.
+1. **Unire le PR**, nell'ordine: [#34](https://github.com/marcolinifilippo/muretto/pull/34) (fase C) poi [#35](https://github.com/marcolinifilippo/muretto/pull/35) (fase D, impilata sulla #34); entrambe in bozza, CI verde su macOS e Windows. Prima di unirle Filippo fa la prova dal vivo; nessuna release (la decide lui).
+2. **Prove dal vivo di Filippo**, tutte non fatte: A (tabella e pannello, `run` vero), B (bip in cuffia, calibrazione), C (Action 5 nel gioco, taratura di una pista, consiglio col cartello, tacche sulla minimappa, Esporta e Importa), D (piano a inizio sessione e promemoria su una pista con almeno 3 giri puliti, avviso sul rivale, le quattro domande con un modello vero via `muretto ask eval`). Windows non provato a mano in nessuna fase.
+3. Dopo la prova: tarare le soglie della D (avviso sul rivale 20 punti, promemoria 15) e il raggio del cartello (60 m); riguardare con le loro aree le descrizioni degli strumenti accorciate (coach, engineer, conversation) e il ritocco della minimappa (area 7).
 
-**Dubbi aperti**: le decisioni aperte qui sopra.
+**Dubbi aperti** (per Filippo, nessuno blocca):
 
-**Richieste ad altre aree**: aggancio nella radio (area 3) per policy e precedenza dei bip; per il pannello (area 10) una vista per la tabella degli aiuti e il comando `reload`; campi `ers_deployed_lap_mj` e `ers_harvested_lap_mj` in `CarState` (`core:`, fase D).
+- Fase B: `worst` senza dati usa tutte le curve; un bip taglia anche una frase `CRITICAL`; i bip sono spenti di default.
+- Fase C: con `[aids.landmarks]` spenta anche le conferme della taratura tacciono; si salvano solo le curve con tutti e tre i cartelli; il cartello si cita entro 60 m dal punto di frenata.
+- Fase D: soglie 20 e 15 punti; in gara il piano vale quanto le gare passate.
+
+**Richieste ad altre aree**: tutte soddisfatte. Radio (area 3) per policy e precedenza dei bip, pannello (area 10) per la tabella e `reload`, `CarState.ers_deployed_lap_mj` e `ers_harvested_lap_mj` (`core:`, fatto nella fase D). Nessuna aperta.
 
 ### Fase B — bip di frenata (5 dicembre 2026)
 

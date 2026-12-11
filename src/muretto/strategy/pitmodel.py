@@ -8,7 +8,8 @@ The idea and the starting numbers are engenheiro's (MIT); the code is our own:
   compound, the others in proportion (soft 1.45, medium 1, hard 0.72);
 - a stop costs the pit loss of the track (see ``pitloss``) and gives a new set;
 - no tyre goes past the wear limit;
-- in the dry, two different dry compounds must be used.
+- in the dry, two different dry compounds must be used, except in a short race
+  (``SHORT_RACE_LAPS``).
 
 Left out on purpose, for now: the tyres wearing less as the fuel burns off (it
 makes the model a little pessimistic late in the race), the sets actually left
@@ -30,6 +31,9 @@ LOSS_PER_WEAR_POINT_S = 0.018
 PACE_DELTA_S = {SOFT: -0.45, MEDIUM: 0.0, HARD: 0.40}  # a lap on new tyres, against the medium
 WEAR_RATIO = {SOFT: 1.45, MEDIUM: 1.0, HARD: 0.72}  # wear per lap, against the medium
 WEAR_LIMIT_PCT = 75.0
+# A race this short or shorter has no two-compound rule: a stop would only lose time. The game
+# can switch the rule off and the telemetry does not say (docs/areas/02-strategia.md).
+SHORT_RACE_LAPS = 10
 
 
 @dataclass(frozen=True, slots=True)

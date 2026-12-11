@@ -224,6 +224,10 @@ def is_estimate(state: RaceState) -> bool:
     return wear_rate(stint_laps(state)) is None
 
 
+def _short_race(total_laps: int | None) -> bool:
+    return total_laps is not None and total_laps <= pitmodel.SHORT_RACE_LAPS
+
+
 def all_plans(state: RaceState) -> list[Plan]:
     """Every plan from here; empty when the data is not enough. The first is the plan the
     engineer is committed to (see ``planning``): the quickest unless it is not clearly so."""
@@ -248,7 +252,7 @@ def all_plans(state: RaceState) -> list[Plan]:
         pitmodel.wear_rates(compound, rate),  # type: ignore[arg-type]
         pit_loss_s(session.track_id),
         used,  # type: ignore[arg-type]
-        compound_rule=not (used & WET_TYRES),
+        compound_rule=not (used & WET_TYRES) and not _short_race(session.total_laps),
     )
     wing = wing_needs_stop(state)
     if wing:

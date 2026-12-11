@@ -278,3 +278,33 @@ def test_a_light_wing_damage_changes_nothing():
     hurt = replace(state.player, front_left_wing_damage_pct=20.0)
     state = replace(state, player=hurt, cars=tuple(hurt if c.is_player else c for c in state.cars))
     assert pits.plan_for(state)[0] == pits.plan_for(race(4))[0]
+
+
+# ------------------------------------------------------------------ short races
+
+
+@pytest.mark.parametrize(("total", "lap"), [(3, 2), (5, 3), (5, 4), (10, 4), (10, 6)])
+def test_a_short_race_on_one_compound_needs_no_stop(total, lap):
+    # Two different compounds are not required in a short race: no stop, no box call.
+    state = race(lap, rate=2.0, total=total)
+    best, _ = pits.plan_for(state)
+    assert best.stops == ()
+    keeper.reset()
+    events = run(state)
+    assert not [e for e in events if e.type in ("pit.box_now", "pit.box_now_rejoin")]
+    assert not [e for e in events if e.type in ("pit.window_open", "pit.exit_traffic")]
+    plans = [e for e in events if e.type.startswith("pit.plan")]
+    assert plans and all(
+        e.type.startswith(("pit.plan_none", "pit.plan_estimate_none")) for e in plans
+    )
+
+
+def test_a_short_race_still_stops_when_the_tyres_would_not_last():
+    # 10 laps at 8 points a lap: the set cannot reach the flag, the wear limit still counts.
+    best, _ = pits.plan_for(race(4, rate=8.0, total=10))
+    assert len(best.stops) == 1
+
+
+def test_the_compound_rule_holds_just_above_a_short_race():
+    best, _ = pits.plan_for(race(4, rate=2.0, total=11))
+    assert len(best.stops) == 1

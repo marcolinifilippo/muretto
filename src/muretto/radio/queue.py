@@ -42,6 +42,7 @@ class QueuedMessage:
     dedupe_key: str
     created_at: float  # when the fact was true; valid_for_s counts from here
     seq: int  # arrival order, to keep FIFO within a priority
+    kind: str = ""  # the event type, for the session's counts
 
     @property
     def expires_at(self) -> float:
@@ -52,8 +53,14 @@ class QueuedMessage:
 
 
 class MessageQueue:
-    def __init__(self, config: RadioConfig, clock: Callable[[], float] = time.time) -> None:
+    def __init__(
+        self,
+        config: RadioConfig,
+        clock: Callable[[], float] = time.time,
+        on_drop: Callable[[QueuedMessage, str], None] | None = None,
+    ) -> None:
         self._config = config
+        self._on_drop = on_drop  # a waiting message left without being said, and why
         self._clock = clock
         # Starts from the config; the radio may change it during the session.
         self.verbosity = config.verbosity
@@ -75,6 +82,7 @@ class MessageQueue:
         *,
         dedupe_key: str | None = None,
         created_at: float | None = None,
+        kind: str = "",
     ) -> PushResult:
         """Add a message. Without a ``dedupe_key`` the text itself is the key."""
         now = self._clock()
@@ -84,6 +92,7 @@ class MessageQueue:
             dedupe_key=key,
             created_at=now if created_at is None else created_at,
             seq=next(self._seq),
+            kind=kind,
         )
         if message.priority > VERBOSITY_LEVELS[self.verbosity]:
             return PushResult.FILTERED
@@ -97,6 +106,7 @@ class MessageQueue:
             if waiting.dedupe_key == key:
                 # Fresher numbers win, but the newer message keeps its own priority.
                 del self._waiting[index]
+                self._dropped(waiting, "replaced")
                 result = PushResult.REPLACED
                 break
         self._waiting.append(item)
@@ -109,7 +119,9 @@ class MessageQueue:
     def pop(self) -> QueuedMessage | None:
         """Remove and return the most urgent message still valid, or ``None``."""
         now = self._clock()
-        self._waiting = [item for item in self._waiting if not self.is_expired(item, now)]
+        for item in [item for item in self._waiting if self.is_expired(item, now)]:
+            self._waiting.remove(item)
+            self._dropped(item, "expired")
         if not self._waiting:
             return None
         best = min(self._waiting, key=QueuedMessage.sort_key)
@@ -144,7 +156,13 @@ class MessageQueue:
 
     def clear(self) -> None:
         """Drop everything waiting, for example when a session ends."""
-        self._waiting.clear()
+        waiting, self._waiting = self._waiting, []
+        for item in waiting:
+            self._dropped(item, "expired" if self.is_expired(item) else "cleared")
+
+    def _dropped(self, item: QueuedMessage, reason: str) -> None:
+        if self._on_drop is not None:
+            self._on_drop(item, reason)
 
     def _said_recently(self, key: str, now: float) -> bool:
         said = self._last_said.get(key)
@@ -155,3 +173,4 @@ class MessageQueue:
             # Least urgent first, then oldest among those.
             victim = max(self._waiting, key=lambda item: (int(item.message.priority), -item.seq))
             self._waiting.remove(victim)
+            self._dropped(victim, "trimmed")

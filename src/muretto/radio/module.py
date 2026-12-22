@@ -33,6 +33,7 @@ from muretto.core.bus import (
     RADIO_MESSAGE,
     RADIO_SPOKEN,
     SESSION_ENDED,
+    SESSION_STARTED,
     STATE_UPDATED,
 )
 from muretto.core.catalog import CatalogError
@@ -50,6 +51,7 @@ from muretto.core.types import (
 from .config import VERBOSITY_LEVELS, RadioConfig
 from .gate import TalkGate
 from .queue import MessageQueue, PushResult, QueuedMessage
+from .stats import RadioStats
 
 if TYPE_CHECKING:
     from muretto.app import AppContext
@@ -57,6 +59,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 TICK_S = 0.25
+SUMMARY_AFTER_S = 10.0  # after a session ends: time for the debrief to be queued
 # A sentence needs this much more than its length clear of the beeps, to start and to end.
 ZONE_MARGIN_S = 0.3
 # Confirmations and repeats: spoken soon, never repeated themselves.
@@ -89,7 +92,11 @@ class RadioModule:
         self.last_spoken: RadioMessage | None = None
         self._controls = 0
         self._answers = 0
-        self.queue = MessageQueue(config, clock)
+        self.stats = RadioStats()
+        self._counted: set[int] = set()  # said messages, so one cut by a beep counts once
+        self._summary_at: float | None = None  # when the last session ended, until it is logged
+        self._clock = clock
+        self.queue = MessageQueue(config, clock, self._on_dropped)
         self.gate = TalkGate(config, clock)
         self._tts = tts
         self._output = output
@@ -111,6 +118,7 @@ class RadioModule:
             PTT_PRESSED: self.on_ptt_pressed,
             PTT_RELEASED: self.on_ptt_released,
             SESSION_ENDED: self.on_session_ended,
+            SESSION_STARTED: self.on_session_started,
         }
         self._unsubscribe = [self._bus.subscribe(t, h) for t, h in handlers.items()]
         # An output that connects to something (the Discord one) has start() and close().
@@ -140,6 +148,7 @@ class RadioModule:
             with contextlib.suppress(asyncio.CancelledError):
                 await self._task
             self._task = None
+        self._log_summary()
         closer = getattr(self._output, "close", None)
         if callable(closer):
             await asyncio.to_thread(closer)
@@ -161,6 +170,7 @@ class RadioModule:
     def on_engineer_event(self, event: EngineerEvent) -> None:
         if not active_policy().allows(event):
             logger.debug("Engineer event '%s' not spoken: aid is off here", event.type)
+            self._note(event.type, "aid_off", None)
             return
         try:
             event_type, data = event.type, self._spoken(event.data)
@@ -179,15 +189,20 @@ class RadioModule:
             source=MessageSource.RULE,
             interrupts=event.priority is Priority.CRITICAL,
         )
-        self._push(message, dedupe_key=event.dedupe_key, created_at=event.timestamp)
+        self._push(
+            message, kind=event.type, dedupe_key=event.dedupe_key, created_at=event.timestamp
+        )
 
     def on_radio_message(self, message: RadioMessage) -> None:
         if message.source is MessageSource.RULE:
-            self._push(message)  # the text is the dedupe key
+            self._push(message, kind="talk")  # the text is the dedupe key
             return
         # Answers to the driver are always spoken, even if identical to a recent one.
         self._answers += 1
-        self._push(message, dedupe_key=f"{ANSWER_KEY}.{self._answers}")
+        self._push(message, kind="answer", dedupe_key=f"{ANSWER_KEY}.{self._answers}")
+
+    def on_session_started(self, _: object = None) -> None:
+        self._log_summary()  # of the session before, if it was not logged yet
 
     def on_radio_control(self, command: str) -> None:
         actions = {
@@ -222,6 +237,7 @@ class RadioModule:
     def on_session_ended(self, _: object = None) -> None:
         self.queue.clear()
         self.last_spoken = None  # "repeat" must not bring back a message of the last session
+        self._summary_at = self._clock()  # logged once the debrief has been said
 
     def on_game_event(self, event: GameEvent) -> None:
         if event.type is not GameEventType.UDP_ACTION or not event.data.get("pressed"):
@@ -313,17 +329,36 @@ class RadioModule:
             text=text, lang=self._lang, priority=Priority.CRITICAL,
             valid_for_s=CONTROL_VALID_S, source=MessageSource.SYSTEM,
         )  # fmt: skip
-        self._push(message, dedupe_key=f"{CONTROL_KEY}.{self._controls}")
+        self._push(message, kind="control", dedupe_key=f"{CONTROL_KEY}.{self._controls}")
 
-    def _push(self, message: RadioMessage, **kwargs) -> None:
+    def _push(self, message: RadioMessage, kind: str, **kwargs) -> None:
         if self.muted and message.priority is not Priority.CRITICAL:
             logger.debug("Radio muted, dropped: %s", message.text)
+            self._note(kind, "muted", message)
             return
-        result = self.queue.push(message, **kwargs)
+        result = self.queue.push(message, kind=kind, **kwargs)
         logger.debug("Radio %s: %s", result, message.text)
+        if result in (PushResult.FILTERED, PushResult.EXPIRED, PushResult.DUPLICATE):
+            self._note(kind, result.value, message)
         if result is PushResult.INTERRUPT:
             self._output.stop()
         self._wake.set()
+
+    # --- counts -----------------------------------------------------------
+
+    def _note(self, kind: str, outcome: str, message: RadioMessage | None) -> None:
+        """What became of a message: said, or why not. ``message``: None if never built."""
+        self.stats.add(kind, outcome)
+
+    def _on_dropped(self, item: QueuedMessage, reason: str) -> None:
+        self._note(item.kind, reason, item.message)
+
+    def _log_summary(self) -> None:
+        self._summary_at = None
+        self._counted.clear()
+        line = self.stats.take()
+        if line:
+            logger.info("Radio this session: %s", line)
 
     # --- worker -----------------------------------------------------------
 
@@ -341,6 +376,9 @@ class RadioModule:
                 continue
             spoken_s = 0.0
             self.queue.start(item)
+            if item.seq not in self._counted:
+                self._counted.add(item.seq)
+                self._note(item.kind, "spoken", item.message)
             if not item.dedupe_key.startswith(CONTROL_KEY):
                 self.last_spoken = item.message
             try:
@@ -372,6 +410,12 @@ class RadioModule:
                 item = self.queue.pop()
                 if item is not None:
                     return item
+            if (
+                self._summary_at is not None
+                and self._clock() - self._summary_at >= SUMMARY_AFTER_S
+                and not len(self.queue)
+            ):
+                self._log_summary()
             await self._sleep()
 
     async def _wait_until_speakable(self, item: QueuedMessage, duration_s: float = 0.0) -> bool:
@@ -381,6 +425,7 @@ class RadioModule:
         while True:
             if self.queue.is_expired(item):
                 logger.debug("Radio expired before speaking: %s", item.message.text)
+                self._note(item.kind, "expired", item.message)
                 return False
             waiting = self.queue.peek_priority()
             if waiting is not None and waiting < item.message.priority:

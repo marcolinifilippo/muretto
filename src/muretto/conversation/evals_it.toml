@@ -609,3 +609,21 @@ question = "Qual è la strategia per la batteria per questa gara?"
 scenario = "ers"
 tools = ["coach_energy_plan"]
 absent = ["non ho"]
+
+# --- The driver's history (area 14) -------------------------------------------------------
+
+[[case]]
+question = "Sto migliorando qui?"
+scenario = "progress"
+tools = ["progress"]
+
+[[case]]
+question = "Su cosa devo lavorare?"
+scenario = "progress"
+tools = ["progress"]
+contains = [["15", "quindici"]]
+
+[[case]]
+question = "Qual è il mio errore più frequente?"
+scenario = "progress"
+tools = ["progress"]

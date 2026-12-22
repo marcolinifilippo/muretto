@@ -10,7 +10,7 @@ from typing import Any
 from muretto.aids import ers
 from muretto.aids.module import track_key
 from muretto.aids.policy import column_of
-from muretto.conversation.tools import WHO, Tool, _name, _unknown, register, resolve
+from muretto.conversation.tools import NAME, Tool, _name, _unknown, register, resolve
 from muretto.core.types import RaceState
 
 
@@ -41,7 +41,7 @@ def ers_of(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
 ERS_OF = Tool(
     "ers_of",
     "Battery, mode, MJ this lap of a driver, team or me; no who: me vs neighbours.",
-    {"type": "object", "properties": {"who": WHO}},
+    {"type": "object", "properties": {"who": NAME}},
     ers_of,
 )
 

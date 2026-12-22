@@ -595,6 +595,8 @@ def _energy(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
 
 
 WHO = {"type": "string", "description": "surname, team, me"}
+# Told once, on ``driver``: every schema is sent with every question.
+NAME = {"type": "string"}
 
 DEFAULT_TOOLS: tuple[Tool, ...] = (
     Tool(
@@ -609,7 +611,7 @@ DEFAULT_TOOLS: tuple[Tool, ...] = (
         {
             "type": "object",
             "properties": {
-                "who": {"type": "string", "description": "surname, team, me"},
+                "who": {"type": "string"},
                 "kind": {"type": "string", "enum": list(KINDS)},
             },
         },
@@ -620,7 +622,7 @@ DEFAULT_TOOLS: tuple[Tool, ...] = (
         "Sector times of a driver or team against mine.",
         {
             "type": "object",
-            "properties": {"who": WHO, "sector": {"type": "integer", "enum": [1, 2, 3]}},
+            "properties": {"who": NAME, "sector": {"type": "integer", "enum": [1, 2, 3]}},
             "required": ["who"],
         },
         _sectors,
@@ -640,7 +642,7 @@ DEFAULT_TOOLS: tuple[Tool, ...] = (
         "Recent lap times of a driver, team or me.",
         {
             "type": "object",
-            "properties": {"who": WHO, "laps": {"type": "integer"}},
+            "properties": {"who": NAME, "laps": {"type": "integer"}},
             "required": ["who"],
         },
         _pace,

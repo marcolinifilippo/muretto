@@ -95,3 +95,28 @@ Microfono e domande (area 4). Uscita su Discord (area 8): l'interfaccia `AudioOu
 **Scelte prudenti**: chiedere a voce di parlare meno vince anche sul livello scelto in `[aids]`, fino a fine sessione. Media sulle registrazioni: 1,9 messaggi al giro (massimo 3,6 nella gara da 5 giri, per i sorpassi subiti): sotto la soglia di 3, non ho abbassato altro.
 
 **Da fare**: provare dal vivo se all'avvio gara briefing e piano batteria (circa un minuto di parlato al primo giro) danno fastidio.
+
+## Aggiornamento del 22 dicembre 2026 (scelta della voce, 1.2.1)
+
+**Fatto**
+
+- Pannello, Impostazioni > Radio: menu delle voci installate per lingua, pulsante **Ascolta** (frase da ingegnere, anche a ingegnere spento), cursore `[radio] voice_rate` (0,5–2,0; predefinito 1,0 = come prima). Il cambio si applica senza riavviare (`voice reload` sullo stdin di `run`) e la cache delle frasi riparte vuota.
+- Voce configurata ma non installata: si usa la predefinita, con un avviso nel log e nel pannello (prima era un errore).
+- Windows: oltre alle voci SAPI ci sono le OneCore (`Windows.Media.SpeechSynthesis` da PowerShell 5.1), senza diritti di amministratore né modifiche al registro di sistema. Elenco unito senza doppioni ("Microsoft Elsa" e "Microsoft Elsa Desktop" sono la stessa). Se una voce OneCore non parla, si passa a una SAPI. `Test-ItalianVoice` conta anche le OneCore.
+- Voci Piper facoltative (`radio/piper.py`): "Piper Paola" (it) e "Piper Joe" (en), solo CC0. `piper-tts` 1.9.2 (GPL) si installa a parte in un ambiente suo, con hash bloccati, nella cartella dati dell'utente; muretto non lo importa, lo lancia e gli parla su stdin. Resta acceso, a priorità bassa. Se fallisce si torna alla voce di sistema.
+- Controllo sul runner: il flusso `Voices` (`tools/check_voices.py`) elenca le voci, sintetizza e misura Piper su Windows e macOS.
+
+Verifica: `uv run pytest tests/radio tests/panel`, `uv run python tools/check_voices.py`.
+
+**Scelte fatte senza chiedere**
+
+- Su Windows ora "Microsoft Cosimo" (di solito solo OneCore) viene trovata: dove prima parlava Elsa, senza scelta in configurazione parlerà Cosimo, come era previsto.
+- Piper "lenta" = più di 1 s per una frase di 12 parole a modello già caricato; il primo caricamento non conta.
+- Non offerta `riccardo` (italiano maschile): la sua scheda rimanda a una licenza che non ho potuto leggere. Non offerte le voci inglesi con licenze non commerciali o non chiare.
+- Il modello di "paola" è rifinito da uno addestrato su dati CC BY 4.0: annotato in `THIRD_PARTY_NOTICES.md`.
+- La versione MIT di Piper (2023, archiviata) non è stata usata: contiene comunque espeak-ng (GPL) e non regge le voci nuove.
+
+**Da fare / non provato**
+
+- Ascoltare le voci su un Windows vero (OneCore, Cosimo, Piper) e la velocità a orecchio.
+- Su macOS la voce inglese predefinita è la prima dell'elenco ("Albert", scherzosa): comportamento di prima, da decidere.

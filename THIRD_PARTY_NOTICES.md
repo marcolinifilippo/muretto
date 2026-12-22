@@ -285,3 +285,17 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Optional Piper voices (downloaded on request, not part of muretto)
+
+Nothing below is copied into this repository or shipped with muretto. The panel
+downloads it, only when asked, into the user's own data folder, and runs Piper as a
+separate program: muretto never imports it. Versions and hashes are pinned in
+`src/muretto/radio/piper-requirements.txt` and `src/muretto/radio/piper.py`.
+
+| What | From | License |
+|---|---|---|
+| Piper 1.9.2 (`piper-tts`), with espeak-ng inside | https://github.com/OHF-Voice/piper1-gpl, from PyPI | GPL-3.0-or-later |
+| onnxruntime, numpy, protobuf, flatbuffers, pathvalidate, packaging | PyPI | MIT, BSD, Apache-2.0 |
+| Voice "paola" (it_IT, medium) | https://huggingface.co/rhasspy/piper-voices (repository: MIT) | recordings CC0 (https://github.com/OHF-Voice/voice-datasets), fine-tuned from a model trained on Hi-Fi TTS (NVIDIA, CC BY 4.0, voice of Cori Samuel) |
+| Voice "joe" (en_US, medium) | https://huggingface.co/rhasspy/piper-voices (repository: MIT) | recordings CC0, fine-tuned from a model trained on CC0 recordings |

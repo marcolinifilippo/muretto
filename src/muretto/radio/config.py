@@ -14,6 +14,9 @@ VERBOSITY_LEVELS: dict[str, Priority] = {
 }
 
 
+RATE_MIN, RATE_MAX = 0.5, 2.0
+
+
 @dataclass(frozen=True, slots=True)
 class RadioConfig:
     # "essential" (critical and high only), "normal" (adds normal) or "full" (everything).
@@ -37,6 +40,8 @@ class RadioConfig:
     # Windows). Empty: Alice or Microsoft Cosimo, else the first one for the language.
     voice_it: str = ""
     voice_en: str = ""
+    # How fast the voice talks: 1.0 is its own speed.
+    voice_rate: float = 1.0
     # How many synthesized phrases are kept in memory to be replayed instantly.
     cached_phrases: int = 64
     # UDP Actions (1-12) for the radio controls, 0 to turn one off. Repeat says the
@@ -58,6 +63,8 @@ class RadioConfig:
         for name in ("quiet_throttle_min", "quiet_steer_max", "quiet_brake_max"):
             if not 0.0 <= getattr(self, name) <= 1.0:
                 raise ValueError(f"{name} must be between 0 and 1")
+        if not RATE_MIN <= self.voice_rate <= RATE_MAX:
+            raise ValueError(f"voice_rate must be between {RATE_MIN} and {RATE_MAX}")
         if self.cached_phrases < 0:
             raise ValueError("cached_phrases must not be negative")
         for name in ("repeat_action", "mute_action"):
@@ -95,11 +102,22 @@ class AudioConfig:
 
 
 def build_speech(radio: RadioConfig, lang: str):
-    """System voice, radio effect if enabled, phrase cache: what the radio speaks with."""
+    """System or Piper voice, radio effect if enabled, phrase cache: what the radio speaks with.
+
+    Returns the system voices too. Close the speech when done: a Piper voice is a
+    running program.
+    """
     from .effect import RadioEffectSpeech
+    from .piper import PiperProcess, PiperSpeech, installed, voice_named
     from .speech import CachedSpeech, system_voice
 
     voice = system_voice(radio.voices)
-    voice.voice_for(lang)  # fail now, not at the first call
-    tts = RadioEffectSpeech(voice, radio.radio_beeps) if radio.radio_effect else voice
+    voice.rate = radio.voice_rate
+    wanted = voice_named(radio.voices.get(lang, ""))
+    spoken = voice
+    if wanted is not None and wanted.lang == lang and installed(wanted):
+        spoken = PiperSpeech(PiperProcess(wanted, radio.voice_rate), voice)
+    else:
+        voice.voice_for(lang)  # fail now, not at the first call
+    tts = RadioEffectSpeech(spoken, radio.radio_beeps) if radio.radio_effect else spoken
     return voice, CachedSpeech(tts, radio.cached_phrases)

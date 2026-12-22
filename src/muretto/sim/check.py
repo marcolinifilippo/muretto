@@ -18,6 +18,7 @@ import contextlib
 import json
 import logging
 import math
+import random
 import selectors
 import shutil
 import tempfile
@@ -282,7 +283,8 @@ async def _run(
         f"[report]\ndirectory = {json.dumps(str(folder / 'sessions'))}\nopen_report = false\n",
         encoding="utf-8",
     )
-    ctx = AppContext(load_config(path), EventBus(), Catalog.load())
+    # Seeded: two runs of the same code say the same words, so results can be compared.
+    ctx = AppContext(load_config(path), EventBus(), Catalog.load(rng=random.Random(0)))
     bus = ctx.bus
 
     telemetry = TelemetryModule(ctx)

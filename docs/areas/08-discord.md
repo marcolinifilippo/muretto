@@ -118,3 +118,8 @@ lato invio il bot aggiunge circa 20-25 ms (uscita locale: circa 258 ms).
 - `last_played_on` dice dove è uscito l'ultimo suono (`discord` / `local`).
 - Verifica: `uv run pytest tests/discord tests/radio tests/aids tests/panel`; a mano `uv run --extra discord --extra radio python -m muretto.discord.probe --debug --skip-local` con te nel canale.
 - **Non provato**: Windows; la guida a lungo (sessioni di ore); il caso "non pronto" dal vivo (con la correzione non si presenta: è coperto dai test).
+
+
+## Aggiornamento del 22 dicembre 2026 (preparazione della 1.2.0)
+
+**Fatto**: corretto un test che dipendeva dalla velocità della macchina (collegamento fallito e ritentato): la CI di `main` su macOS è fallita una volta per questo. Il codice non è cambiato.

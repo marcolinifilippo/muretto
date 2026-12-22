@@ -206,11 +206,13 @@ def test_falls_back_once_with_a_warning_and_recovers_with_a_notice(make, caplog)
 
 def test_a_failed_join_is_retried_and_meanwhile_the_local_output_speaks(make) -> None:
     backend = FakeBackend(user_channel=10)
-    backend.join_errors = [ConnectionError("down"), ConnectionError("down")]
+    # Joins fail until the test lets them work: a slow machine must not get in first.
+    backend.join_errors = [ConnectionError("down")] * 10_000
     out, local = make(backend)
-    wait_for(lambda: backend.callback is not None)
+    wait_for(lambda: len(backend.join_errors) <= 9_998)  # tried, and tried again
     out.play(clip())
     assert len(local.played) == 1
+    backend.join_errors.clear()
     wait_for(lambda: backend.voices)  # the watch loop got in after the errors
     wait_for(lambda: backend.voices[0].is_ready())
     out.play(clip())

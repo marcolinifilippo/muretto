@@ -510,3 +510,35 @@ def test_typed_arguments_in_text_calls_are_converted():
         "<function=sectors><parameter=who>Russell</parameter><parameter=sector>2</parameter>"
     )
     assert json.loads(call.arguments) == {"who": "Russell", "sector": 2}
+
+
+def test_with_a_required_tool_an_answer_without_one_is_never_taken():
+    # A fallback that ignores "required" must not answer from thin air.
+    opener = SequenceOpener(
+        FakeResponse(sse("Una sosta sola.")), FakeResponse(sse("Una sosta sola."))
+    )
+    client = ChainClient([provider("groq")], opener=opener)
+    with pytest.raises(LLMError, match="without looking"):
+        list(client.stream(MESSAGES, 80, TOOLS, lambda n, a: {}, True))
+    assert [body["tool_choice"] for body in opener.bodies] == ["required", "required"]
+
+
+def test_after_the_tools_the_model_is_told_to_answer_and_an_empty_answer_is_retried():
+    opener = SequenceOpener(
+        FakeResponse(sse_call("sectors", "{}")),
+        FakeResponse(sse(usage=10)),  # empty, as when it wanted one more tool
+        FakeResponse(sse("Russell fa 39.5.")),
+    )
+    client = ChainClient([provider("groq")], opener=opener)
+    text = "".join(c.text for c in client.stream(MESSAGES, 80, TOOLS, lambda n, a: {}, True))
+    assert text == "Russell fa 39.5."
+    assert opener.bodies[1]["messages"][-1]["role"] == "tool"
+    assert "No more tool calls" in opener.bodies[2]["messages"][-1]["content"]
+
+
+def test_an_error_inside_the_stream_is_the_reason_of_the_skip():
+    broken = [b'data: {"error": {"message": "tool_use_failed"}}\n', b"data: [DONE]\n"]
+    opener = SequenceOpener(FakeResponse(broken), FakeResponse(broken))
+    client = ChainClient([provider("groq")], opener=opener)
+    with pytest.raises(LLMError, match="tool_use_failed"):
+        list(client.stream(MESSAGES, 80, TOOLS, lambda n, a: {}))

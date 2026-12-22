@@ -344,3 +344,11 @@ async def test_a_change_of_voice_reaches_the_running_engineer(client, monkeypatc
     resp = await client.put("/api/settings", json={"radio": {"voice_rate": 1.2}}, headers=H)
     body = await resp.json()
     assert told == ["voice"] and body["reloaded"] and not body["restart_run"]
+
+
+async def test_the_voice_fields_say_their_language(client):
+    body = await (await client.get("/api/settings")).json()
+    [radio] = [s for s in body["schema"] if s["name"] == "radio"]
+    fields = {f["key"]: f for f in radio["fields"]}
+    assert (fields["voice_it"]["kind"], fields["voice_it"]["lang"]) == ("voice", "it")
+    assert fields["voice_en"]["lang"] == "en"

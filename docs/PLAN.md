@@ -155,6 +155,10 @@ Poi proponimi un piano di lavoro a passi e aspetta il mio via prima di scrivere 
 
 Preparata in autonomia su richiesta di Filippo. Contiene la fase D degli aiuti (ERS) e le correzioni nate dalle gare del 16 e 17 dicembre: radio che si sente in gara, comandi radio solo su richiesta, soste con SC/VSC stimate, meteo rispetto al tempo che resta, risposte vuote del modello. Prima di ogni release conviene ora rilanciare `muretto replay --check` sulle registrazioni. Le scelte fatte senza chiedere sono nei Registri delle schede, sotto la stessa data.
 
+## Release 1.2.1 (22 dicembre 2026)
+
+Scelta della voce dal pannello con anteprima e velocità, voci OneCore su Windows, voci neurali Piper facoltative scaricate su richiesta (programma GPL separato, mai dentro muretto). Dettagli nel Registro dell'area 3.
+
 ## 8. Idee per dopo
 
 - Confronto tra le sessioni dei due piloti scambiandosi i file.

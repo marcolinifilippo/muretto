@@ -210,6 +210,7 @@ def schema_json(sections: list[Section]) -> list[dict[str, Any]]:
                     "help": f.help,
                     "choices": f.choices,
                     "devices": f.devices,
+                    "lang": f.lang,
                 }
                 for f in s.fields
             ],

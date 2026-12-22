@@ -66,7 +66,7 @@ class RealAudio:
         names = [v.name for v in own] + [v.name for v in installed_voices() if v.lang == lang]
         default = system.default_voice(lang, own) if own else None
         missing = wanted if wanted and not any(same_voice(n, wanted) for n in names) else None
-        return {"voices": names, "default": default, "missing": missing}
+        return {"voices": list(dict.fromkeys(names)), "default": default, "missing": missing}
 
     def echo(self, input_device: str, output_device: str, seconds: float) -> float | None:
         from muretto.conversation.command import level_dbfs

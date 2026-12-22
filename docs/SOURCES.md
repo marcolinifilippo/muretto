@@ -35,7 +35,8 @@ Riscrivere un'idea va bene. Tradurre un file riga per riga no.
 | Libreria | Licenza | Nota |
 |---|---|---|
 | Kokoro (sintesi vocale) | Apache-2.0, ma per l'italiano richiede `phonemizer-fork` (GPL-3.0+) ed espeak-ng (GPL-3.0) | Scartata dall'area 3 il 14/11/2026 per le dipendenze GPL |
-| Piper (sintesi vocale) | GPL-3.0 nella versione mantenuta | **Non importarla come libreria** in un progetto MIT. Al massimo programma esterno facoltativo |
+| Piper (sintesi vocale) | GPL-3.0-or-later nella versione mantenuta (`piper-tts` 1.9.2, verificato il 22 dicembre 2026) | **Non importarla come libreria** in un progetto MIT. Usata dall'area 3 come programma esterno facoltativo, scaricato dal pannello su richiesta |
+| Voci Piper `paola` (it) e `joe` (en) | Registrazioni CC0 (schede dei modelli in `rhasspy/piper-voices`, verificate il 22 dicembre 2026) | Scaricate solo su richiesta. Le altre voci italiane (`riccardo`) e diverse inglesi hanno licenze non chiare o limitate: non offerte |
 | Voci di sistema (macOS, Windows) | del sistema operativo | Scelte dall'area 3: `say` e SAPI, chiamati come programmi esterni |
 | edge-tts | da verificare | Gratis ma richiede internet e usa un servizio non pensato per questo |
 | faster-whisper (riconoscimento vocale) | MIT, **escluso** | Importa sempre PyAV, che carica FFmpeg collegato a x264 e x265 (GPL). Comunque la trascrizione locale è stata tolta: si usa Groq Whisper via API (Filippo, 15/11/2026) |

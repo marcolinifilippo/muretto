@@ -13,6 +13,7 @@ Protection, in short:
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import hmac
 import ipaddress
 import logging
@@ -44,6 +45,11 @@ TELEMETRY_STALE_S = 3.0
 DOCTOR_TIMEOUT_S = 60.0
 LOOPBACK_ADDRESSES = ("127.0.0.1", "::1")
 OPEN_PATHS = ("/", "/api/login")
+
+PREVIEW_PHRASES = {
+    "it": "Box questo giro, monta le gialle. Hai due secondi e mezzo su chi ti segue.",
+    "en": "Box this lap, fit the mediums. You have two and a half seconds to the car behind.",
+}
 
 TEST_PHRASES = {
     "it": "Prova radio. Sono il muretto, mi senti?",
@@ -82,6 +88,8 @@ class Panel:
         self.sessions: dict[str, float] = {}
         self.failures = 0
         self.locked_until = 0.0
+        self.downloads: dict[str, asyncio.Task] = {}  # Piper voice -> its download
+        self.download_errors: dict[str, str] = {}
         self._owner_cache: tuple[float, str | None] = (0.0, None)
 
     # ------------------------------------------------------------------ helpers
@@ -352,9 +360,13 @@ async def put_settings(request: web.Request) -> web.Response:
         return web.json_response({"error": panel.scrub(str(exc))}, status=400)
     restart_run = result.restart_run
     reloaded = False
-    if result.reload_run:
-        reloaded = await panel.runner.reload()
-        restart_run = not reloaded  # a run that cannot be told must be restarted
+    for wanted, tell in (
+        (result.reload_run, panel.runner.reload),
+        (result.reload_voice, panel.runner.reload_voice),
+    ):
+        if wanted:
+            reloaded = await tell()
+            restart_run = restart_run or not reloaded  # one that cannot be told is restarted
     return web.json_response(
         {
             "ok": True,
@@ -394,13 +406,101 @@ async def audio_test(request: web.Request) -> web.Response:
         device = config.section("audio", _audio_config()).output_device if config else ""
     tools = panel.audio or _real_audio()
     loop = asyncio.get_running_loop()
+    preview = isinstance(body, dict) and ("voice" in body or "rate" in body)
     try:
-        await loop.run_in_executor(
-            None, tools.speak, device, TEST_PHRASES.get(language, TEST_PHRASES["it"]), language
-        )
+        if preview:
+            # A voice or speed being tried, maybe not saved yet.
+            lang = body.get("lang") if body.get("lang") in PREVIEW_PHRASES else language
+            radio = config.section("radio", _radio_config()) if config else _radio_config()()
+            changes: dict[str, Any] = {}
+            if isinstance(body.get("voice"), str):
+                changes[f"voice_{lang}"] = body["voice"]
+            if isinstance(body.get("rate"), int | float):
+                changes["voice_rate"] = float(body["rate"])
+            radio = dataclasses.replace(radio, **changes)
+            await loop.run_in_executor(
+                None, tools.preview, device, PREVIEW_PHRASES[lang], lang, radio
+            )
+        else:
+            phrase = TEST_PHRASES.get(language, TEST_PHRASES["it"])
+            await loop.run_in_executor(None, tools.speak, device, phrase, language)
     except Exception as exc:  # voices and devices fail in many ways
         return web.json_response({"error": f"La prova non e' riuscita: {exc}"}, status=500)
     return web.json_response({"ok": True})
+
+
+async def voices(request: web.Request) -> web.Response:
+    """The voices of one language, and the optional Piper voices that can be downloaded."""
+    from muretto.radio import piper
+
+    panel: Panel = request.app[PANEL_KEY]  # type: ignore[assignment]
+    lang = request.query.get("lang", "it")
+    if lang not in PREVIEW_PHRASES:
+        return web.json_response({"error": "lingua sconosciuta"}, status=400)
+    config, _ = panel.load()
+    wanted = ""
+    if config:
+        wanted = config.section("radio", _radio_config()).voices.get(lang, "")
+    tools = panel.audio or _real_audio()
+    loop = asyncio.get_running_loop()
+    out: dict[str, Any] = {"voices": [], "default": None, "missing": None, "error": None}
+    try:
+        out.update(await loop.run_in_executor(None, tools.voices, lang, wanted))
+    except Exception as exc:  # PowerShell, say: they fail in many ways
+        out["error"] = f"Non riesco a leggere le voci: {exc}"
+    neural = []
+    for voice in piper.VOICES:
+        if voice.lang != lang:
+            continue
+        seconds = piper.synthesis_seconds(voice) if piper.installed(voice) else None
+        task = panel.downloads.get(voice.name)
+        neural.append(
+            {
+                "name": voice.name,
+                "installed": piper.installed(voice),
+                "size_mb": piper.download_size_mb(voice),
+                "license": voice.license,
+                "seconds": seconds,
+                "slow": seconds is not None and seconds > piper.SLOW_ABOVE_S,
+                "downloading": task is not None and not task.done(),
+                "error": panel.download_errors.get(voice.name),
+            }
+        )
+    out["neural"] = neural
+    return web.json_response(out)
+
+
+async def voice_download(request: web.Request) -> web.Response:
+    """Start downloading a Piper voice. Only ever on this request."""
+    from muretto.radio import piper
+
+    panel: Panel = request.app[PANEL_KEY]  # type: ignore[assignment]
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    voice = piper.voice_named(str(body.get("voice", ""))) if isinstance(body, dict) else None
+    if voice is None:
+        return web.json_response({"error": "voce sconosciuta"}, status=400)
+    if any(not task.done() for task in panel.downloads.values()):
+        return web.json_response({"error": "c'e' gia' uno scaricamento in corso"}, status=409)
+    panel.download_errors.pop(voice.name, None)
+    panel.downloads[voice.name] = asyncio.create_task(_download(panel, voice))
+    return web.json_response({"ok": True})
+
+
+async def _download(panel: Panel, voice) -> None:
+    from muretto.radio import piper
+
+    try:
+        await asyncio.to_thread(piper.install, voice)
+    except Exception as exc:  # network, disk, uv: all end up in the panel
+        logger.warning("Download of %s failed: %s", voice.name, exc)
+        panel.download_errors[voice.name] = panel.scrub(str(exc))
+        return
+    config, _ = panel.load()
+    if config and voice.name in config.section("radio", _radio_config()).voices.values():
+        await panel.runner.reload_voice()
 
 
 async def lan_info(request: web.Request) -> web.Response:
@@ -437,6 +537,12 @@ def _real_audio():
     return RealAudio()
 
 
+def _radio_config():
+    from muretto.radio.config import RadioConfig
+
+    return RadioConfig
+
+
 def _audio_config():
     from muretto.radio.config import AudioConfig
 
@@ -461,6 +567,8 @@ def create_app(panel: Panel) -> web.Application:
             web.put("/api/settings", put_settings),
             web.get("/api/audio/devices", audio_devices),
             web.post("/api/audio/test", audio_test),
+            web.get("/api/voices", voices),
+            web.post("/api/voices/download", voice_download),
             web.get("/api/lan", lan_info),
         ]
     )

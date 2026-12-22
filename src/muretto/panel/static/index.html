@@ -513,6 +513,17 @@ async function runDoctor() {
 
 // ------------------------------------------------------------------ Impostazioni
 let settings = null, devices = null, pending = {};
+let voices = {}, voiceTimer = null;
+const LANG_NAMES = { it: "italiano", en: "inglese" };
+
+async function loadVoices(lang) {
+  try { voices[lang] = await api("/api/voices?lang=" + lang); } catch (e) { return; }
+  renderSettings();
+  // While a voice is downloading, look again.
+  clearTimeout(voiceTimer);
+  const busy = Object.keys(voices).find((l) => voices[l].neural.some((n) => n.downloading));
+  if (busy) voiceTimer = setTimeout(() => loadVoices(busy), 3000);
+}
 
 async function loadSettings() {
   pending = {};
@@ -521,6 +532,8 @@ async function loadSettings() {
   try {
     settings = await api("/api/settings");
     devices = null;
+    voices = {};
+    loadVoices("it"); loadVoices("en");
     api("/api/audio/devices").then((d) => { devices = d; renderSettings(); }).catch(() => {});
     renderSettings();
   } catch (e) { if (e.message !== "pin") box.replaceChildren(el("div", { class: "msg err" }, e.message)); }
@@ -530,9 +543,13 @@ function setPending(section, key, value) { (pending[section] ||= {})[key] = valu
 function updateSave() { const b = $("saveBtn"); if (b) b.disabled = !Object.keys(pending).length; }
 
 function control(section, f) {
-  const current = settings.values[section]?.[f.key];
+  // A value changed but not saved yet stays on screen when the page is drawn again.
+  const unsaved = pending[section]?.[f.key];
+  const current = unsaved !== undefined && f.kind !== "secret" ? unsaved : settings.values[section]?.[f.key];
   const id = "f-" + section + "-" + f.key;
   const send = (v) => setPending(section, f.key, v);
+  if (f.kind === "voice") return voiceControl(f, id, current, send);
+  if (section === "radio" && f.key === "voice_rate") return voiceRate(id, current, send);
   if (f.kind === "bool") return el("input", { type: "checkbox", id, checked: !!current, onchange: (e) => send(e.target.checked) });
   if (section === "aids" && f.key === "beep_lead_s") return beepLead(id, current, send);
   if (f.kind === "int" || f.kind === "float")
@@ -563,6 +580,67 @@ function control(section, f) {
       el("button", { class: "b grey", onclick: () => { if (confirm("Cancellare il valore salvato?")) { send({ clear: true }); input.value = ""; input.placeholder = "Verra' cancellata al salvataggio"; } } }, "Cancella")) : "");
   }
   return el("input", { type: "text", id, value: current ?? "", oninput: (e) => send(e.target.value) });
+}
+
+// The voices installed on this computer for one language, and the ones to download.
+function voiceControl(f, id, current, send) {
+  const info = voices[f.lang];
+  const names = info ? [...info.voices] : [];
+  const piper = info ? info.neural.map((n) => n.name) : [];
+  if (current && !names.includes(current)) names.push(current);
+  const none = "Predefinita" + (info && info.default ? " (" + info.default + ")" : "");
+  const label = (n) => (info && info.missing === n ? n + " (non installata)" : piper.includes(n) ? n + " (neurale)" : n);
+  return el("div", {},
+    el("div", { class: "row" },
+      el("select", { id, onchange: (e) => send(e.target.value) },
+        el("option", { value: "", selected: !current }, none),
+        names.map((n) => el("option", { value: n, selected: n === current }, label(n)))),
+      el("button", { class: "b grey", onclick: (e) => listen(e.target, f.lang) }, "Ascolta")),
+    info && info.missing && info.missing === current ? el("div", { class: "msg note" },
+      "La voce " + info.missing + " non e' installata su questo computer: Muretto usa " + (info.default || "un'altra voce") + ".") : "",
+    info && info.error ? el("div", { class: "help" }, info.error) : "",
+    info && !info.error && !info.voices.length ? el("div", { class: "help" }, "Nessuna voce di sistema in " + LANG_NAMES[f.lang] + ".") : "",
+    info ? info.neural.map((n) => neuralRow(n, f.lang)) : el("div", { class: "help" }, "Cerco le voci..."));
+}
+
+function neuralRow(n, lang) {
+  if (n.installed) return el("div", { class: n.slow ? "msg note" : "help" },
+    n.name + ": scaricata" + (n.seconds != null ? ", " + n.seconds.toFixed(2) + " s per una frase" : "") +
+    (n.slow ? ". Lenta su questo computer: la radio puo' parlare in ritardo." : "."));
+  return el("div", { style: "margin-top:8px" },
+    el("button", { class: "b grey", disabled: n.downloading, onclick: (e) => downloadVoice(e.target, n, lang) },
+      n.downloading ? "Scarico " + n.name + "..." : "Scarica " + n.name + " (circa " + n.size_mb + " MB)"),
+    el("div", { class: "help" }, "Voce neurale facoltativa: gira su questo computer, senza internet (licenza " + n.license + ", programma Piper GPL scaricato a parte)."),
+    n.error ? el("div", { class: "msg err" }, "Scaricamento non riuscito: " + n.error) : "");
+}
+
+async function downloadVoice(button, n, lang) {
+  button.disabled = true;
+  try { await api("/api/voices/download", "POST", { voice: n.name }); }
+  catch (e) { notice("err", e.message); }
+  loadVoices(lang);
+}
+
+// Try the voice and speed shown, saved or not. Works with the engineer off.
+async function listen(button, lang) {
+  const voice = document.getElementById("f-radio-voice_" + lang);
+  const rate = document.getElementById("f-radio-voice_rate");
+  const body = { lang, voice: voice ? voice.value : "" };
+  if (rate) body.rate = Number(rate.value);
+  const device = document.getElementById("f-audio-output_device");
+  if (device) body.device = device.value;
+  button.disabled = true; button.textContent = "Parlo...";
+  try { await api("/api/audio/test", "POST", body); }
+  catch (e) { notice("err", e.message); }
+  button.disabled = false; button.textContent = "Ascolta";
+}
+
+function voiceRate(id, current, send) {
+  const text = (v) => Number(v).toFixed(2) + "x";
+  const shown = el("b", {}, text(current ?? 1));
+  const slider = el("input", { type: "range", id, min: "0.5", max: "2", step: "0.05", value: String(current ?? 1), style: "width:100%;max-width:420px",
+    oninput: (e) => { shown.textContent = text(e.target.value); send(Number(e.target.value)); } });
+  return el("div", {}, slider, el("div", {}, "Velocita': ", shown));
 }
 
 // The correction of the braking beeps, in milliseconds on a slider; the file keeps seconds.
@@ -677,7 +755,7 @@ async function save() {
     const notes = [];
     if (!r.changed.length) notes.push("Niente da salvare.");
     else notes.push("Salvato (" + r.changed.length + (r.changed.length === 1 ? " valore" : " valori") + ")." + (r.backup ? " Copia di sicurezza: " + r.backup + "." : ""));
-    if (r.reloaded) notes.push("Gli aiuti sono gia' attivi, non serve riavviare.");
+    if (r.reloaded) notes.push("Le modifiche sono gia' attive, non serve riavviare.");
     if (r.restart_run) notes.push("Per usare i nuovi valori riavvia Muretto dalla scheda Stato.");
     if (r.restart_panel) notes.push("Per le impostazioni del Pannello chiudi il pannello (Ctrl+C) e riaprilo.");
     settings = await api("/api/settings");

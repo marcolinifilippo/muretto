@@ -76,6 +76,8 @@ CHOICES: dict[tuple[str, str], list[str]] = {
 }
 # Fields filled from the list of devices of this computer.
 DEVICES = {("audio", "output_device"): "outputs", ("conversation", "input_device"): "inputs"}
+# Fields filled from the voices of this computer, one language each.
+VOICE_FIELDS = {("radio", "voice_it"): "it", ("radio", "voice_en"): "en"}
 # Items a list field may hold.
 LIST_CHOICES = {("llm", "chain"): ["groq", "gemini", "ollama"]}
 
@@ -83,11 +85,12 @@ LIST_CHOICES = {("llm", "chain"): ["groq", "gemini", "ollama"]}
 @dataclass(slots=True)
 class Field:
     key: str
-    kind: str  # bool, int, float, str, choice, list, secret, device
+    kind: str  # bool, int, float, str, choice, list, secret, device, voice
     default: Any
     help: str = ""
     choices: list[str] = field(default_factory=list)
     devices: str = ""  # "outputs" or "inputs"
+    lang: str = ""  # of a voice field
 
 
 @dataclass(slots=True)
@@ -111,6 +114,8 @@ def _kind(section: str, key: str, value: Any) -> str:
         return "secret"
     if (section, key) in DEVICES:
         return "device"
+    if (section, key) in VOICE_FIELDS:
+        return "voice"
     if (section, key) in LIST_CHOICES:
         return "list"
     if (section, key) in CHOICES:
@@ -182,6 +187,7 @@ def build_schema(text: str | None = None) -> list[Section]:
                         )
                     ),
                     devices=DEVICES.get((current.name, name), ""),
+                    lang=VOICE_FIELDS.get((current.name, name), ""),
                 )
             )
     order = {name: index for index, name in enumerate(SECTION_TITLES)}
@@ -204,6 +210,7 @@ def schema_json(sections: list[Section]) -> list[dict[str, Any]]:
                     "help": f.help,
                     "choices": f.choices,
                     "devices": f.devices,
+                    "lang": f.lang,
                 }
                 for f in s.fields
             ],

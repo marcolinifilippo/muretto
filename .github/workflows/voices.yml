@@ -1,0 +1,42 @@
+name: Voices
+
+# Tries the voices on real machines. Downloads Piper, so only when the radio changes.
+on:
+  pull_request:
+    paths:
+      - "src/muretto/radio/**"
+      - "tools/check_voices.py"
+      - "windows/common.ps1"
+      - ".github/workflows/voices.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  voices:
+    name: voices ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install
+        run: uv sync --locked --all-extras
+      - name: Italian voice check of the Windows installer
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          . .\windows\common.ps1
+          Write-Host "Test-ItalianVoice: $(Test-ItalianVoice)"
+      - name: System voices and Piper
+        env:
+          MURETTO_PIPER_DIR: ${{ runner.temp }}/piper
+          PYTHONUTF8: "1"
+        run: uv run python tools/check_voices.py --piper

@@ -118,6 +118,10 @@ class RunManager:
         """Tell a running ``run`` to read the aids settings again. False if not running."""
         return await self._tell(b"reload\n")
 
+    async def reload_voice(self) -> bool:
+        """Tell a running ``run`` to change voice as the config says now."""
+        return await self._tell(b"voice reload\n")
+
     async def calibrate(self, on: bool) -> bool:
         """Tell a running ``run`` to start or end the beep calibration. False if not running."""
         return await self._tell(b"calibrate on\n" if on else b"calibrate off\n")

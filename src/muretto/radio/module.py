@@ -37,6 +37,7 @@ from muretto.core.bus import (
     STATE_UPDATED,
 )
 from muretto.core.catalog import CatalogError
+from muretto.core.config import load_config
 from muretto.core.interfaces import AudioClip, AudioOutput, TextToSpeech
 from muretto.core.types import (
     EngineerEvent,
@@ -48,9 +49,10 @@ from muretto.core.types import (
     RadioMessage,
 )
 
-from .config import VERBOSITY_LEVELS, RadioConfig
+from .config import VERBOSITY_LEVELS, RadioConfig, build_speech
 from .gate import TalkGate
 from .queue import MessageQueue, PushResult, QueuedMessage
+from .speech import close_speech
 from .stats import RadioStats
 
 if TYPE_CHECKING:
@@ -73,6 +75,15 @@ VERBOSITY_ORDER = tuple(VERBOSITY_LEVELS)  # essential, normal, full
 LATER_KINDS = ("coach.", "ers.")
 
 _active: RadioModule | None = None
+_reload_voice: Callable[[], None] | None = None
+
+
+def request_voice_reload() -> bool:
+    """Read [radio] again and change voice without restarting. False if not running."""
+    if _reload_voice is None:
+        return False
+    _reload_voice()
+    return True
 
 
 def status() -> dict[str, object] | None:
@@ -90,6 +101,8 @@ class RadioModule:
         output: AudioOutput,
         clock: Callable[[], float] = time.time,
     ) -> None:
+        self._ctx = ctx
+        self._reloading: asyncio.Task[None] | None = None
         self._bus = ctx.bus
         self._catalog = ctx.catalog
         self._lang = ctx.config.driver.language
@@ -121,8 +134,14 @@ class RadioModule:
         self._task: asyncio.Task[None] | None = None
 
     async def start(self) -> None:
-        global _active
+        global _active, _reload_voice
         _active = self
+        loop = asyncio.get_running_loop()
+
+        # The panel's command arrives from another thread.
+        def _reload_voice():
+            return loop.call_soon_threadsafe(self._start_voice_reload)
+
         handlers = {
             ENGINEER_EVENT: self.on_engineer_event,
             GAME_EVENT: self.on_game_event,
@@ -160,12 +179,16 @@ class RadioModule:
             unsubscribe()
         self._unsubscribe = []
         self._output.stop()
+        if _active is None:
+            global _reload_voice
+            _reload_voice = None
         if self._task is not None:
             self._task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await self._task
             self._task = None
         self._log_summary()
+        await asyncio.to_thread(close_speech, self._tts)
         closer = getattr(self._output, "close", None)
         if callable(closer):
             await asyncio.to_thread(closer)
@@ -391,6 +414,24 @@ class RadioModule:
             logger.info("Radio this session: %s", line)
 
     # --- worker -----------------------------------------------------------
+
+    # --- voice ------------------------------------------------------------
+
+    def _start_voice_reload(self) -> None:
+        self._reloading = asyncio.get_running_loop().create_task(self.reload_voice())
+
+    async def reload_voice(self, build: Callable[..., tuple] | None = None) -> None:
+        """A new voice from the config file. The new cache is empty: nothing said with
+        the old voice is replayed. If it cannot be built, the old one stays."""
+        try:
+            config = load_config(self._ctx.config.path).section("radio", RadioConfig)
+            _, tts = await asyncio.to_thread(build or build_speech, config, self._lang)
+        except Exception as exc:
+            logger.warning("Voice not changed, the old one stays: %s", exc)
+            return
+        old, self._tts = self._tts, tts
+        await asyncio.to_thread(close_speech, old)
+        logger.info("Voice changed")
 
     async def _run(self) -> None:
         while True:

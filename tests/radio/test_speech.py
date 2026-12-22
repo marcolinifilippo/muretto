@@ -80,9 +80,11 @@ def test_empty_voice_takes_the_default_then_the_first() -> None:
     assert MacSay({}, runner=FakeRunner(without_alice)).voice_for("it") == "Flo"
 
 
-def test_unknown_voice_names_the_installed_ones() -> None:
-    with pytest.raises(SpeechError, match="Eddy"):
-        MacSay({"it": "Federica"}, runner=FakeRunner()).voice_for("it")
+def test_a_voice_that_is_not_installed_gives_the_default_and_a_warning(caplog) -> None:
+    tts = MacSay({"it": "Federica"}, runner=FakeRunner())
+    assert tts.voice_for("it") == "Alice"
+    assert tts.missing == {"it": "Federica"}
+    assert "Federica" in caplog.text and "Eddy" in caplog.text  # what there is instead
 
 
 def test_missing_language_and_failing_program() -> None:

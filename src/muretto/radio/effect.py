@@ -12,6 +12,7 @@ from array import array
 from collections.abc import Sequence
 
 from muretto.core.interfaces import AudioClip, TextToSpeech
+from muretto.radio.speech import close_speech
 
 LOW_CUT_HZ = 300.0
 HIGH_CUT_HZ = 3400.0
@@ -94,3 +95,6 @@ class RadioEffectSpeech:
 
     def synthesize(self, text: str, lang: str) -> AudioClip:
         return apply_radio_effect(self._inner.synthesize(text, lang), self._beeps)
+
+    def close(self) -> None:
+        close_speech(self._inner)

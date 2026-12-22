@@ -29,6 +29,26 @@ Muretto non usa la scheda video e non rallenta il gioco: gira con priorità bass
 
 **Se lo script dice che manca la voce italiana**, aggiungila: Impostazioni > Ora e lingua > Lingua e area geografica > **Aggiungi una lingua** > Italiano, e lascia selezionata la casella della **sintesi vocale** (le altre puoi toglierle). Finita l'installazione riavvia il PC. Muretto usa "Microsoft Cosimo" se c'è, altrimenti la prima voce italiana trovata.
 
+### Cambiare voce e aggiungerne altre
+
+**Cambiare voce.** Apri il pannello, scheda **Impostazioni**, sezione **Radio**:
+
+1. In `voice_it` scegli una delle voci italiane installate (`voice_en` serve solo se hai messo l'ingegnere in inglese).
+2. Premi **Ascolta**: senti una frase da ingegnere sulle cuffie scelte. Funziona anche con Muretto spento.
+3. Con `voice_rate` regoli la velocità: 1,00 è quella normale, verso destra parla più in fretta.
+4. Premi **Salva**. La voce cambia subito, anche con Muretto acceso.
+
+**Aggiungere voci di Windows** (gratis): Impostazioni di Windows > Ora e lingua > **Voce** (in Windows 10: Sintesi vocale) > **Gestisci voci** > **Aggiungi voci** > Italiano. Dopo l'installazione riavvia il PC, poi chiudi e riapri il pannello: le trovi nel menu. Non servono i diritti di amministratore per usarle; Windows può chiederli solo per scaricarle. Se una voce che vedi in Windows non compare nel menu, è di un tipo che Windows non fa usare ai programmi (per esempio le voci "naturali" dell'Assistente vocale).
+
+**Voce neurale Piper** (facoltativa, gratis, senza internet una volta scaricata). Sotto il menu delle voci c'è il pulsante **Scarica Piper Paola** (italiano) o **Scarica Piper Joe** (inglese), con la dimensione: circa 130 MB. Serve internet solo per scaricarla. Finito lo scaricamento sceglila nel menu, prova **Ascolta** e salva.
+
+- Il pannello misura quanto ci mette a preparare una frase: se scrive **Lenta**, su quel PC la radio può parlare in ritardo, ed è meglio una voce di Windows.
+- Gira sullo stesso PC del gioco, a priorità bassa. Se il gioco scatta, torna alla voce di Windows.
+- Se qualcosa va storto, Muretto usa da solo la voce di Windows e lo scrive nel log.
+- Sta in `%LOCALAPPDATA%\muretto\piper`: per toglierla cancella quella cartella. Gli aggiornamenti di Muretto non la toccano.
+
+Se la voce scelta non è più installata, Muretto usa quella predefinita e te lo dice nel pannello, sotto il menu.
+
 ## 3. Le chiavi gratuite di Groq e Gemini
 
 Le chiavi sono come una password che dice al servizio che sei tu: ti servono per la voce.

@@ -36,6 +36,7 @@ class SaveResult:
     restart_panel: bool
     backup: str | None
     reload_run: bool = False  # only [aids] changed: a running ``run`` can read it again
+    reload_voice: bool = False  # the running engineer can change voice by itself
 
 
 def _section_classes() -> dict[str, type]:
@@ -156,7 +157,7 @@ class SettingsStore:
         elif kind == "float":
             if isinstance(value, int | float) and not isinstance(value, bool):
                 return float(value)
-        elif kind in ("str", "choice", "device"):
+        elif kind in ("str", "choice", "device", "voice"):
             if isinstance(value, str):
                 if kind == "choice" and value not in field.choices:
                     raise SettingsError(f"{where}: scegli uno tra {', '.join(field.choices)}")
@@ -219,13 +220,15 @@ class SettingsStore:
         }
         self._check(text, old_secrets | new_secrets)
         backup = self._write(text)
-        others = [c for c in changed if not c.startswith(("panel.", "aids."))]
+        live = ("radio.voice_it", "radio.voice_en", "radio.voice_rate")
+        others = [c for c in changed if c not in live and not c.startswith(("panel.", "aids."))]
         return SaveResult(
             changed=changed,
             restart_run=running and bool(others),
             restart_panel=any(c.startswith("panel.") for c in changed),
             backup=backup,
             reload_run=running and not others and any(c.startswith("aids.") for c in changed),
+            reload_voice=running and not others and any(c in live for c in changed),
         )
 
     @staticmethod

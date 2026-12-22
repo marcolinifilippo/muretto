@@ -152,3 +152,16 @@ Lavoro nel worktree `../muretto-conversazione`, ramo `area/04-conversazione` (pa
   - Il limite dei token degli schemi sale da 4.500 a 4.700 caratteri per i due strumenti nuovi (`events`, `coach_tyres`).
   - Eval: 6 casi nuovi (`Gomme pilota dietro.`, le due domande sul consumo gomme, danni dell'ala davanti, incidente di Verstappen, gomme a fine gara), 3 nei `smoke`; scenari `events` e `rival_damage`.
   - Microfono: `_open_mic` riprova 3 volte (1 s) prima di arrendersi e, se non si apre, lo dice alla radio (`conversation.mic_unavailable`); un `open` scaduto che finisce dopo chiude il suo flusso invece di restare aperto (due flussi registrerebbero l'audio doppio).
+
+## Aggiornamento del 22 dicembre 2026 (preparazione della 1.2.0)
+
+**Fatto**:
+- `radio_control` viene offerto al modello solo se la domanda contiene una richiesta esplicita (`radio_words.py`), e solo per il comando chiesto. "Ficato di merda" non zittisce più niente.
+- "empty answer" di Qwen: a volte chiede un altro strumento quando non ne può più avere, oppure il server manda un errore dentro lo stream che veniva ignorato. Ora l'errore si legge, lo stesso modello viene richiamato una volta con "rispondi a parole", e una riserva che risponde senza aver chiamato uno strumento non viene creduta.
+- "Condizioni ad anteriore" = ala anteriore. Lo strumento `driver` dà anche i miei danni.
+- Con SC/VSC `compare_options`, `engineer_talk` e il riassunto danno costo stimato, verdetto e rientro; i secondi calcolati per soste a bandiera verde non vengono dati.
+- Meteo: se la pioggia arriva dopo la fine, lo dice.
+
+**Scelte prudenti**: "conferma a voce" = la radio dice cosa ha fatto e come tornare indietro (non chiede conferma).
+
+**Non provato**: le domande vere del 16 e 17/12 sono state rifatte sulle registrazioni con il modello (15 chiamate circa, chiave del config), non a voce. Il modello a volte aggiunge un commento inutile o storpia una parola ("Aler anteriore").

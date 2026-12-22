@@ -425,3 +425,7 @@ PR in bozza marcolinifilippo/muretto#14 (fasi B e F minima, con `main` unito il 
 - Aree 1 e 7: decidere cosa fare col formato 2026 (leggerlo, oppure spiegare nella guida come impostare il 2025 nel gioco).
 
 - **Strumento `coach_tyres` (4/12/2026, ramo `fix/domande-3-12`)**: legge l'analisi gomme del coach (`LapComparison.tyres`) e dice la gomma più lavorata, le curve che costano di più con la fase (frenata, centro curva, uscita) e i settori (le curve si assegnano al settore dal punto di corda, con i tempi di settore del giro). Senza tempi di settore dà solo le curve. `coach_lap_losses` dice nella descrizione di non usarlo per le gomme. `use_sample()` ora ha i tempi di settore.
+
+## Aggiornamento del 22 dicembre 2026 (preparazione della 1.2.0)
+
+**Fatto**: in gara errori e tempo perso sono NORMAL (uno per giro); i riferimenti (`coach.reference_*`) restano LOW. Il nome "Utente"/"Player" del gioco non viene più detto come riferimento di una curva.

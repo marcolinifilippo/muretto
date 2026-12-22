@@ -151,6 +151,10 @@ Poi proponimi un piano di lavoro a passi e aspetta il mio via prima di scrivere 
 | Il progetto si allarga troppo | La prima versione è solo gara. Il resto va in "Idee per dopo" |
 | Peso sul PC dell'amico mentre gioca | Trascrizione via API e misure di consumo nell'area 7 |
 
+## Release 1.2.0 (22 dicembre 2026)
+
+Preparata in autonomia su richiesta di Filippo. Contiene la fase D degli aiuti (ERS) e le correzioni nate dalle gare del 16 e 17 dicembre: radio che si sente in gara, comandi radio solo su richiesta, soste con SC/VSC stimate, meteo rispetto al tempo che resta, risposte vuote del modello. Prima di ogni release conviene ora rilanciare `muretto replay --check` sulle registrazioni. Le scelte fatte senza chiedere sono nei Registri delle schede, sotto la stessa data.
+
 ## 8. Idee per dopo
 
 - Confronto tra le sessioni dei due piloti scambiandosi i file.

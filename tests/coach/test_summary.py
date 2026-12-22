@@ -47,10 +47,10 @@ def test_advice_names_the_costliest_corner():
     assert event.lap == 5 and event.dedupe_key == "coach.lap.1234.5"
 
 
-def test_advice_in_a_race_is_low_and_can_be_turned_off():
+def test_advice_in_a_race_is_heard_at_normal_and_can_be_turned_off():
     summary = sample_coach_summary()
     race = advice(summary, SessionType.RACE, speak_in_race=True, min_loss_s=0.15)
-    assert race.priority is Priority.LOW
+    assert race.priority is Priority.NORMAL
     assert advice(summary, SessionType.RACE, speak_in_race=False, min_loss_s=0.15) is None
 
 

@@ -192,3 +192,9 @@ Le quattro funzioni chiuse, ciascuna con il suo "Fatto quando", test e `ruff` ve
 **Dubbi aperti**: le decisioni aperte qui sopra. Nuovo: "0.3 secondi" nel resoconto è scritto come gli altri distacchi (punto decimale): da sentire con la voce.
 
 **Richieste ad altre aree**: nessuna aperta. Agganci fatti: `core:` (`forward`, `engineer` in `RUNTIME_AREAS`), `telemetry:` (inoltro), `aids:` (due righe), `report:` (testo del resoconto), `conversation:` (scenario eval, limite schema).
+
+## Aggiornamento del 22 dicembre 2026 (preparazione della 1.2.0)
+
+**Fatto**: briefing e debrief sono NORMAL. Nel briefing automatico di gara non ripete griglia e gomme (le ha appena dette la partenza). Il debrief c'è anche nella qualifica a un giro solo. La pioggia dopo la bandiera è detta come tale.
+
+**Verifica**: sulle sei registrazioni c'è un briefing per ogni sessione e un debrief per ogni qualifica e gara finita.

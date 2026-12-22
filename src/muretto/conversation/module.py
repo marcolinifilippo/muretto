@@ -46,6 +46,7 @@ from .config import ConversationConfig
 from .events import recent as recent_events
 from .llm import ChainClient, LLMError, sentences
 from .ptt import PushToTalk, Recording
+from .radio_words import asked_commands
 from .strategy_view import strategy_lines
 from .stt import STTError
 from .timing import with_best_lap_gaps
@@ -399,13 +400,27 @@ class ConversationModule:
         loop = asyncio.get_running_loop()
         queue: asyncio.Queue[str | BaseException | None] = asyncio.Queue()
 
+        # The radio is commanded only when the driver's words ask for it.
+        asked = asked_commands(question)
+        specs = [
+            spec
+            for spec in self._tools.specs()
+            if asked or spec["function"]["name"] != "radio_control"
+        ]
+
+        def run_tool(name: str, args: dict) -> Any:
+            if name == "radio_control" and args.get("command") not in asked:
+                log.info("Radio command %r not asked for: ignored", args.get("command"))
+                return {"error": "the driver did not ask for this: answer the question"}
+            return self._tools.call(name, args, self.state)
+
         def produce() -> None:
             try:
                 stream = self._llm.stream(
                     messages,
                     self._max_tokens,
-                    self._tools.specs(),
-                    lambda name, args: self._tools.call(name, args, self.state),
+                    specs,
+                    run_tool,
                     require_tool=True,  # every question is about data: look before answering
                 )
                 chunks = (c.text for c in stream)

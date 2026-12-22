@@ -9,6 +9,7 @@ from muretto.core.types import (
     ResultStatus,
     SafetyCarStatus,
     SessionInfo,
+    SessionType,
     Weather,
 )
 
@@ -44,6 +45,22 @@ def race_minutes_left(session: SessionInfo, car: CarState) -> float | None:
     else:
         return None
     return laps * lap_s / 60
+
+
+# Forecast rain this much after the time left is rain the driver will not see.
+AFTER_END_MARGIN_MIN = 2
+
+
+def minutes_left(session: SessionInfo, car: CarState) -> float | None:
+    """Minutes to the end of the session: the clock, or for a race a guess from the laps."""
+    if session.session_type in (SessionType.RACE, SessionType.SPRINT):
+        return race_minutes_left(session, car)
+    return session.time_left_s / 60 if session.time_left_s else None
+
+
+def rain_after_the_end(session: SessionInfo, car: CarState, rain_in_min: float) -> bool:
+    left = minutes_left(session, car)
+    return left is not None and rain_in_min > left + AFTER_END_MARGIN_MIN
 
 
 def rain_expected_in(session: SessionInfo, within_min: float | None = None) -> int | None:

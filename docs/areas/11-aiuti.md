@@ -283,3 +283,12 @@ Dopo la prova a tempo di Shanghai: i bip erano **spenti** (predefinito, nel `con
 **Da provare dal vivo (Filippo)**: 1) in gara o qualifica su una pista con almeno 3 giri puliti salvati, a inizio sessione senti il piano (e controlla che i rettilinei e le curve siano quelli giusti); 2) arriva a un rettilineo con la batteria bassa: un promemoria; 3) con un'auto IA vicina con molta più batteria di te: l'avviso una volta; 4) chiedi le quattro domande.
 
 **Dubbi aperti**: (1) soglia dell'avviso sul rivale (20 punti) e del promemoria (15): da tarare; (2) in gara il piano vale quanto le tue gare passate: se le hai guidate con la batteria quasi sempre "media", i livelli non sono quelli di un giro lanciato.
+
+## Aggiornamento del 22 dicembre 2026 (preparazione della 1.2.0)
+
+**Fatto**:
+- La fase D (ERS) è in `main` (PR #37: la #35 era finita su un ramo e non in `main`).
+- Il piano batteria è un discorso solo, 12 secondi dopo l'inizio; prima ne scadeva la metà.
+- Promemoria batteria: solo in gara, dopo il piano, non al primo né all'ultimo giro, non con SC/VSC, al massimo uno ogni 4 giri. Batteria dei rivali: al massimo una ogni 3 giri, con il nome scritto bene.
+
+**Da fare**: provare dal vivo se i limiti sono giusti; "Utente davanti" resta quando il gioco non dà il nome.

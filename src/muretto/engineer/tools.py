@@ -62,19 +62,29 @@ def _answer(kind: str, state: RaceState) -> dict[str, Any]:
         return {"note": why}
     if not said.text:
         return {"note": "nothing to tell yet: no data for this session"}
-    return {"on_the_radio": kind, "figures": dict(said.facts), "note": _NOTE}
+    out = {"on_the_radio": kind, "figures": dict(said.facts), "note": _NOTE}
+    if kind == "briefing":
+        from muretto.conversation.decisions import stop_now_under_neutralisation
+
+        neutral = stop_now_under_neutralisation(state)
+        if neutral is not None:
+            out["neutralisation_now"] = neutral
+    return out
 
 
 def _rejoin(state: RaceState, who: Any) -> dict[str, Any]:
+    from muretto.conversation.decisions import stop_now_under_neutralisation
     from muretto.conversation.tools import resolve
     from muretto.engineer.undercut import rejoin
     from muretto.strategy.pitloss import pit_loss_s
 
+    neutral = stop_now_under_neutralisation(state)
+    extra = {} if neutral is None else {"neutralisation_now": neutral}
     cars, _ = resolve(state, who)
     if not cars or cars[0].is_player:
-        return {"note": f"nobody called {who!r} to compare with"}
+        return {"note": f"nobody called {who!r} to compare with", **extra}
     loss = pit_loss_s(state.session.track_id, state.session.safety_car)
-    return rejoin(state, cars[0], loss)
+    return {**rejoin(state, cars[0], loss), **extra}
 
 
 def talk_tool(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:

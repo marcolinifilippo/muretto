@@ -115,3 +115,10 @@ def test_common_words_are_not_turned_into_drivers(text):
 def test_real_names_still_fixed(heard, fixed):
     state = _state_with("Colapinto", "Sainz", "Piastri", "Verstappen", "Leclerc", "Albon")
     assert hearing.fix_text(heard, state) == fixed
+
+
+def test_the_condition_of_the_front_is_the_front_wing():
+    for heard in ("condizioni ad anteriore?", "Condizione dell'anteriore?"):
+        assert "dell'ala anteriore" in hearing.fix_text(heard, None)
+    for heard in ("condizioni dell'ala anteriore", "condizioni dell'anteriore sinistra"):
+        assert hearing.fix_text(heard, None) == heard

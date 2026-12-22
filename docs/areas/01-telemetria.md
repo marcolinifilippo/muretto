@@ -185,3 +185,9 @@ uv run muretto replay tests/telemetry/data/silverstone_quali_race.murec.gz --spe
 
 - `record.py` legge dall'intestazione solo formato (byte 0-1) e tipo di pacchetto (byte 6), per il riepilogo. Il parser vero arriva al passo 3 e la disposizione dei campi va controllata sulla specifica EA, non a memoria.
 - Per provare `muretto record` da uno script, il Ctrl+C va mandato con `signal.SIGINT` da Python: un processo lanciato in background dalla shell lo ignora.
+
+## Aggiornamento del 22 dicembre 2026 (preparazione della 1.2.0)
+
+**Fatto**: `muretto replay <registrazione> --check --out <cartella> [--laps <cartella>]` passa una registrazione a tutti i moduli con un orologio simulato, senza rete, audio né modello, e scrive per ogni sessione eventi creati, detti e scartati per tipo, testi con giro e ora, errori (`src/muretto/sim/check.py`). Le sei registrazioni girano in circa 3 minuti. La libreria dei giri viene copiata, mai toccata.
+
+**Da fare**: niente.

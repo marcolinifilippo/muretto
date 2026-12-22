@@ -16,6 +16,7 @@ from typing import Any
 from muretto.core.catalog import Catalog, CatalogError
 from muretto.core.types import CarState, RaceState, SessionType, Stint, Weather
 from muretto.engineer.losses import CornerLoss
+from muretto.strategy.rules.common import rain_after_the_end
 from muretto.strategy.rules.pace import lap_time_text
 
 # The radio speaks at about two and a half words a second: 20 s and 30 s.
@@ -108,6 +109,7 @@ def briefing(
     lang: str,
     *,
     plan: Any = None,
+    start_said: bool = False,
     max_words: int = BRIEFING_MAX_WORDS,
 ) -> Talk:
     """What to know before the session: where time is lost here, the start, tyres, weather."""
@@ -116,8 +118,10 @@ def briefing(
     racing = session.session_type in (SessionType.RACE, SessionType.SPRINT)
     pieces: list[Piece] = _corners("briefing", worst)
     facts: dict[str, Any] = {"worst_corners": _corner_facts(worst)}
+    # ``start_said``: the start call of the race has just told the grid and the tyres.
     if racing and player.grid_position:
-        pieces.append(Piece("briefing.grid", {"grid": player.grid_position}))
+        if not start_said:
+            pieces.append(Piece("briefing.grid", {"grid": player.grid_position}))
         facts["grid_position"] = player.grid_position
     elif not racing and session.time_left_s:
         minutes = max(1, round(session.time_left_s / 60))
@@ -125,7 +129,8 @@ def briefing(
         facts["minutes_left"] = minutes
     if racing:
         if player.compound_visual is not None:
-            pieces.append(Piece("briefing.tyres", {"compound": player.compound_visual}))
+            if not start_said:
+                pieces.append(Piece("briefing.tyres", {"compound": player.compound_visual}))
             facts["start_compound"] = player.compound_visual.value
         pieces += _plan_pieces(plan)
         ideal, latest = session.pit_window_ideal_lap, session.pit_window_latest_lap
@@ -153,8 +158,12 @@ def briefing(
         }
     rain = first_rain_minutes(state)
     if rain is not None:
-        pieces.append(Piece("briefing.rain", {"minutes": rain}))
+        after = rain_after_the_end(session, player, rain)
+        kind = "briefing.rain_after" if after else "briefing.rain"
+        pieces.append(Piece(kind, {"minutes": rain}))
         facts["first_rain_in_minutes"] = rain
+        if after:
+            facts["rain_arrives_after_the_finish"] = True
     text, kept, dropped = compose(pieces, catalog, lang, max_words)
     return Talk(text, tuple(kept), tuple(dropped), facts)
 

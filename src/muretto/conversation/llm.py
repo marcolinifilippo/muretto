@@ -50,6 +50,12 @@ MAX_TOOL_ROUNDS = 1
 # A model that reasons before it answers (gpt-oss) spends its reasoning tokens out of
 # max_tokens: without room for them the answer is cut in the middle of a word.
 REASONING_HEADROOM = 600
+# Said after the results: a model that asks for one more tool when none is offered gets an
+# error from the server, or an empty answer.
+ANSWER_NOW = {
+    "role": "system",
+    "content": "Answer now, in words, from the tool results above. No more tool calls.",
+}
 
 # A first sentence saying the data is missing, from a model that asked no tool: the
 # tools are asked again, this time it has to call one before it may say so.
@@ -168,11 +174,28 @@ class ChainClient:
         choice = "required" if require_tool and tools and run_tool else "auto"
         rounds = 0  # rounds of tool calls made
         retried = False
-        for _ in range(MAX_TOOL_ROUNDS + 2):
+        again = False  # one more try after an empty or broken answer
+        nudge = False  # tell it to answer: it did not, after the results
+        for _ in range(MAX_TOOL_ROUNDS + 4):
             offered = tools if tools and run_tool and rounds < MAX_TOOL_ROUNDS else None
-            started = self._start(provider, history, max_tokens, offered, choice)
-            choice = "auto"
+            sent = [*history, ANSWER_NOW] if nudge else history
+            try:
+                started = self._start(provider, sent, max_tokens, offered, choice)
+            except _Skip as skip:
+                if again or not str(skip).startswith(("empty answer", "broken answer")):
+                    raise
+                log.info("llm %s: %s, asked again", provider.label, skip)
+                again, nudge = True, rounds > 0
+                continue
+            demanded, choice = choice == "required", "auto"
             if not started.calls:
+                if offered and demanded and require_tool and not self.last_tools:
+                    # Every question is about data: an answer without a tool is made up.
+                    if retried:
+                        raise _Skip("answered without looking at the data")
+                    log.info("llm %s answered without a tool: asked again", provider.label)
+                    choice, retried = "required", True
+                    continue
                 if offered and not self.last_tools and not retried:
                     checked = _unless_lacking(started.pieces)
                     if checked is None:
@@ -181,6 +204,7 @@ class ChainClient:
                         continue
                     return checked
                 return started.pieces
+            nudge = offered is None  # it asked for a tool that was not there to ask
             history.append(
                 {
                     "role": "assistant",
@@ -196,12 +220,14 @@ class ChainClient:
                 }
             )
             done: set[tuple[str, str]] = set()
+            refused = False
             for call in started.calls:
                 if (call.name, call.arguments) in done:  # the same call twice in one round
                     result = {"done": "already"}
                 else:
                     done.add((call.name, call.arguments))
                     result = self._run(run_tool, call)
+                    refused = refused or (isinstance(result, dict) and "error" in result)
                 self.last_tools.append(call.name)
                 history.append(
                     {
@@ -211,7 +237,7 @@ class ChainClient:
                     }
                 )
             rounds += 1
-            if all(call.name in SILENT_TOOLS for call in started.calls):
+            if not refused and all(call.name in SILENT_TOOLS for call in started.calls):
                 return iter(())
         raise _Skip("too many tool rounds")
 
@@ -447,6 +473,10 @@ def _events(response: Iterable[bytes]) -> Iterator[dict]:
 
 
 def _event_text(event: dict, tokens: list[int]) -> str:
+    error = event.get("error")
+    if error:  # the server gives up in the middle of the stream
+        message = error.get("message") if isinstance(error, dict) else error
+        raise ValueError(str(message)[:200])
     usage = event.get("usage")
     if isinstance(usage, dict) and isinstance(usage.get("total_tokens"), int):
         tokens.append(usage["total_tokens"])

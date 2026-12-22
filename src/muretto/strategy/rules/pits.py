@@ -351,6 +351,9 @@ def plan(ctx: RuleContext) -> Iterator[EngineerEvent]:
     change = keeper.take_change()
     if change is None:
         return
+    best = found[0]
+    if best.stops and best.stops[0].after_laps == 1 and not wing_needs_stop(state):
+        return  # "box this lap" says it: no announcement of the plan on top
     if change.reason is not None:
         yield PLAN_WHY.make(state, {"why": change.reason}, key=str(state.player.pit_stops or 0))
     # A change is said even if the plan was said a minute ago: its own dedupe key.

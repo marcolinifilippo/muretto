@@ -63,6 +63,8 @@ def _minutes(seconds: float) -> str:
 def cmd_replay(args: argparse.Namespace) -> int:
     from muretto.core.config import ConfigError, load_config
 
+    if args.check:
+        return _check(args)
     try:
         config = load_config(args.config)
     except ConfigError as exc:
@@ -109,6 +111,30 @@ def cmd_replay(args: argparse.Namespace) -> int:
     return 0
 
 
+def _check(args: argparse.Namespace) -> int:
+    """The recording through every module on a simulated clock (``muretto.sim.check``)."""
+    import json
+    import logging
+
+    from muretto.sim import check
+
+    logging.getLogger().setLevel(logging.INFO)
+    try:
+        result = check.check(read_recording(args.file), laps=args.laps)
+    except RecordingError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    print(check.summary(result))
+    if args.out is not None:
+        args.out.mkdir(parents=True, exist_ok=True)
+        name = args.file.name.split(".")[0]
+        (args.out / f"{name}.json").write_text(
+            json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8"
+        )
+        (args.out / f"{name}.txt").write_text(check.texts(result), encoding="utf-8")
+    return 1 if result["errors"] else 0
+
+
 def register(subparsers: argparse._SubParsersAction) -> None:
     parser = subparsers.add_parser("replay", help="Send a recorded session again over UDP")
     parser.add_argument("file", type=Path, help="a file saved by 'muretto record'")
@@ -123,5 +149,15 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     )
     parser.add_argument(
         "--port", type=int, default=None, help="UDP port (default: the one in the configuration)"
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="do not send: run every module on the recording with a simulated clock, without "
+        "network, microphone or speaker, and report what the engineer would have said",
+    )
+    parser.add_argument("--out", type=Path, default=None, help="with --check: folder for results")
+    parser.add_argument(
+        "--laps", type=Path, default=None, help="with --check: lap library to copy and start from"
     )
     parser.set_defaults(func=cmd_replay)

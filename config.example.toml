@@ -224,7 +224,8 @@ progressive = false
 
 # Driving aids: for each kind of aid and each kind of session, how much it speaks.
 # "auto" follows [radio] verbosity; "off" turns the aid off; "essential", "normal" and
-# "full" cap what it says (never louder than [radio] verbosity). Critical calls (safety
+# "full" say how much it says, and then count over [radio] verbosity (asking by voice for
+# less talk still wins until the session ends). Critical calls (safety
 # car, red flag, tyres at the limit) always come through. Practice counts as
 # qualifying, sprint and unknown sessions as race. Changes from the panel apply at once.
 

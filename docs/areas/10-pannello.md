@@ -101,3 +101,7 @@ App nativa. Accesso da fuori casa. Più utenti. Modificare la gara dal pannello.
 **Richieste ad altre aree**:
 
 - Area 6 (report): registrare nella sessione anche le domande del pilota (oggi solo le risposte, in `radio.jsonl` con `source` `llm`), così il pannello non deve leggere il log.
+
+## Aggiornamento del 22 dicembre 2026 (preparazione della 1.2.0)
+
+**Fatto**: nella sezione voce una scheda "Radio" mostra il livello in uso (e il silenzio).

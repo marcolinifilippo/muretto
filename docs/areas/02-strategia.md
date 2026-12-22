@@ -238,3 +238,13 @@ uv run muretto sim --speed 10 # ...e questo nell'altro: righe "Engineer:" nel lo
 - Le frasi dicono le posizioni come "P6". Da verificare con la sintesi vocale dell'area 3 come le legge; in alternativa "posizione 6".
 - Al posto del nome può arrivare il nome della squadra ("Ferrari"): nelle frasi niente pronomi riferiti all'altro pilota ("lo prendi", "gli prendi").
 - Frasi senza genere grammaticale per il pilota ("Concentrazione", non "Concentrato"): i piloti sono due e non è detto che siano entrambi uomini.
+
+## Aggiornamento del 22 dicembre 2026 (preparazione della 1.2.0)
+
+**Fatto**:
+- Perdita ai box con safety car e VSC: non più i valori della F1 vera ma una quota della perdita a bandiera verde, 0,85 (SC) e 0,75 (VSC). È una **stima** dalle nostre registrazioni (SC: 21 soste a Miami, mediana 0,88; VSC: una sola sosta, 0,73). Il verde (85% del reale) torna entro pochi secondi su 6 piste.
+- Niente annuncio del piano sopra il "box in questo giro" (tranne per l'ala da cambiare).
+
+**Da fare**: rivedere le due quote quando ci saranno più soste con SC/VSC, e su piste diverse.
+
+**Dubbi aperti**: con SC al secondo giro le regole non propongono la sosta perché considerano il primo treno "appena montato": lasciato così (scelta prudente), corretta solo la spiegazione data al modello.

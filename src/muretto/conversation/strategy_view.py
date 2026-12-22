@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 
-from muretto.core.types import RaceState
+from muretto.core.types import RaceState, SafetyCarStatus
 
 log = logging.getLogger(__name__)
 
@@ -111,5 +111,12 @@ def strategy_lines(state: RaceState) -> list[str]:
     ]
     if len(by_stops) > 1:
         lines.append("By number of stops: " + ", ".join(by_stops))
-    lines.append(f"A pit stop costs about {pit_loss_s(state.session.track_id):.0f}s here")
+    track, flag = state.session.track_id, state.session.safety_car
+    if flag in (SafetyCarStatus.FULL, SafetyCarStatus.VIRTUAL):
+        lines.append(
+            f"Neutralised now: a stop costs about {pit_loss_s(track, flag):.0f}s (an estimate), "
+            f"{pit_loss_s(track):.0f}s under green"
+        )
+    else:
+        lines.append(f"A pit stop costs about {pit_loss_s(track):.0f}s here")
     return lines

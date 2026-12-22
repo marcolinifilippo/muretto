@@ -369,6 +369,24 @@ async def test_a_radio_command_is_a_tool_that_publishes_on_the_bus(catalog):
     assert llm.tool_results[0]["done"] == "less"
 
 
+@pytest.mark.parametrize(
+    ("question", "command"),
+    [("Ficato di merda.", "less"), ("come vanno le gomme?", "mute"), ("parla di più", "less")],
+)
+async def test_a_radio_command_nobody_asked_for_is_refused(catalog, question, command):
+    llm = FakeLLM([])
+    llm.tool_calls = [("radio_control", {"command": command})]
+    module, bus, _, _ = make(catalog, llm=llm)
+    commands = []
+    bus.subscribe(RADIO_CONTROL, commands.append)
+    await module.start()
+    await module.handle_question(question)
+    await asyncio.sleep(0.05)
+    await module.stop()
+    assert commands == []
+    assert all("done" not in result for result in llm.tool_results)
+
+
 async def test_the_instructions_come_first_and_the_race_data_last(catalog):
     llm = FakeLLM(["Ok."])
     module, _, _, _ = make(catalog, llm=llm)

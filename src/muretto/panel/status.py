@@ -78,11 +78,13 @@ def _outputs() -> dict[str, Any]:
     """Where the engineer's voice goes (Discord or the computer) and what the beeps are doing."""
     from muretto.aids.module import status as beeps_status
     from muretto.discord.output import active_output
+    from muretto.radio.module import status as radio_status
 
     output = active_output()
     return {
         "discord": output.status() if output is not None else None,
         "beeps": beeps_status(),
+        "radio": radio_status(),
     }
 
 

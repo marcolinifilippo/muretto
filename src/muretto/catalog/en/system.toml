@@ -11,13 +11,13 @@ variants = [
 variants = ["Nothing to repeat yet.", "I haven't told you anything yet."]
 
 [system.radio_muted]
-variants = ["Copy, radio silence. I'll only call you for critical things."]
+variants = ["Copy, radio silence. I'll only call you for critical things. To turn me back on, say: you can talk."]
 
 [system.radio_unmuted]
 variants = ["Radio back on.", "I'm back, radio on."]
 
 [system.verbosity_essential]
-variants = ["Copy, essentials only."]
+variants = ["Copy, essentials only. To get back to normal, say: talk more."]
 
 [system.verbosity_normal]
 variants = ["Copy, back to normal calls."]

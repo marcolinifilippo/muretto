@@ -151,6 +151,12 @@ FIXES: tuple[tuple[str, str], ...] = (
     (r"\b(?:ass|aas|haz)\b", "Haas"),  # the team, as Whisper hears it
     (r"\bsafety (?:card|cart|carr|kar)\b", "safety car"),
     (r"\bvirtual safety (?:card|cart)\b", "virtual safety car"),
+    # "Condizioni ad anteriore?": the front wing, not the tyres of a side.
+    (
+        r"\b(condizion[ei]) (?:ad |a |all['\u2019] ?|dell['\u2019] ?|del )anteriore\b"
+        r"(?! (?:sinistr|destr))",
+        r"\1 dell'ala anteriore",
+    ),
 )
 
 MIN_NAME_LEN = 4

@@ -83,3 +83,15 @@ Microfono e domande (area 4). Uscita su Discord (area 8): l'interfaccia `AudioOu
 - Area 2: ogni `type` di `EngineerEvent` deve avere la sua frase in `strategy.toml`; quelli senza frase la radio li salta con un avviso nel log.
 
 - Area 7: provare `muretto audio devices` e `muretto audio test` su Windows. Le wheel di `sounddevice` includono PortAudio, anche nella variante ASIO, che però non viene caricata se non la si chiede. Provare anche `WindowsSapi` su Windows vero e verificare che sia installata una voce italiana (Microsoft Cosimo o Elsa); se manca, scrivere nella guida come aggiungerla.
+
+## Aggiornamento del 22 dicembre 2026 (preparazione della 1.2.0)
+
+**Fatto**:
+- Con `verbosity = "normal"` in gara ora si sentono briefing, debrief e un errore del coach per giro (dopo strategia e distacchi). Un livello scelto in `[aids]` vale anche sopra `verbosity`.
+- La stessa frase delle regole non si ripete entro la finestra, anche sotto un'altra chiave.
+- A ogni nuova sessione livello e silenzio tornano quelli del config.
+- A fine sessione una riga INFO "Radio this session: ..." con detti, filtrati, scaduti per tipo.
+
+**Scelte prudenti**: chiedere a voce di parlare meno vince anche sul livello scelto in `[aids]`, fino a fine sessione. Media sulle registrazioni: 1,9 messaggi al giro (massimo 3,6 nella gara da 5 giri, per i sorpassi subiti): sotto la soglia di 3, non ho abbassato altro.
+
+**Da fare**: provare dal vivo se all'avvio gara briefing e piano batteria (circa un minuto di parlato al primo giro) danno fastidio.

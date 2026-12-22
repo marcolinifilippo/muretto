@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from muretto.core.types import CarState, RaceState
+from muretto.core.types import CarState, RaceState, SafetyCarStatus
 
 DRY = {"soft", "medium", "hard"}
 
@@ -53,6 +53,48 @@ def _neighbour(state: RaceState, offset: int) -> dict[str, Any] | None:
     }
 
 
+_VERDICTS = {
+    "due": "box now: the compulsory stop is still to make and this is the cheap moment",
+    "worn": "box now: the tyres are worn enough to take the cheap stop",
+    "not_needed": "stay out: no stop is needed",
+    "too_late": "stay out: too close to the flag",
+    "just_stopped": "stay out: the stop was just made",
+    "in_pits": "already in the pits",
+    "unknown": "cannot say: the laps to go are not known",
+}
+
+
+def _verdict_words(state: RaceState, verdict: str) -> str:
+    # The rules call the first laps of the first set "just stopped" too: nobody stopped.
+    if verdict == "just_stopped" and len(state.player.stints) <= 1:
+        return "stay out: the tyres are new, the race has just started"
+    return _VERDICTS.get(verdict, verdict)
+
+
+def stop_now_under_neutralisation(state: RaceState) -> dict[str, Any] | None:
+    """What a stop now costs behind a safety car or a virtual one, and whether the rules
+    would make it; None under green."""
+    try:
+        from muretto.strategy.pitloss import pit_loss_s
+        from muretto.strategy.scadvice import neutralised_stop_advice
+    except ImportError:
+        return None
+    advice = neutralised_stop_advice(state)
+    if advice is None:
+        return None
+    full = advice.status is SafetyCarStatus.FULL
+    track = state.session.track_id
+    return {
+        "flag": "safety car" if full else "virtual safety car",
+        "pit_loss_now_s": round(pit_loss_s(track, advice.status)),
+        "pit_loss_under_green_s": round(pit_loss_s(track)),
+        "pit_loss_is": "an estimate: say 'about' or 'stimo'",
+        "verdict": _verdict_words(state, advice.verdict),
+        "rejoin_position_estimate": advice.rejoin_position,
+        "note": "answer with this cost and verdict: the plan assumes a stop under green",
+    }
+
+
 def compare(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
     """The plan of the rules, the alternative the driver names, and the context of a stop now.
 
@@ -80,8 +122,11 @@ def compare(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
         "car_ahead": _neighbour(state, -1),
         "car_behind": _neighbour(state, 1),
     }
-    loss = pit_loss_s(session.track_id)
+    neutral = stop_now_under_neutralisation(state)
+    loss = pit_loss_s(session.track_id, session.safety_car)
     out["pit_loss_s"] = round(loss, 1)
+    if neutral is not None:
+        out["neutralisation_now"] = neutral
     if session.pit_window_ideal_lap is not None or session.pit_window_latest_lap is not None:
         out["game_pit_window"] = {
             "ideal_lap": session.pit_window_ideal_lap,
@@ -102,6 +147,8 @@ def compare(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
         return out
     best = plans[0]
     out["plan"] = _view(best, lap)
+    # Behind a safety car the seconds between plans, computed for green stops, mislead.
+    lost = neutral is None
     out["wear_limit_pct"] = pitmodel.WEAR_LIMIT_PCT
     wanted = _wanted(args)
     if wanted is None:
@@ -123,7 +170,8 @@ def compare(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
     out["alternative"] = {
         "asked": label,
         "feasible": True,
-        "seconds_lost_vs_plan": round(chosen.time_s - best.time_s, 1),  # 0 = the plan itself
+        # 0 = the plan itself
+        **({"seconds_lost_vs_plan": round(chosen.time_s - best.time_s, 1)} if lost else {}),
         **_view(chosen, lap),
     }
     return out

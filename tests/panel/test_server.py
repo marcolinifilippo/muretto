@@ -275,3 +275,13 @@ async def test_landmarks_marking_is_sent_to_the_run(client):
         await asyncio.sleep(0.1)
     assert "got landmarks on" in panel.runner.tail()
     await client.post("/api/run/stop", headers=H)
+
+
+async def test_progress_page_with_no_laps(client, config_path, tmp_path):
+    folder = tmp_path.as_posix()
+    with config_path.open("a", encoding="utf-8") as config:
+        config.write(f'[coach]\nlibrary_directory = "{folder}/laps"\n')
+        config.write(f'[report]\ndirectory = "{folder}/sessions"\n')
+    body = await (await client.get("/api/progress?track=monza")).json()
+    assert body["tracks"] == [] and body["track"] is None and body["habits"] == []
+    assert body["fix"]["late_throttle"] == "gas prima"

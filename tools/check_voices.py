@@ -28,13 +28,17 @@ def check_system() -> None:
         if not mine:
             continue
         tts = system_voice({lang: mine[0].name})
-        started = time.perf_counter()
-        clip = tts.synthesize(piper.TIMING_PHRASES[lang], lang)
-        took = time.perf_counter() - started
-        assert any(clip.pcm) and clip.duration_s > 1, "no sound in the WAV"
+        tts.voice_for(lang)  # listing the voices happens once, at start-up
+        took = []
+        for _ in range(3):
+            started = time.perf_counter()
+            clip = tts.synthesize(piper.TIMING_PHRASES[lang], lang)
+            took.append(time.perf_counter() - started)
+            assert any(clip.pcm) and clip.duration_s > 1, "no sound in the WAV"
+        times = ", ".join(f"{s:.2f}" for s in took)
         print(
-            f"spoke  {engine:7} {mine[0].name}: {clip.duration_s:.1f} s of audio, {took:.2f} s, "
-            f"{clip.sample_rate_hz} Hz"
+            f"spoke  {engine:7} {mine[0].name}: {clip.duration_s:.1f} s of audio, "
+            f"{clip.sample_rate_hz} Hz, seconds per phrase: {times}"
         )
 
 

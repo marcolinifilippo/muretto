@@ -256,7 +256,7 @@ async def test_the_plan_is_said_once_as_one_talk_after_the_briefing(tmp_path):
         await module.stop()
     assert [e.type for e in spoken] == ["ers.plan.talk"]
     assert spoken[0].priority is Priority.NORMAL
-    assert spoken[0].expires_at - spoken[0].timestamp == pytest.approx(PLAN_VALID_S)
+    assert spoken[0].valid_for_s == PLAN_VALID_S
     assert spoken[0].data["text"].count(".") >= 3  # mode, straights, what to keep
     assert spoken[0].dedupe_key.startswith("landmarks.")
 

@@ -38,6 +38,8 @@ Il codice sta in `src/muretto/progress/`. Agganci minimi in altre aree, ognuno i
 - Scheda "Progressi" nel pannello (scelta della pista e delle condizioni, grafico, 3 curve, abitudini), provata nel browser a larghezza da telefono.
 - Strumento `progress`, frase nel briefing e nel resoconto (al posto dell'elenco delle curve, quando c'è un errore ricorrente).
 - Verificato su una copia dei dati veri: 5 valori ricalcolati leggendo i file grezzi, senza il codice di muretto, coincidono (l'unica differenza è un giro incompleto che muretto scarta).
+- Regressione: sei registrazioni rigiocate con `muretto replay --check` prima e dopo, con le varianti delle frasi a seme fisso: cambia solo il briefing (e di un secondo l'orario di qualche frase successiva), nessun errore. In quelle registrazioni il resoconto non cambia perché nessuna gara ha abbastanza sessioni precedenti; la frase "migliorato / peggio" è provata dai test e su due piste vere con tre gare.
+- Riallineato con `feat/voci` (unita prima): un solo conflitto, nei test del pannello.
 - Test: `uv run pytest tests/progress` (nessun dato, una sola sessione, file rovinati, briefing e resoconto).
 
 **Scelte fatte senza chiedere (le più prudenti)**
@@ -64,4 +66,4 @@ Il codice sta in `src/muretto/progress/`. Agganci minimi in altre aree, ognuno i
 
 **Richieste ad altre aree**
 
-- Nessuna.
+- Area 11: `tests/aids/test_beeps.py::test_three_beeps_play_and_the_last_is_in_time_with_the_delay` è fallito due volte in locale a macchina carica e passa se rilanciato; la CI è verde.

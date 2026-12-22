@@ -72,7 +72,8 @@ def test_best_by_stops():
 
 def test_pit_loss():
     assert pit_loss_s(7) == round(20.93 * 0.85, 2)
-    assert pit_loss_s(7, SafetyCarStatus.FULL) == round(13.26 * 0.85, 2)
-    assert pit_loss_s(7, SafetyCarStatus.VIRTUAL) == round(15.14 * 0.85, 2)
+    # Neutralised: a share of the green loss, estimated from our own recordings.
+    assert pit_loss_s(7, SafetyCarStatus.FULL) == round(20.93 * 0.85 * 0.85, 2)
+    assert pit_loss_s(7, SafetyCarStatus.VIRTUAL) == round(20.93 * 0.85 * 0.75, 2)
     assert pit_loss_s(None) == round(21.5 * 0.85, 2)
     assert pit_loss_s(999) == round(21.5 * 0.85, 2)

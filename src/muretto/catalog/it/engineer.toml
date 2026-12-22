@@ -50,6 +50,9 @@ variants = [
 [briefing.weather]
 variants = ["Meteo: {weather}, pista a {track_temp} gradi."]
 
+[briefing.rain_after]
+variants = ["Pioggia prevista tra {minutes} minuti, dopo la fine: non cambia niente."]
+
 [briefing.rain]
 variants = ["Pioggia prevista tra {minutes} minuti."]
 

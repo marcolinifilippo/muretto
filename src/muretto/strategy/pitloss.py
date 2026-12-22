@@ -6,7 +6,14 @@ engenheiro's ``mapas/curvas.json`` (MIT), which derives them from TracingInsight
 by the game's track id. See THIRD_PARTY_NOTICES.md.
 
 In the game a stop is a little quicker than in real life: engenheiro uses 85% of
-the real value, and so do we until our own races say otherwise.
+the real value, and so do we for a stop under green, which our recordings confirm
+within a few seconds (6 tracks, about 170 stops).
+
+Under a safety car the real-world saving does not happen in the game: in our
+recordings a stop behind the safety car (Miami, 21 stops) still cost 0.88 of a green
+one, and the one virtual safety car stop 0.73, against 0.63 and 0.72 in real life.
+So the neutralised values are an ESTIMATE, on the careful side: a fixed share of the
+green loss of the track.
 """
 
 from __future__ import annotations
@@ -42,16 +49,17 @@ REAL_PIT_LOSS_S: dict[int, tuple[float, float, float]] = {
 }
 DEFAULT_REAL_PIT_LOSS_S = (21.5, 13.5, 14.5)  # a track not in the table
 GAME_FACTOR = 0.85
+# Share of the green loss a stop still costs, from our recordings (see above).
+SAFETY_CAR_SHARE = 0.85
+VIRTUAL_SAFETY_CAR_SHARE = 0.75
 
 
 def pit_loss_s(track_id: int | None, safety_car: SafetyCarStatus | None = None) -> float:
     """Seconds a stop costs in the game, on this track, under this flag."""
     known = REAL_PIT_LOSS_S.get(track_id) if track_id is not None else None
-    green, sc, vsc = known or DEFAULT_REAL_PIT_LOSS_S
+    green = (known or DEFAULT_REAL_PIT_LOSS_S)[0] * GAME_FACTOR
     if safety_car is SafetyCarStatus.FULL:
-        real = sc
+        green *= SAFETY_CAR_SHARE
     elif safety_car is SafetyCarStatus.VIRTUAL:
-        real = vsc
-    else:
-        real = green
-    return round(real * GAME_FACTOR, 2)
+        green *= VIRTUAL_SAFETY_CAR_SHARE
+    return round(green, 2)

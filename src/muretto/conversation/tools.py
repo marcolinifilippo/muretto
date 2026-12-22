@@ -559,7 +559,14 @@ def _weather(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
         if sample.minutes_ahead > 0 and (wet or (sample.rain_probability_pct or 0) >= 50):
             first = sample.minutes_ahead
             break
+    from muretto.strategy.rules.common import minutes_left, rain_after_the_end
+
+    left = minutes_left(s, state.player)
+    after = first is not None and rain_after_the_end(s, state.player, first)
     return {
+        "minutes_left_estimate": None if left is None else round(left),
+        "rain_arrives_after_the_finish": after,
+        **({"say": "the rain comes after the end: say it changes nothing"} if after else {}),
         "now": getattr(s.weather_now, "value", None),
         "track_temp_c": s.track_temp_c,
         "air_temp_c": s.air_temp_c,

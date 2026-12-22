@@ -16,6 +16,7 @@ from typing import Any
 from muretto.core.catalog import Catalog, CatalogError
 from muretto.core.types import CarState, RaceState, SessionType, Stint, Weather
 from muretto.engineer.losses import CornerLoss
+from muretto.strategy.rules.common import rain_after_the_end
 from muretto.strategy.rules.pace import lap_time_text
 
 # The radio speaks at about two and a half words a second: 20 s and 30 s.
@@ -153,8 +154,12 @@ def briefing(
         }
     rain = first_rain_minutes(state)
     if rain is not None:
-        pieces.append(Piece("briefing.rain", {"minutes": rain}))
+        after = rain_after_the_end(session, player, rain)
+        kind = "briefing.rain_after" if after else "briefing.rain"
+        pieces.append(Piece(kind, {"minutes": rain}))
         facts["first_rain_in_minutes"] = rain
+        if after:
+            facts["rain_arrives_after_the_finish"] = True
     text, kept, dropped = compose(pieces, catalog, lang, max_words)
     return Talk(text, tuple(kept), tuple(dropped), facts)
 

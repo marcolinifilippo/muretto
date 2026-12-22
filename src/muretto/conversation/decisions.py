@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from muretto.core.types import CarState, RaceState
+from muretto.core.types import CarState, RaceState, SafetyCarStatus
 
 DRY = {"soft", "medium", "hard"}
 
@@ -53,6 +53,41 @@ def _neighbour(state: RaceState, offset: int) -> dict[str, Any] | None:
     }
 
 
+_VERDICTS = {
+    "due": "box now: the compulsory stop is still to make and this is the cheap moment",
+    "worn": "box now: the tyres are worn enough to take the cheap stop",
+    "not_needed": "stay out: no stop is needed",
+    "too_late": "stay out: too close to the flag",
+    "just_stopped": "stay out: the stop was just made",
+    "in_pits": "already in the pits",
+    "unknown": "cannot say: the laps to go are not known",
+}
+
+
+def stop_now_under_neutralisation(state: RaceState) -> dict[str, Any] | None:
+    """What a stop now costs behind a safety car or a virtual one, and whether the rules
+    would make it; None under green."""
+    try:
+        from muretto.strategy.pitloss import pit_loss_s
+        from muretto.strategy.scadvice import neutralised_stop_advice
+    except ImportError:
+        return None
+    advice = neutralised_stop_advice(state)
+    if advice is None:
+        return None
+    full = advice.status is SafetyCarStatus.FULL
+    track = state.session.track_id
+    return {
+        "flag": "safety car" if full else "virtual safety car",
+        "pit_loss_now_s": round(pit_loss_s(track, advice.status)),
+        "pit_loss_under_green_s": round(pit_loss_s(track)),
+        "pit_loss_is": "an estimate: say 'about' or 'stimo'",
+        "verdict": _VERDICTS.get(advice.verdict, advice.verdict),
+        "rejoin_position_estimate": advice.rejoin_position,
+        "note": "the plan and the seconds of the alternatives assume a stop under green",
+    }
+
+
 def compare(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
     """The plan of the rules, the alternative the driver names, and the context of a stop now.
 
@@ -80,8 +115,11 @@ def compare(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
         "car_ahead": _neighbour(state, -1),
         "car_behind": _neighbour(state, 1),
     }
-    loss = pit_loss_s(session.track_id)
+    neutral = stop_now_under_neutralisation(state)
+    loss = pit_loss_s(session.track_id, session.safety_car)
     out["pit_loss_s"] = round(loss, 1)
+    if neutral is not None:
+        out["neutralisation_now"] = neutral
     if session.pit_window_ideal_lap is not None or session.pit_window_latest_lap is not None:
         out["game_pit_window"] = {
             "ideal_lap": session.pit_window_ideal_lap,

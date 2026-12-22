@@ -162,6 +162,10 @@ Preparata in autonomia su richiesta di Filippo. Contiene la fase D degli aiuti (
 
 Scelta della voce dal pannello con anteprima e velocità, voci OneCore su Windows, voci neurali Piper facoltative scaricate su richiesta (programma GPL separato, mai dentro muretto). Dettagli nel Registro dell'area 3.
 
+## Release 1.3.0 (22 dicembre 2026)
+
+I progressi del pilota (area 14): storico per pista, errori ricorrenti, scheda "Progressi", tre domande a voce, una frase nel briefing e nel resoconto. Non ancora provata dal vivo.
+
 ## 8. Idee per dopo
 
 - Confronto tra le sessioni dei due piloti scambiandosi i file.

@@ -2,7 +2,7 @@
 
 **Obiettivo**: dire al pilota se sta migliorando, su quali curve lavorare e quali errori ripete, usando solo quello che muretto ha già salvato (`laps/` e le sessioni registrate).
 
-Richiesta di Filippo del 22 dicembre 2026, da fare in autonomia. Ramo `area/14-progressi`. Niente release: esce con la prossima.
+Richiesta di Filippo del 22 dicembre 2026, da fare in autonomia. Ramo `area/14-progressi`. Uscita con la 1.3.0.
 
 **Dipende da**: aree 3 (radio), 4 (strumenti), 6 (formato delle sessioni), 9 (libreria dei giri, mappa delle curve, regole delle cause), 10 (pannello), 12 (briefing e resoconto).
 
@@ -67,3 +67,5 @@ Il codice sta in `src/muretto/progress/`. Agganci minimi in altre aree, ognuno i
 **Richieste ad altre aree**
 
 - Area 11: `tests/aids/test_beeps.py::test_three_beeps_play_and_the_last_is_in_time_with_the_delay` è fallito due volte in locale a macchina carica e passa se rilanciato; la CI è verde.
+
+**Release**: il 22 dicembre 2026 Filippo ha chiesto di pubblicarla subito, come 1.3.0.

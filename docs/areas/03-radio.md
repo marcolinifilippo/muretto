@@ -120,3 +120,22 @@ Verifica: `uv run pytest tests/radio tests/panel`, `uv run python tools/check_vo
 
 - Ascoltare le voci su un Windows vero (OneCore, Cosimo, Piper) e la velocità a orecchio.
 - Su macOS la voce inglese predefinita è la prima dell'elenco ("Albert", scherzosa): comportamento di prima, da decidere.
+
+## Aggiornamento del 22 dicembre 2026 (numeri letti dalla voce, 1.3.1)
+
+**Fatto**
+
+- `radio/spoken.py`: `speak_numbers(testo, lingua)` scrive i numeri in parole (it, en) subito prima della sintesi, per Piper, voci Windows e Mac. `SpokenSpeech` sta fuori dalla cache (`build_speech`), quindi la cache usa il testo parlato. Log, `radio.jsonl`, report e pannello tengono il testo originale.
+- Tempi sul giro cifra per cifra ("uno e venti, quattro zero sette"), distacchi sotto il secondo in decimi, centesimi, millesimi senza "secondi", il resto con "virgola"; percentuali, `MJ`, `P12`, ordinali, intervalli.
+- Restano in cifre, di proposito: curve con lettera ("4b"), intervalli di curve ("alla 14-15"), mescole ("C3"), cifre dentro i nomi ("Felix1907").
+- Verifica: `uv run pytest tests/radio/test_spoken.py` (con `MURETTO_SESSIONS=<cartella>` prova anche le frasi registrate) e `uv run python tools/check_voices.py --piper --config config.toml` (voci vere e riascolto con Whisper). Sul Mac: 9 frasi su 10 con gli stessi numeri, con Alice e con Piper Paola; l'unica diversa è la parola "megajoule" trascritta male.
+
+**Scelte fatte senza chiedere**
+
+- Un intervallo che non è di curve si legge "sette, dodici", "tra i giri sette e dodici" o "i giri sette a dodici".
+- "1 giri" si legge "un giro"; "alla 8" si legge "all'otto".
+
+**Da fare / non provato**
+
+- Ascoltare in gara se le frasi con molti numeri suonano naturali.
+- Il riascolto in CI è saltato: il repository non ha il segreto `MURETTO_GROQ_KEY`.

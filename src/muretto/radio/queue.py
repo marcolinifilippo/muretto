@@ -22,7 +22,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 
-from muretto.core.types import Priority, RadioMessage
+from muretto.core.types import MessageSource, Priority, RadioMessage
 
 from .config import VERBOSITY_LEVELS, RadioConfig
 
@@ -43,13 +43,14 @@ class QueuedMessage:
     created_at: float  # when the fact was true; valid_for_s counts from here
     seq: int  # arrival order, to keep FIFO within a priority
     kind: str = ""  # the event type, for the session's counts
+    rank: int = 0  # among messages of the same priority, the lower is said first
 
     @property
     def expires_at(self) -> float:
         return self.created_at + self.message.valid_for_s
 
     def sort_key(self) -> tuple[int, int]:
-        return (int(self.message.priority), self.seq)
+        return (int(self.message.priority), self.rank, self.seq)
 
 
 class MessageQueue:
@@ -67,6 +68,7 @@ class MessageQueue:
         self._waiting: list[QueuedMessage] = []
         self._current: QueuedMessage | None = None
         self._last_said: dict[str, float] = {}  # dedupe key -> when it started playing
+        self._last_text: dict[str, tuple[float, int]] = {}  # sentence -> when, which message
         self._seq = itertools.count()
 
     @property
@@ -83,6 +85,8 @@ class MessageQueue:
         dedupe_key: str | None = None,
         created_at: float | None = None,
         kind: str = "",
+        rank: int = 0,
+        limit: Priority | None = None,
     ) -> PushResult:
         """Add a message. Without a ``dedupe_key`` the text itself is the key."""
         now = self._clock()
@@ -93,12 +97,14 @@ class MessageQueue:
             created_at=now if created_at is None else created_at,
             seq=next(self._seq),
             kind=kind,
+            rank=rank,
         )
-        if message.priority > VERBOSITY_LEVELS[self.verbosity]:
+        least = VERBOSITY_LEVELS[self.verbosity] if limit is None else limit
+        if message.priority > least:
             return PushResult.FILTERED
         if self.is_expired(item, now):
             return PushResult.EXPIRED
-        if self._said_recently(key, now):
+        if self._said_recently(key, now) or self._text_said_recently(item, now):
             return PushResult.DUPLICATE
 
         result = PushResult.QUEUED
@@ -122,11 +128,13 @@ class MessageQueue:
         for item in [item for item in self._waiting if self.is_expired(item, now)]:
             self._waiting.remove(item)
             self._dropped(item, "expired")
-        if not self._waiting:
-            return None
-        best = min(self._waiting, key=QueuedMessage.sort_key)
-        self._waiting.remove(best)
-        return best
+        while self._waiting:
+            best = min(self._waiting, key=QueuedMessage.sort_key)
+            self._waiting.remove(best)
+            if not self._text_said_recently(best, now):
+                return best
+            self._dropped(best, "duplicate")
+        return None
 
     def peek_priority(self) -> Priority | None:
         """Priority of the most urgent valid message waiting, or ``None``."""
@@ -144,7 +152,9 @@ class MessageQueue:
     def start(self, item: QueuedMessage) -> None:
         """Mark ``item`` as being spoken from now."""
         self._current = item
-        self._last_said[item.dedupe_key] = self._clock()
+        now = self._clock()
+        self._last_said[item.dedupe_key] = now
+        self._last_text[item.message.text] = (now, item.seq)
 
     def finish(self) -> QueuedMessage | None:
         """Playback ended or was cut off. An interrupted message is not resumed."""
@@ -168,9 +178,24 @@ class MessageQueue:
         said = self._last_said.get(key)
         return said is not None and now - said < self._config.repeat_window_s
 
+    def _text_said_recently(self, item: QueuedMessage, now: float) -> bool:
+        """The same sentence, from the rules, under another key. Not the message itself
+        coming back after a beep cut it, nor what the driver asked for."""
+        if item.message.source is not MessageSource.RULE:
+            return False
+        said = self._last_text.get(item.message.text)
+        return (
+            said is not None
+            and said[1] != item.seq
+            and now - said[0] < self._config.repeat_window_s
+        )
+
     def _trim(self) -> None:
         while len(self._waiting) > self._config.max_queued:
             # Least urgent first, then oldest among those.
-            victim = max(self._waiting, key=lambda item: (int(item.message.priority), -item.seq))
+            victim = max(
+                self._waiting,
+                key=lambda item: (int(item.message.priority), item.rank, -item.seq),
+            )
             self._waiting.remove(victim)
             self._dropped(victim, "trimmed")

@@ -190,18 +190,25 @@ def test_the_plan_tool_says_why_there_is_none(monkeypatch):
 
 import asyncio  # noqa: E402
 
-from muretto.aids.module import AidsModule  # noqa: E402
+from muretto.aids.module import (  # noqa: E402
+    PLAN_AFTER_S,
+    PLAN_VALID_S,
+    RIVAL_EVERY_LAPS,
+    AidsModule,
+)
 from muretto.app import AppContext  # noqa: E402
 from muretto.core.bus import ENGINEER_EVENT, STATE_UPDATED, EventBus  # noqa: E402
 from muretto.core.catalog import Catalog  # noqa: E402
 from muretto.core.config import Config  # noqa: E402
-from muretto.core.types import SessionType  # noqa: E402
+from muretto.core.types import Priority, SafetyCarStatus, SessionType  # noqa: E402
 
 
-def module_with_plan(tmp_path, **aids):
+def module_with_plan(tmp_path, catalog=None, **aids):
     bus = EventBus()
     raw = {"aids": aids, "coach": {"library_directory": str(tmp_path)}}
-    module = AidsModule(AppContext(config=Config(path=None, raw=raw), bus=bus, catalog=Catalog({})))
+    module = AidsModule(
+        AppContext(config=Config(path=None, raw=raw), bus=bus, catalog=catalog or Catalog({}))
+    )
     module._energy_plan = ers.make_plan(laps(), corner_map(), ers.RACE)
     spoken = []
     bus.subscribe(ENGINEER_EVENT, spoken.append)
@@ -231,15 +238,27 @@ async def feed(module, bus, *states):
         await module.stop()
 
 
-async def test_the_plan_is_said_once_with_one_line_per_straight(tmp_path):
-    module, bus, spoken = module_with_plan(tmp_path)
+async def test_the_plan_is_said_once_as_one_talk_after_the_briefing(tmp_path):
+    module, bus, spoken = module_with_plan(tmp_path, catalog=Catalog.load())
+    now = [100.0]
+    module._clock = lambda: now[0]
     module._session_uid = 9
-    await feed(module, bus, race_state(), race_state(), race_state())
-    kinds = [e.type for e in spoken]
-    assert kinds[0] == "ers.plan.race"
-    assert kinds.count("ers.plan.race") == 1
-    assert "ers.plan.main" in kinds and "ers.plan.defend" in kinds
-    assert all(e.dedupe_key.startswith("landmarks.") for e in spoken)  # one counter for all calls
+    await module.start()
+    try:
+        await bus.publish(STATE_UPDATED, race_state())
+        await asyncio.sleep(0.02)
+        assert spoken == []  # the briefing goes first
+        now[0] += PLAN_AFTER_S
+        for _ in range(3):
+            await bus.publish(STATE_UPDATED, race_state())
+        await asyncio.sleep(0.02)
+    finally:
+        await module.stop()
+    assert [e.type for e in spoken] == ["ers.plan.talk"]
+    assert spoken[0].priority is Priority.NORMAL
+    assert spoken[0].expires_at - spoken[0].timestamp == pytest.approx(PLAN_VALID_S)
+    assert spoken[0].data["text"].count(".") >= 3  # mode, straights, what to keep
+    assert spoken[0].dedupe_key.startswith("landmarks.")
 
 
 async def test_the_plan_is_not_said_where_the_aid_is_off(tmp_path):
@@ -274,17 +293,47 @@ async def test_a_rival_with_much_more_battery_is_told_once_until_the_lead_is_gon
     module._session_uid = 9
     module._plan_told = True
     far = 2000.0  # nowhere near a straight with a plan
+
+    def lap(number, behind):
+        state = race_state(mine=40.0, distance=far, behind=behind)
+        return dataclasses.replace(
+            state, player=dataclasses.replace(state.player, current_lap=number)
+        )
+
     await feed(
         module,
         bus,
-        race_state(mine=40.0, distance=far, behind=80.0),
-        race_state(mine=40.0, distance=far, behind=82.0),  # still ahead of me: no second call
-        race_state(mine=40.0, distance=far, behind=44.0),  # lead gone: armed again
-        race_state(mine=40.0, distance=far, behind=75.0),
+        lap(3, 80.0),
+        lap(3, 82.0),  # still ahead of me: no second call
+        lap(3, 44.0),  # lead gone: armed again
+        lap(4, 75.0),  # too soon after the last word about a battery
+        lap(3 + RIVAL_EVERY_LAPS, 75.0),
     )
     calls = [e for e in spoken if e.type == "ers.rival_more_battery.behind"]
     assert len(calls) == 2
     assert calls[0].data["diff_pct"] == 40
+
+
+@pytest.mark.parametrize("state_change", ["safety_car", "first_lap", "last_lap"])
+async def test_no_battery_reminder_behind_a_safety_car_or_on_the_first_and_last_lap(
+    tmp_path, state_change
+):
+    module, bus, spoken = module_with_plan(tmp_path)
+    module._session_uid = 9
+    module._plan_told = True
+    spend = module._energy_plan.spends[0]
+    state = race_state(mine=spend.start_pct - 30.0, distance=spend.start_m - 100.0)
+    if state_change == "safety_car":
+        session = dataclasses.replace(state.session, safety_car=SafetyCarStatus.VIRTUAL)
+        state = dataclasses.replace(state, session=session)
+    else:
+        session = dataclasses.replace(state.session, total_laps=20)
+        player = dataclasses.replace(
+            state.player, current_lap=1 if state_change == "first_lap" else 20
+        )
+        state = dataclasses.replace(state, session=session, player=player)
+    await feed(module, bus, state)
+    assert spoken == []
 
 
 @pytest.mark.parametrize("lang", ["it", "en"])
@@ -293,6 +342,7 @@ def test_every_battery_phrase_renders_with_the_data_the_module_gives(lang):
     data = {
         "ers.plan.qualifying": {},
         "ers.plan.race": {},
+        "ers.plan.talk": {"text": "Piano."},
         "ers.plan.main": {"until_pct": 25},
         "ers.plan.spend": {"corner": "6", "until_pct": 40},
         "ers.plan.recover": {"first": "11", "last": "13"},

@@ -828,14 +828,13 @@ def advice(
     racing = session_type is SessionType.RACE
     if racing and not speak_in_race:
         return None
-    priority = Priority.LOW if racing else Priority.NORMAL
     mistake = next((f for f in summary.findings if f.kind == MISTAKE), None)
     if mistake is not None and "impact_kph" in mistake.data:
         if mistake.loss_s is None or mistake.loss_s < min_loss_s:
             return None
         return EngineerEvent(
             type=mistake_type(mistake),
-            priority=priority,
+            priority=Priority.NORMAL,
             timestamp=time.time() if now is None else now,
             valid_for_s=ADVICE_VALID_S,
             dedupe_key=f"coach.lap.{summary.session_uid}.{summary.lap}",
@@ -852,7 +851,7 @@ def advice(
         data["cause"] = worst.cause
     return EngineerEvent(
         type=LOSS_TYPE if worst.cause else LOSS_TIME_TYPE,
-        priority=Priority.LOW if racing else Priority.NORMAL,
+        priority=Priority.NORMAL,
         timestamp=time.time() if now is None else now,
         valid_for_s=ADVICE_VALID_S,
         dedupe_key=f"coach.lap.{summary.session_uid}.{summary.lap}",

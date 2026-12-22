@@ -204,7 +204,7 @@ class EngineerModule:
     async def _say(self, kind: str, text: str, valid_s: float, state: RaceState, key: str) -> None:
         event = EngineerEvent(
             type=kind,
-            priority=Priority.LOW,
+            priority=Priority.NORMAL,
             timestamp=self._clock(),
             valid_for_s=valid_s,
             dedupe_key=key,

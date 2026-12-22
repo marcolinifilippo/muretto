@@ -354,6 +354,7 @@ function render(s) {
   const box = document.querySelector("#logbox");
   if (box && atEnd) box.scrollTop = box.scrollHeight;
 }
+const RADIO_LEVELS = { essential: "solo l'essenziale", normal: "normale", full: "tutto" };
 const COLUMN_NAMES = { time_trial: "prova a tempo", qualifying: "qualifica", race: "gara" };
 const DISCORD_STATES = {
   ready: ["Discord", "ok", "La voce dell'ingegnere esce su Discord."],
@@ -364,6 +365,14 @@ const DISCORD_STATES = {
 function voiceStatus(s, running) {
   const cards = [];
   const voice = s.voice || {};
+  if (running && voice.radio) {
+    const r = voice.radio;
+    cards.push(el("div", { class: "card" }, el("h2", {}, "Radio"),
+      el("div", { class: "row" },
+        el("span", { class: "pill " + (r.muted ? "bad" : r.verbosity === "essential" ? "warn" : "ok") },
+          r.muted ? "In silenzio" : "Livello: " + (RADIO_LEVELS[r.verbosity] || r.verbosity)),
+        el("span", { class: "dim" }, "Torna al livello delle impostazioni a ogni nuova sessione."))));
+  }
   if (running && voice.discord) {
     const [label, cls, text] = DISCORD_STATES[voice.discord.state] || [voice.discord.state, "off", ""];
     cards.push(el("div", { class: "card" }, el("h2", {}, "Uscita della voce"),

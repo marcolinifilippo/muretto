@@ -69,6 +69,17 @@ CONTROL_VALID_S = 10.0
 # Bus messages from the driver's conversation: each gets its own dedupe key.
 ANSWER_KEY = "radio.answer"
 VERBOSITY_ORDER = tuple(VERBOSITY_LEVELS)  # essential, normal, full
+# Said after strategy and gaps of the same priority: driving advice and the battery.
+LATER_KINDS = ("coach.", "ers.")
+
+_active: RadioModule | None = None
+
+
+def status() -> dict[str, object] | None:
+    """How much the radio says right now, for the panel. None if it is not running."""
+    if _active is None:
+        return None
+    return {"verbosity": _active.verbosity, "muted": _active.muted}
 
 
 class RadioModule:
@@ -97,6 +108,7 @@ class RadioModule:
         self._summary_at: float | None = None  # when the last session ended, until it is logged
         self._clock = clock
         self.queue = MessageQueue(config, clock, self._on_dropped)
+        self._configured_verbosity = config.verbosity
         self.gate = TalkGate(config, clock)
         self._tts = tts
         self._output = output
@@ -109,6 +121,8 @@ class RadioModule:
         self._task: asyncio.Task[None] | None = None
 
     async def start(self) -> None:
+        global _active
+        _active = self
         handlers = {
             ENGINEER_EVENT: self.on_engineer_event,
             GAME_EVENT: self.on_game_event,
@@ -138,6 +152,9 @@ class RadioModule:
         self._task = asyncio.create_task(self._run(), name="radio")
 
     async def stop(self) -> None:
+        global _active
+        if _active is self:
+            _active = None
         unregister_beep_output(self.play_beep)
         for unsubscribe in self._unsubscribe:
             unsubscribe()
@@ -189,8 +206,18 @@ class RadioModule:
             source=MessageSource.RULE,
             interrupts=event.priority is Priority.CRITICAL,
         )
+        # A level chosen for the aid counts over the verbosity of the configuration, not
+        # over the driver asking for less during the session.
+        asked_less = VERBOSITY_ORDER.index(self.verbosity) < VERBOSITY_ORDER.index(
+            self._configured_verbosity
+        )
         self._push(
-            message, kind=event.type, dedupe_key=event.dedupe_key, created_at=event.timestamp
+            message,
+            kind=event.type,
+            dedupe_key=event.dedupe_key,
+            created_at=event.timestamp,
+            rank=1 if event.type.startswith(LATER_KINDS) else 0,
+            limit=None if asked_less else active_policy().limit(event),
         )
 
     def on_radio_message(self, message: RadioMessage) -> None:
@@ -202,7 +229,10 @@ class RadioModule:
         self._push(message, kind="answer", dedupe_key=f"{ANSWER_KEY}.{self._answers}")
 
     def on_session_started(self, _: object = None) -> None:
+        """A new session starts as configured: what the driver asked in the last one ends."""
         self._log_summary()  # of the session before, if it was not logged yet
+        self.queue.verbosity = self._configured_verbosity
+        self.muted = False
 
     def on_radio_control(self, command: str) -> None:
         actions = {

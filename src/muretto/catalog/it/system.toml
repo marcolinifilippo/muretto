@@ -11,13 +11,13 @@ variants = [
 variants = ["Niente da ripetere per ora.", "Non ti ho ancora detto niente."]
 
 [system.radio_muted]
-variants = ["Ricevuto, silenzio radio. Ti chiamo solo per le cose critiche."]
+variants = ["Ricevuto, silenzio radio. Ti chiamo solo per le cose critiche. Per riattivarmi dimmi: puoi parlare."]
 
 [system.radio_unmuted]
 variants = ["Radio di nuovo attiva.", "Eccomi, radio attiva."]
 
 [system.verbosity_essential]
-variants = ["Ricevuto, ti dico solo l'essenziale."]
+variants = ["Ricevuto, ti dico solo l'essenziale. Per tornare come prima dimmi: parla di più."]
 
 [system.verbosity_normal]
 variants = ["Ricevuto, torno alle chiamate normali."]

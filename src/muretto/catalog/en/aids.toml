@@ -74,3 +74,7 @@ variants = ["{driver} behind you has {diff_pct} percent more battery."]
 
 [ers.rival_more_battery.ahead]
 variants = ["{driver} ahead has {diff_pct} percent more battery."]
+
+# The whole plan as one talk (the lines above, put together by the code).
+[ers.plan.talk]
+variants = ["{text}"]

@@ -203,9 +203,9 @@ async def status(request: web.Request) -> web.Response:
             telemetry["receiving"] = age <= TELEMETRY_STALE_S
         telemetry["session_type"] = info.get("session_type")
         telemetry["track"] = info.get("track")
-    voice: dict[str, Any] = {"discord": None, "beeps": None}
+    voice: dict[str, Any] = {"discord": None, "beeps": None, "radio": None}
     if run["state"] == RUNNING and info.get("pid") == run["pid"]:
-        voice = {"discord": info.get("discord"), "beeps": info.get("beeps")}
+        voice = {name: info.get(name) for name in voice}
     if run["state"] != RUNNING and config is not None:
         loop = asyncio.get_running_loop()
         free = await loop.run_in_executor(

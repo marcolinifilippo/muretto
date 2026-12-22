@@ -193,7 +193,7 @@ async def test_voice_status_buttons_and_stdin_commands(client):
     echo = "import sys\nfor line in sys.stdin: print('got', line.strip(), flush=True)"
     panel.runner = RunManager([sys.executable, "-c", echo], stop_timeout_s=3)
     idle = await (await client.get("/api/status")).json()
-    assert idle["voice"] == {"discord": None, "beeps": None}
+    assert idle["voice"] == {"discord": None, "beeps": None, "radio": None}
     for path in ("/api/aids/test", "/api/discord/retry"):
         assert (await (await client.post(path, headers=H)).json())["done"] is False
         assert (await client.post(path)).status == 403
@@ -208,9 +208,11 @@ async def test_voice_status_buttons_and_stdin_commands(client):
     assert "got beep test" in panel.runner.tail() and "got discord retry" in panel.runner.tail()
     discord = {"mode": "local", "state": "gave_up", "rejoins": 2}
     beeps = {"on": {"race": False}, "column": "race", "calibrating": False, "has_output": True}
-    panel.status_path.write_text(json.dumps({"pid": pid, "discord": discord, "beeps": beeps}))
+    radio = {"verbosity": "essential", "muted": False}
+    sent = {"pid": pid, "discord": discord, "beeps": beeps, "radio": radio}
+    panel.status_path.write_text(json.dumps(sent))
     voice = (await (await client.get("/api/status")).json())["voice"]
-    assert voice == {"discord": discord, "beeps": beeps}
+    assert voice == {"discord": discord, "beeps": beeps, "radio": radio}
     await panel.runner.stop()
 
 

@@ -196,12 +196,14 @@ class ChainClient:
                 }
             )
             done: set[tuple[str, str]] = set()
+            refused = False
             for call in started.calls:
                 if (call.name, call.arguments) in done:  # the same call twice in one round
                     result = {"done": "already"}
                 else:
                     done.add((call.name, call.arguments))
                     result = self._run(run_tool, call)
+                    refused = refused or (isinstance(result, dict) and "error" in result)
                 self.last_tools.append(call.name)
                 history.append(
                     {
@@ -211,7 +213,7 @@ class ChainClient:
                     }
                 )
             rounds += 1
-            if all(call.name in SILENT_TOOLS for call in started.calls):
+            if not refused and all(call.name in SILENT_TOOLS for call in started.calls):
                 return iter(())
         raise _Skip("too many tool rounds")
 

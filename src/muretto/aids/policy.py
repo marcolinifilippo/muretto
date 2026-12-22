@@ -43,6 +43,12 @@ class AidsPolicy:
         self.config = config or AidsConfig()
         self.session_type: SessionType | None = None
 
+    def limit(self, event: EngineerEvent) -> Priority | None:
+        """The least urgent priority said for this event when its aid has a level of its
+        own, which then counts instead of ``[radio] verbosity``; None to follow the radio."""
+        level = self.config.level(kind_of(event.type), column_of(self.session_type))
+        return VERBOSITY_LEVELS.get(level)
+
     def allows(self, event: EngineerEvent) -> bool:
         """False if the aid is off for this session, or the event is below its level."""
         if event.priority is Priority.CRITICAL:

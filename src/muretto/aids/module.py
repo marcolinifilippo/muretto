@@ -20,6 +20,7 @@ from muretto.core.bus import (
     SESSION_STARTED,
     STATE_UPDATED,
 )
+from muretto.core.catalog import CatalogError
 from muretto.core.config import ConfigError, load_config
 from muretto.core.interfaces import AudioClip
 from muretto.core.types import (
@@ -30,8 +31,10 @@ from muretto.core.types import (
     PitStatus,
     Priority,
     RaceState,
+    SafetyCarStatus,
     SessionInfo,
 )
+from muretto.strategy.rules.common import display_name, laps_to_go
 
 from . import ers
 from .beeps import LATE_S, Beep, BeepPlanner, Sample, count_beep, point_beep
@@ -49,6 +52,12 @@ STALE_S = 0.6  # a position older than this says nothing about where the car is 
 TICK_S = 0.1  # the beep task looks at its plan at least this often
 FIRED_KEEP_S = 30.0
 CALIBRATION_POINT = "line"
+# The battery plan comes this long after the first state of a session: after the briefing.
+PLAN_AFTER_S = 12.0
+PLAN_VALID_S = 90.0
+PLAN_MAX_SPENDS = 2  # straights named in the talk: the rest is there on request
+REMIND_EVERY_LAPS = 4  # at most one battery reminder in this many laps
+RIVAL_EVERY_LAPS = 3  # and at most one word about a rival's battery
 
 _active: AidsPolicy | None = None
 _reload: Callable[[], None] | None = None
@@ -200,6 +209,9 @@ class AidsModule:
         self._energy_plan: ers.EnergyPlan | None = None
         self._plan_corners = None
         self._plan_told = False
+        self._first_state_at: float | None = None
+        self._reminded_lap: int | None = None
+        self._rival_lap: int | None = None
         self._lead_armed = {"ahead": True, "behind": True}
         self._remind_armed: dict[float, bool] = {}
 
@@ -341,6 +353,7 @@ class AidsModule:
         self._brake_map = None
         self._marking = None
         self._energy_plan, self._plan_corners, self._plan_told = None, None, False
+        self._first_state_at = self._reminded_lap = self._rival_lap = None
         self._remind_armed = {}
         self._plan = []
         self._fired.clear()
@@ -456,9 +469,21 @@ class AidsModule:
         column = self._column
         if self.policy.config.level("ers", column) == "off":
             return
-        if not self._plan_told and self._energy_plan is not None and column != "time_trial":
+        now = self._clock()
+        if self._first_state_at is None:
+            self._first_state_at = now
+        if (
+            not self._plan_told
+            and self._energy_plan is not None
+            and column != "time_trial"
+            and now - self._first_state_at >= PLAN_AFTER_S
+        ):
             self._plan_told = True
             self._tell_plan(self._energy_plan)
+            self._reminded_lap = state.player.current_lap  # no reminder on top of the plan
+        # Behind a safety car the battery fills up by itself: nothing to say about it.
+        if state.session.safety_car in (SafetyCarStatus.FULL, SafetyCarStatus.VIRTUAL):
+            return
         self._remind(state)
         self._rival(state)
 
@@ -471,18 +496,32 @@ class AidsModule:
                     self._lead_armed[side] = True
             return
         car, side, lead = found
-        if not self._lead_armed[side]:
+        lap = state.player.current_lap
+        if not self._lead_armed[side] or _too_soon(self._rival_lap, lap, RIVAL_EVERY_LAPS):
+            return
+        name = display_name(state, car)
+        if name is None:
             return
         self._lead_armed[side] = False
+        self._rival_lap = lap
         self._tell(
             f"ers.rival_more_battery.{side}",
-            {"driver": car.driver_name or "?", "diff_pct": round(lead)},
+            {"driver": name, "diff_pct": round(lead)},
             Priority.NORMAL,
         )
 
     def _remind(self, state: RaceState) -> None:
         plan, player = self._energy_plan, state.player
         if plan is None or player.lap_distance_m is None or player.ers_store_pct is None:
+            return
+        if not self._plan_told:
+            return  # "the plan says" means nothing before the plan has been said
+        # A race only: a flying lap empties the battery by design. Not on the first lap,
+        # not on the last (spend it all), and not every other corner.
+        lap, left = player.current_lap, laps_to_go(state.session, player)
+        if self._column != "race" or lap is None or lap < 2 or left is None or left < 2:
+            return
+        if _too_soon(self._reminded_lap, lap, REMIND_EVERY_LAPS):
             return
         length = plan.track_length_m
         for spend in plan.spends:
@@ -494,6 +533,7 @@ class AidsModule:
                 continue
             if player.ers_store_pct < spend.start_pct - ers.REMIND_BELOW_PCT:
                 self._remind_armed[spend.start_m] = False
+                self._reminded_lap = lap
                 data: dict[str, object] = {
                     "corner": spend.corner.label,
                     "planned_pct": spend.start_pct,
@@ -502,7 +542,8 @@ class AidsModule:
                 key = shape_key(spend.corner)
                 if key:
                     data["corner_shape"] = key
-                self._tell("ers.reminder", data, Priority.HIGH)
+                self._tell("ers.reminder", data, Priority.NORMAL)
+                return
 
     def _start_plan(self, session: SessionInfo) -> None:
         if self._plan_task is not None:
@@ -540,27 +581,46 @@ class AidsModule:
         return ers.plan_from_library(library, track, mode)
 
     def _tell_plan(self, plan: ers.EnergyPlan) -> None:
-        """The plan, said once: a line for the mode, one for each straight, the recovery."""
-        self._tell(f"ers.plan.{plan.mode}", {}, Priority.NORMAL)
-        for spend in plan.spends:
+        """The plan, said once and as one talk: the mode, the main straights, the recovery."""
+        lines = [(f"ers.plan.{plan.mode}", {})]
+        spends = sorted(plan.spends, key=lambda s: not s.main)[:PLAN_MAX_SPENDS]
+        for spend in spends:
             data: dict[str, object] = {"until_pct": spend.until_pct}
             if spend.main:
-                self._tell("ers.plan.main", data, Priority.NORMAL)
+                lines.append(("ers.plan.main", data))
                 continue
             data["corner"] = spend.corner.label
             key = shape_key(spend.corner)
             if key:
                 data["corner_shape"] = key
-            self._tell("ers.plan.spend", data, Priority.NORMAL)
-        for recover in plan.recovers:
+            lines.append(("ers.plan.spend", data))
+        for recover in plan.recovers[:1]:
             if recover.first.label == recover.last.label:
-                self._tell("ers.plan.recover_one", {"corner": recover.first.label}, Priority.NORMAL)
+                lines.append(("ers.plan.recover_one", {"corner": recover.first.label}))
             else:
                 data = {"first": recover.first.label, "last": recover.last.label}
-                self._tell("ers.plan.recover", data, Priority.NORMAL)
+                lines.append(("ers.plan.recover", data))
         main = next((s for s in plan.spends if s.main), None)
         if plan.mode == ers.RACE and main is not None:
-            self._tell("ers.plan.defend", {"reserve_pct": main.start_pct}, Priority.NORMAL)
+            lines.append(("ers.plan.defend", {"reserve_pct": main.start_pct}))
+        text = " ".join(filter(None, (self._render(kind, data) for kind, data in lines)))
+        if text:
+            self._tell("ers.plan.talk", {"text": text}, Priority.NORMAL, PLAN_VALID_S)
+
+    def _render(self, kind: str, data: dict[str, object]) -> str | None:
+        """A phrase of the catalog, with the short form of a corner next to its number."""
+        catalog, lang = self._ctx.catalog, self._ctx.config.driver.language
+        data = dict(data)
+        key = data.pop("corner_shape", None)
+        words = None if key is None else catalog.terms(lang, "shape").get(str(key))
+        if words:
+            data["corner"] = f"{data['corner']}, {words},"
+        try:
+            text = catalog.render(kind, data, lang)
+        except CatalogError as exc:
+            logger.warning("Battery plan: %s", exc)
+            return None
+        return text.replace(",,", ",").replace(",:", ":").replace(",.", ".")
 
     def _note_lap(self, lap: int | None) -> None:
         """One line in the log for every lap: how many beeps played, dropped, and where."""
@@ -707,14 +767,20 @@ class AidsModule:
         self._tell("landmarks.summary" if left else "landmarks.complete", data)
         self._presses = 0
 
-    def _tell(self, kind: str, data: dict[str, object], priority: Priority = Priority.HIGH) -> None:
+    def _tell(
+        self,
+        kind: str,
+        data: dict[str, object],
+        priority: Priority = Priority.HIGH,
+        valid_s: float | None = None,
+    ) -> None:
         """Say a line of the landmark marking through the radio (it goes through the aids table)."""
         self._spoken += 1
         event = EngineerEvent(
             type=kind,
             priority=priority,
             timestamp=self._clock(),
-            valid_for_s=8.0 if priority is Priority.HIGH else 20.0,
+            valid_for_s=valid_s or (8.0 if priority is Priority.HIGH else 20.0),
             dedupe_key=f"landmarks.{self._spoken}",
             data=data,
         )
@@ -821,6 +887,11 @@ class AidsModule:
         else:
             self._counts["local"] += 1
         return where or "local"
+
+
+def _too_soon(last: int | None, lap: int | None, every: int) -> bool:
+    """True if less than ``every`` laps passed since ``last`` (a flashback does not count)."""
+    return last is not None and lap is not None and 0 <= lap - last < every
 
 
 def _new_counts() -> dict[str, int]:

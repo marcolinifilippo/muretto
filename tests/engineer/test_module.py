@@ -66,7 +66,7 @@ async def test_the_briefing_is_said_once_when_the_session_starts(tmp_path):
         await module.stop()
     assert len(events) == 1
     event = events[0]
-    assert event.type == "briefing.session" and event.priority is Priority.LOW
+    assert event.type == "briefing.session" and event.priority is Priority.NORMAL
     assert "curva" in event.data["text"] or "alla" in event.data["text"]  # the corner it loses at
     assert "Parti dalla posizione 6" in event.data["text"]
     assert set(event.data) == {"text"}

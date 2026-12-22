@@ -271,6 +271,7 @@ async def _run(
     from muretto.core.catalog import Catalog
     from muretto.core.config import load_config
     from muretto.engineer.module import EngineerModule
+    from muretto.progress.module import ProgressModule
     from muretto.radio.module import RadioModule
     from muretto.report.module import ReportModule
     from muretto.strategy.module import StrategyModule
@@ -311,6 +312,7 @@ async def _run(
         radio,
         CoachModule(ctx),
         EngineerModule(ctx, clock),
+        ProgressModule(ctx),
         conversation,
         ReportModule(ctx, clock),
     ]

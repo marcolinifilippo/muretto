@@ -336,6 +336,10 @@ def _causes(
     return tuple(entry_causes + exit_causes + line)
 
 
+# The history (area 14) asks why a pass lost time, from measures it kept of two laps.
+causes_of = _causes
+
+
 def _counts(lost: float | None, limits: Thresholds) -> bool:
     return lost is None or lost >= limits.half_s
 

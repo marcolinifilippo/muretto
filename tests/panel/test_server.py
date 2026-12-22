@@ -352,3 +352,13 @@ async def test_the_voice_fields_say_their_language(client):
     fields = {f["key"]: f for f in radio["fields"]}
     assert (fields["voice_it"]["kind"], fields["voice_it"]["lang"]) == ("voice", "it")
     assert fields["voice_en"]["lang"] == "en"
+
+
+async def test_progress_page_with_no_laps(client, config_path, tmp_path):
+    folder = tmp_path.as_posix()
+    with config_path.open("a", encoding="utf-8") as config:
+        config.write(f'[coach]\nlibrary_directory = "{folder}/laps"\n')
+        config.write(f'[report]\ndirectory = "{folder}/sessions"\n')
+    body = await (await client.get("/api/progress?track=monza")).json()
+    assert body["tracks"] == [] and body["track"] is None and body["habits"] == []
+    assert body["fix"]["late_throttle"] == "gas prima"

@@ -665,7 +665,7 @@ def lap_setup(_state: RaceState, _args: dict[str, Any]) -> dict[str, Any]:
 ENERGY_TOOL = Tool(
     name="coach_energy",
     description=(
-        "Driving coach: where my last lap spent or wasted battery, by corner. For 'where "
+        "Coach: where my last lap spent or wasted battery, by corner. For 'where "
         "do I use too much ERS'."
     ),
     parameters={"type": "object", "properties": {}},
@@ -673,14 +673,14 @@ ENERGY_TOOL = Tool(
 )
 SETUP_TOOL = Tool(
     name="coach_setup",
-    description=("Driving coach: brake bias and differential advice, and the last change."),
+    description=("Coach: brake bias and differential advice, and the last change."),
     parameters={"type": "object", "properties": {}},
     run=lap_setup,
 )
 TYRES_TOOL = Tool(
     name="coach_tyres",
     description=(
-        "Driving coach: where my tyres wear most, by corner and phase. For 'where do I "
+        "Coach: where my tyres wear most, by corner and phase. For 'where do I "
         "use the tyres too much'."
     ),
     parameters={"type": "object", "properties": {}},
@@ -697,7 +697,7 @@ LAP_LOSSES = Tool(
 )
 CORNER = Tool(
     name="coach_corner_detail",
-    description=("Driving coach: one corner vs the reference."),
+    description=("Coach: one corner vs the reference."),
     parameters={
         "type": "object",
         "properties": {"corner": {"type": "string", "description": "corner number, e.g. 15"}},

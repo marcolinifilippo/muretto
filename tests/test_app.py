@@ -71,6 +71,7 @@ def test_real_areas_are_importable(ctx):
         "report",
         "coach",
         "engineer",
+        "progress",
         "panel",
     }
 

@@ -1,0 +1,26 @@
+# Frasi dei progressi del pilota (area 14). Sostituiscono nel briefing e nel resoconto
+# l'elenco delle curve dove si perde di più, quando c'è un errore ricorrente.
+
+[terms.fix]
+brakes_early = "frena più tardi"
+brakes_soft = "più pressione sul freno"
+overshoots = "frena un po' prima"
+slow_apex = "più velocità a centro curva"
+late_throttle = "gas prima"
+slow_exit = "cura l'uscita"
+line = "rivedi la traiettoria"
+
+[briefing.recurring_last]
+variants = ["L'ultima volta perdevi alla {corner}: {fix}."]
+
+[briefing.recurring_usual]
+variants = ["Di solito perdi alla {corner}: {fix}."]
+
+[debrief.recurring_better]
+variants = ["Alla {corner} sei migliorato."]
+
+[debrief.recurring_stable]
+variants = ["Alla {corner} perdi come le altre volte."]
+
+[debrief.recurring_worse]
+variants = ["Alla {corner} oggi è andata peggio del solito."]

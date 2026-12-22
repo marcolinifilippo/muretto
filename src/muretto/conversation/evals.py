@@ -93,6 +93,11 @@ def scenario(name: str) -> RaceState | None:
         return None
     if name in SPECIAL:
         return _special_scenario(name)
+    if name == "progress":
+        from muretto.progress.tools import use_sample
+
+        use_sample()
+        return sample_race_state()
     if name == "coach":
         _coach_sample()
         return sample_race_state()

@@ -18,6 +18,7 @@ from muretto.coach.library import LapLibrary
 from muretto.dashboard.config import DashboardConfig
 from muretto.dashboard.module import STATIC_DIR as DASHBOARD_STATIC
 from muretto.panel import data
+from muretto.progress.index import sources_from
 from muretto.report.config import ReportConfig
 
 if TYPE_CHECKING:
@@ -211,6 +212,18 @@ async def report(request: web.Request) -> web.StreamResponse:
     return web.FileResponse(path, headers=REPORT_HEADERS)
 
 
+# --------------------------------------------------------------------- progress
+
+
+@_json_errors
+async def progress(request: web.Request) -> web.Response:
+    config = _config(_panel(request))
+    language = config.driver.language if config.driver.language in ("it", "en") else "it"
+    track = request.query.get("track")
+    found = await _blocking(data.progress_overview, sources_from(config), track, language)
+    return web.json_response(found)
+
+
 # -------------------------------------------------------------------- live page
 
 
@@ -290,6 +303,7 @@ def add_routes(app: web.Application) -> None:
             web.post("/api/laps/delete", delete_lap),
             web.get("/api/laps/export", export_laps),
             web.post("/api/laps/import", import_laps),
+            web.get("/api/progress", progress),
             web.get("/api/sessions", sessions),
             web.get("/api/sessions/{name}/conversation", conversation),
             web.post("/api/sessions/{name}/report", make_report),

@@ -20,7 +20,10 @@ from muretto.aids.landmarks import FILE_NAME as LANDMARKS_FILE
 from muretto.aids.landmarks import LandmarkError, LandmarkStore
 from muretto.coach.lapfile import SUFFIX, LapFileError
 from muretto.coach.library import LapEntry, LapLibrary
+from muretto.core.catalog import Catalog
 from muretto.core.types import SessionType
+from muretto.progress import index
+from muretto.progress.view import Progress
 from muretto.report import library as sessions_library
 from muretto.report import store
 from muretto.report.render import REPORT_FILE
@@ -236,6 +239,24 @@ def _import_one(
         failed.append(label)
     else:
         imported.append(f"{path.parent.name}/{path.name}")
+
+
+# --------------------------------------------------------------------- progress
+
+
+def progress_overview(sources: index.Sources, track: str | None, language: str) -> dict[str, Any]:
+    """The "Progressi" page: the tracks, the one asked for (the last driven if none) and
+    the habits on every track. The index is brought up to date first (only new files)."""
+    progress = Progress(index.refresh(sources))
+    tracks = progress.tracks()
+    if track not in {row["track"] for row in tracks}:
+        track = tracks[0]["track"] if tracks else None
+    return {
+        "tracks": tracks,
+        "track": progress.track(track) if track else None,
+        "habits": progress.habits(),
+        "fix": Catalog.load().terms(language, "fix"),
+    }
 
 
 # --------------------------------------------------------------------- sessions

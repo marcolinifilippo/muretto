@@ -70,6 +70,7 @@
   <section id="tab-pista" class="hide"></section>
   <section id="tab-giri" class="hide"></section>
   <section id="tab-sessioni" class="hide"></section>
+  <section id="tab-progressi" class="hide"></section>
   <section id="tab-impostazioni" class="hide"></section>
 </main>
 </div>
@@ -101,7 +102,7 @@ async function api(path, method = "GET", body) {
 }
 
 // ------------------------------------------------------------------ pages
-const TABS = [["stato", "Stato"], ["pista", "In pista"], ["giri", "Giri"], ["sessioni", "Sessioni"], ["impostazioni", "Impostazioni"]];
+const TABS = [["stato", "Stato"], ["pista", "In pista"], ["giri", "Giri"], ["sessioni", "Sessioni"], ["progressi", "Progressi"], ["impostazioni", "Impostazioni"]];
 let current = "stato", timer = null;
 
 function showLogin() { $("app").classList.add("hide"); $("login").classList.remove("hide"); clearInterval(timer); $("pin").focus(); }
@@ -126,6 +127,7 @@ function select(id) {
   if (id === "pista") loadPista();
   if (id === "giri") loadGiri();
   if (id === "sessioni") loadSessioni();
+  if (id === "progressi") loadProgressi();
 }
 if (location.hash.length > 1) { const wanted = location.hash.slice(1); if (TABS.some(([t]) => t === wanted)) current = wanted; }
 function fail(box, e) { if (e.message !== "pin") box.replaceChildren(el("div", { class: "msg err" }, e.message)); }
@@ -275,6 +277,102 @@ async function showConversation(name, box) {
       r.question ? el("div", {}, el("b", {}, "Tu: "), r.question) : el("div", { class: "dim" }, "(domanda non registrata)"),
       el("div", {}, el("b", {}, "Muretto: "), r.answer || "(nessuna risposta)"))) : [el("p", { class: "dim" }, "In questa sessione non hai fatto domande.")]));
   } catch (e) { fail(box, e); }
+}
+
+// ------------------------------------------------------------------ Progressi
+let progressTrack = null, progressRow = 0;
+const KIND = { time_trial: "Prova a tempo", qualifying: "Qualifica", race: "Gara", practice: "Prove libere" };
+const COMPOUND = { soft: "soft", medium: "medie", hard: "dure", inter: "intermedie", intermediate: "intermedie", wet: "da bagnato" };
+const TREND = { better: ["ok", "migliora"], stable: ["off", "stabile"], worse: ["bad", "peggiora"], unknown: ["warn", "dati insufficienti"] };
+const SPEED = { slow: "Curve lente", medium: "Curve medie", fast: "Curve veloci" };
+const trendPill = (t) => el("span", { class: "pill " + TREND[t][0] }, TREND[t][1]);
+
+function aidsText(aids) {
+  if (!aids) return "aiuti sconosciuti";
+  const [tc, abs, brake, steer, gears, line] = aids;
+  const on = [];
+  if (tc !== "off" && tc !== "?") on.push("TC");
+  if (abs === "true") on.push("ABS");
+  if (brake !== "off" && brake !== "?") on.push("frenata assistita");
+  if (steer === "true") on.push("sterzo assistito");
+  if (gears === "true") on.push("cambio auto");
+  if (line === "full") on.push("traiettoria"); else if (line === "corners") on.push("traiettoria in curva");
+  return on.length ? "con " + on.join(", ") : "senza aiuti";
+}
+function conditionText(c) {
+  return [KIND[c.kind], c.wet ? "bagnato" : "asciutto", COMPOUND[c.compound] || "mescola ?", aidsText(c.aids)].join(" · ");
+}
+function timesChart(points) {
+  const W = 340, H = 190, left = 62, right = 10, top = 10, bottom = 26;
+  const values = points.flatMap((p) => [p.best_ms, p.typical_ms]);
+  let low = Math.min(...values), high = Math.max(...values);
+  if (high - low < 500) { low -= 250; high += 250; }
+  const x = (i) => points.length === 1 ? (left + W - right) / 2 : left + i * (W - left - right) / (points.length - 1);
+  const y = (v) => top + (high - v) * (H - top - bottom) / (high - low);
+  const svg = (tag, attrs, text) => {
+    const n = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (text != null) n.textContent = text;
+    return n;
+  };
+  const chart = svg("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%", style: "max-width:640px;display:block", role: "img", "aria-label": "Tempi per sessione" });
+  for (const v of [low, (low + high) / 2, high]) {
+    chart.append(svg("line", { x1: left, x2: W - right, y1: y(v), y2: y(v), stroke: "var(--line)" }));
+    chart.append(svg("text", { x: left - 6, y: y(v) + 4, "text-anchor": "end", fill: "var(--dim)", "font-size": 11 }, lapTime(Math.round(v))));
+  }
+  for (const [key, color] of [["typical_ms", "var(--dim)"], ["best_ms", "var(--accent)"]]) {
+    chart.append(svg("polyline", { points: points.map((p, i) => x(i) + "," + y(p[key])).join(" "), fill: "none", stroke: color, "stroke-width": 2 }));
+    points.forEach((p, i) => {
+      const dot = svg("circle", { cx: x(i), cy: y(p[key]), r: 3.5, fill: color });
+      dot.append(svg("title", {}, when(p.at) + " " + lapTime(p[key])));
+      chart.append(dot);
+    });
+  }
+  const day = (ts) => new Date(ts * 1000).toLocaleDateString("it-IT", { day: "numeric", month: "short" });
+  chart.append(svg("text", { x: left, y: H - 8, fill: "var(--dim)", "font-size": 11 }, day(points[0].at)));
+  if (points.length > 1) chart.append(svg("text", { x: W - right, y: H - 8, "text-anchor": "end", fill: "var(--dim)", "font-size": 11 }, day(points[points.length - 1].at)));
+  return chart;
+}
+async function loadProgressi() {
+  const box = $("tab-progressi");
+  if (!box.firstChild) box.replaceChildren(el("div", { class: "dim" }, "Calcolo dai giri salvati..."));
+  try {
+    const d = await api("/api/progress" + (progressTrack ? "?track=" + encodeURIComponent(progressTrack) : ""));
+    if (!d.track) { box.replaceChildren(el("div", { class: "card" }, el("h2", {}, "Progressi"), el("p", { class: "dim" }, "Non ci sono ancora giri salvati: guida una sessione con Muretto acceso."))); return; }
+    renderProgressi(box, d);
+  } catch (e) { fail(box, e); }
+}
+function renderProgressi(box, d) {
+  const found = d.track;
+  const pick = el("select", { onchange: (e) => { progressTrack = e.target.value; progressRow = 0; loadProgressi(); } },
+    ...d.tracks.map((t) => el("option", { value: t.track, selected: t.track === found.track }, t.name + " (" + t.sessions + (t.sessions === 1 ? " sessione)" : " sessioni)"))));
+  const times = el("div", { class: "card" }, el("h2", {}, "I tuoi tempi"));
+  const row = found.conditions[progressRow] || found.conditions[0];
+  if (!row) times.append(el("p", { class: "dim" }, "Nessun giro pulito su questa pista."));
+  else {
+    const which = el("select", { onchange: (e) => { progressRow = Number(e.target.value); renderProgressi(box, d); } },
+      ...found.conditions.map((c, i) => el("option", { value: i, selected: c === row }, conditionText(c) + " (" + c.sessions.length + ")")));
+    const last = row.sessions[row.sessions.length - 1];
+    times.append(which,
+      el("p", {}, "Migliore di sempre ", el("b", {}, lapTime(row.best_ms)), " ", trendPill(row.trend)),
+      timesChart(row.sessions),
+      el("small", {}, "Blu: miglior giro della sessione. Grigio: giro tipico (mediana dei giri puliti)."),
+      el("p", {}, "Ultima sessione (" + when(last.at) + "): " + last.laps + (last.laps === 1 ? " giro pulito" : " giri puliti") +
+        (last.spread_s != null ? ", costanza ±" + last.spread_s.toFixed(2) + " s" : "") +
+        (last.gap_s != null ? ", " + (last.gap_s > 0 ? "+" : "") + last.gap_s.toFixed(3) + (row.kind === "time_trial" ? " s dal riferimento" : " s dal giro più veloce della sessione") : "") + "."));
+    if (row.fuel_and_tyres_matter) times.append(el("div", { class: "msg note" }, "In gara i tempi dipendono anche da benzina e gomme."));
+  }
+  const corners = el("div", { class: "card" }, el("h2", {}, "Curve su cui lavorare"));
+  if (!found.errors.length) corners.append(el("p", { class: "dim" }, "Nessun errore ricorrente: servono almeno 3 sessioni, o 5 giri puliti con lo stesso errore in 2 su 5."));
+  for (const e of found.errors) corners.append(el("p", {},
+    el("b", {}, "Curva " + e.corner + ": " + (d.fix[e.cause] || "causa non chiara")), " ", trendPill(e.trend), el("br"),
+    el("small", {}, "perdi in media " + e.loss_s.toFixed(2) + " s · nel " + Math.round(e.share * 100) + "% dei " + e.laps + " passaggi puliti")));
+  const habits = el("div", { class: "card" }, el("h2", {}, "Abitudini su tutte le piste"));
+  if (!d.habits.length) habits.append(el("p", { class: "dim" }, "Dati insufficienti: serve lo stesso errore su almeno 3 piste."));
+  for (const h of d.habits) habits.append(el("p", {},
+    el("b", {}, SPEED[h.speed] + ": " + d.fix[h.cause]), " ", trendPill(h.trend), el("br"),
+    el("small", {}, "nel " + Math.round(h.share * 100) + "% dei passaggi, su " + h.tracks + " piste · " + h.loss_s.toFixed(2) + " s ogni volta")));
+  box.replaceChildren(el("div", { class: "card" }, el("h2", {}, "Pista"), pick), times, corners, habits);
 }
 
 // ------------------------------------------------------------------ Stato

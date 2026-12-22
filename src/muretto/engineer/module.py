@@ -14,6 +14,8 @@ from muretto.aids.config import AidsConfig
 from muretto.coach.config import CoachConfig
 from muretto.coach.library import LapLibrary, track_folder
 from muretto.coach.module import library_from
+from muretto.coach.reference import clean
+from muretto.coach.trackmap import stable_map
 from muretto.core.bus import (
     ENGINEER_EVENT,
     LAP_COMPLETED,
@@ -37,6 +39,8 @@ from muretto.engineer import talk
 from muretto.engineer.losses import CornerLoss, worst_corners
 from muretto.engineer.quali import QualiEngineer
 from muretto.engineer.undercut import PaceBook, Radar, plan_stop_lap
+from muretto.progress import index as progress_index
+from muretto.progress.view import Progress
 
 if TYPE_CHECKING:
     from muretto.app import AppContext
@@ -64,6 +68,7 @@ class EngineerModule:
         self._catalog = ctx.catalog
         self._lang = ctx.config.driver.language
         self._library: LapLibrary = library_from(ctx.config.section("coach", CoachConfig))
+        self._history = progress_index.sources_from(ctx.config).index
         aids = ctx.config.section("aids", AidsConfig)
         self._strategy_on = aids.level("strategy", "race") != "off"
         self._clock = clock
@@ -249,14 +254,57 @@ class EngineerModule:
         """The briefing for this state (reads the library: not for the event loop)."""
         worst = self.past_worst_corners(state.session)
         return talk.briefing(
-            state, worst, self._catalog, self._lang, plan=_plan_of(state), start_said=start_said
+            state,
+            worst,
+            self._catalog,
+            self._lang,
+            plan=_plan_of(state),
+            recurring=self.recurring_error(state.session),
+            start_said=start_said,
         )
 
     def debrief_talk(self, state: RaceState) -> talk.Talk:
         """The debrief for this state, from the laps of this session."""
         return talk.debrief(
-            state, worst_corners(self.laps, library=self._library), self._catalog, self._lang
+            state,
+            worst_corners(self.laps, library=self._library),
+            self._catalog,
+            self._lang,
+            since=self.since_before(state.session),
         )
+
+    def _track_history(self, session: SessionInfo) -> tuple[Progress, str]:
+        context = LapContext(
+            car_index=0, lap=0, track_id=session.track_id, track_name=session.track_name
+        )
+        return Progress(progress_index.load(self._history)), track_folder(context)
+
+    def recurring_error(self, session: SessionInfo) -> dict[str, Any] | None:
+        """The error the driver repeats on this track, from the history (area 14)."""
+        try:
+            history, track = self._track_history(session)
+            return history.recurring(track, not_uid=session.session_uid)
+        except Exception:
+            logger.exception("The history could not be read for the briefing")
+            return None
+
+    def since_before(self, session: SessionInfo) -> tuple[str, str] | None:
+        """The corner of that error and how it went today against the sessions before."""
+        own = [lap for lap in self.laps if lap.context.session_uid == session.session_uid]
+        if not own:
+            return None
+        try:
+            history, track = self._track_history(session)
+            error = history.recurring(track, not_uid=session.session_uid)
+            first = next((lap for lap in own if clean(lap)), None)
+            if error is None or first is None:
+                return None
+            corners = stable_map(self._library, first, own, store=False)
+            verdict = history.since(track, error, own, corners)
+        except Exception:
+            logger.exception("The history could not be read for the debrief")
+            return None
+        return None if verdict is None else (error["corner"], verdict)
 
 
 def _plan_of(state: RaceState) -> Any:

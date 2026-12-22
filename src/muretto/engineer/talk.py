@@ -109,6 +109,7 @@ def briefing(
     lang: str,
     *,
     plan: Any = None,
+    recurring: Mapping[str, Any] | None = None,
     start_said: bool = False,
     max_words: int = BRIEFING_MAX_WORDS,
 ) -> Talk:
@@ -118,6 +119,12 @@ def briefing(
     racing = session.session_type in (SessionType.RACE, SessionType.SPRINT)
     pieces: list[Piece] = _corners("briefing", worst)
     facts: dict[str, Any] = {"worst_corners": _corner_facts(worst)}
+    # The one error that comes back says more than a list of corners: it takes its place.
+    if recurring is not None:
+        when = "last" if recurring["last_time"] else "usual"
+        data = {"corner": recurring["corner"], "fix": recurring["cause"]}
+        pieces = [Piece(f"briefing.recurring_{when}", data)]
+        facts["recurring_error"] = dict(recurring)
     # ``start_said``: the start call of the race has just told the grid and the tyres.
     if racing and player.grid_position:
         if not start_said:
@@ -205,6 +212,7 @@ def debrief(
     catalog: Catalog,
     lang: str,
     *,
+    since: tuple[str, str] | None = None,
     max_words: int = DEBRIEF_MAX_WORDS,
 ) -> Talk:
     """The session in a few sentences: result, best lap, where time went, tyres, stops."""
@@ -241,7 +249,12 @@ def debrief(
                 Piece("debrief.best_lap", {"lap_time": lap_time, "gap": _spoken_gap(seconds)})
             )
             facts["gap_to_fastest_s"] = seconds
-    pieces += _corners("debrief", worst)
+    if since is None:
+        pieces += _corners("debrief", worst)
+    else:  # the corner of the recurring error: better or not than before
+        corner, verdict = since
+        pieces.append(Piece(f"debrief.recurring_{verdict}", {"corner": corner}))
+        facts["recurring_error"] = {"corner": corner, "today": verdict}
     if racing:
         stint_pieces, stint_facts = _stint_pieces(player)
         pieces += stint_pieces

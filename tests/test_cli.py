@@ -136,7 +136,7 @@ def test_the_version_printed_is_the_one_of_the_project():
 
     project = Path(__file__).parent.parent / "pyproject.toml"
     declared = tomllib.loads(project.read_text(encoding="utf-8"))["project"]["version"]
-    assert muretto.__version__ == declared == "1.1.0"
+    assert muretto.__version__ == declared == "1.2.0"
 
 
 def test_the_windows_scripts_install_the_extras_the_panel_and_the_radio_need():

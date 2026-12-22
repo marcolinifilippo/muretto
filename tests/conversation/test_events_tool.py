@@ -83,7 +83,7 @@ def test_the_damage_of_the_other_cars_is_in_driver():
     # the player's own car, asking for who is ahead: the same figures
     mine = call("driver", {"who": "me"}, state)["cars"][0]
     assert mine["car_ahead"]["damage"]["front_left_wing"] == 35.0
-    assert "damage_pct" not in mine
+    assert "damage_pct" in mine  # asked about "me", the model must see it here too
 
 
 def test_restricted_telemetry_gives_private_data():

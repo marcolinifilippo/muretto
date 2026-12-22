@@ -91,7 +91,7 @@ def stop_now_under_neutralisation(state: RaceState) -> dict[str, Any] | None:
         "pit_loss_is": "an estimate: say 'about' or 'stimo'",
         "verdict": _verdict_words(state, advice.verdict),
         "rejoin_position_estimate": advice.rejoin_position,
-        "note": "the plan and the seconds of the alternatives assume a stop under green",
+        "note": "answer with this cost and verdict: the plan assumes a stop under green",
     }
 
 
@@ -147,6 +147,8 @@ def compare(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
         return out
     best = plans[0]
     out["plan"] = _view(best, lap)
+    # Behind a safety car the seconds between plans, computed for green stops, mislead.
+    lost = neutral is None
     out["wear_limit_pct"] = pitmodel.WEAR_LIMIT_PCT
     wanted = _wanted(args)
     if wanted is None:
@@ -168,7 +170,8 @@ def compare(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
     out["alternative"] = {
         "asked": label,
         "feasible": True,
-        "seconds_lost_vs_plan": round(chosen.time_s - best.time_s, 1),  # 0 = the plan itself
+        # 0 = the plan itself
+        **({"seconds_lost_vs_plan": round(chosen.time_s - best.time_s, 1)} if lost else {}),
         **_view(chosen, lap),
     }
     return out

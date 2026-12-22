@@ -85,3 +85,16 @@ def test_the_first_laps_are_not_called_a_stop_just_made():
     )
     verdict = compare(state, {})["neutralisation_now"]["verdict"]
     assert "just started" in verdict
+
+
+def test_behind_a_safety_car_no_green_seconds_are_given_for_the_alternative():
+    green = scenario("sample")
+    state = with_session(green, safety_car=SafetyCarStatus.VIRTUAL)
+    assert "seconds_lost_vs_plan" in compare(green, {"compound": "hard"})["alternative"]
+    assert "seconds_lost_vs_plan" not in compare(state, {"compound": "hard"})["alternative"]
+
+
+def test_my_own_damage_is_in_what_is_known_of_me():
+    tool = next(t for t in DEFAULT_TOOLS if t.name == "driver")
+    mine = tool.run(scenario("sample"), {"who": "me"})["cars"][0]
+    assert "damage_pct" in mine

@@ -260,8 +260,8 @@ def _driver(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
             "pit_stops": car.pit_stops,
             "pit_status": getattr(car.pit_status, "value", None),
         }
-        if not car.is_player:  # mine are in the damage tool
-            item["damage_pct"] = _car_damage(car)
+        # Mine too: asked about "me", the model once said "no damage" without looking.
+        item["damage_pct"] = _car_damage(car)
         if car.is_player:
             item["tyres"]["at_flag_without_a_stop"] = wear_estimate(state)
             item["car_ahead"] = _around(state, state.car_ahead)

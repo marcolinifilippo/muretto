@@ -341,9 +341,7 @@ async def _run(
             await module.stop()
 
 
-def check(
-    packets: Iterable[tuple[float, bytes]], *, laps: Path | None = None
-) -> dict[str, Any]:
+def check(packets: Iterable[tuple[float, bytes]], *, laps: Path | None = None) -> dict[str, Any]:
     """Run ``(timestamp, packet)`` pairs through the modules. ``laps``: a lap library to
     start from (copied: the original is not touched)."""
     clock = SimClock()

@@ -1,0 +1,26 @@
+# The driver's progress (area 14): these take the place of the corners list in the
+# briefing and the debrief when there is a recurring error.
+
+[terms.fix]
+brakes_early = "brake later"
+brakes_soft = "more brake pressure"
+overshoots = "brake a little earlier"
+slow_apex = "carry more speed through the middle"
+late_throttle = "throttle earlier"
+slow_exit = "work on the exit"
+line = "check your line"
+
+[briefing.recurring_last]
+variants = ["Last time you lost at turn {corner}: {fix}."]
+
+[briefing.recurring_usual]
+variants = ["You usually lose at turn {corner}: {fix}."]
+
+[debrief.recurring_better]
+variants = ["Turn {corner} was better today."]
+
+[debrief.recurring_stable]
+variants = ["Turn {corner} was as usual."]
+
+[debrief.recurring_worse]
+variants = ["Turn {corner} was worse than usual today."]

@@ -36,6 +36,7 @@ RUNTIME_AREAS = (
     "radio",
     "coach",
     "engineer",
+    "progress",
     "conversation",
     "dashboard",
     "report",

@@ -64,6 +64,13 @@ _VERDICTS = {
 }
 
 
+def _verdict_words(state: RaceState, verdict: str) -> str:
+    # The rules call the first laps of the first set "just stopped" too: nobody stopped.
+    if verdict == "just_stopped" and len(state.player.stints) <= 1:
+        return "stay out: the tyres are new, the race has just started"
+    return _VERDICTS.get(verdict, verdict)
+
+
 def stop_now_under_neutralisation(state: RaceState) -> dict[str, Any] | None:
     """What a stop now costs behind a safety car or a virtual one, and whether the rules
     would make it; None under green."""
@@ -82,7 +89,7 @@ def stop_now_under_neutralisation(state: RaceState) -> dict[str, Any] | None:
         "pit_loss_now_s": round(pit_loss_s(track, advice.status)),
         "pit_loss_under_green_s": round(pit_loss_s(track)),
         "pit_loss_is": "an estimate: say 'about' or 'stimo'",
-        "verdict": _VERDICTS.get(advice.verdict, advice.verdict),
+        "verdict": _verdict_words(state, advice.verdict),
         "rejoin_position_estimate": advice.rejoin_position,
         "note": "the plan and the seconds of the alternatives assume a stop under green",
     }

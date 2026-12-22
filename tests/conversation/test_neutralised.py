@@ -11,7 +11,13 @@ from muretto.conversation.evals import scenario
 from muretto.conversation.strategy_view import strategy_lines
 from muretto.conversation.tools import DEFAULT_TOOLS
 from muretto.core.catalog import Catalog
-from muretto.core.types import ForecastSample, SafetyCarStatus, Weather
+from muretto.core.types import (
+    ForecastSample,
+    SafetyCarStatus,
+    Stint,
+    VisualCompound,
+    Weather,
+)
 from muretto.engineer import talk
 from muretto.strategy.pitloss import pit_loss_s
 
@@ -64,3 +70,18 @@ def test_the_neutralised_estimate_stays_between_nothing_and_a_green_stop():
         green = pit_loss_s(track)
         for status in (SafetyCarStatus.FULL, SafetyCarStatus.VIRTUAL):
             assert 0.6 * green < pit_loss_s(track, status) < green
+
+
+def test_the_first_laps_are_not_called_a_stop_just_made():
+    state = scenario("sample")
+    player = dataclasses.replace(
+        state.player,
+        current_lap=2,
+        stints=(Stint(compound_visual=VisualCompound.MEDIUM, start_lap=1),),
+    )
+    cars = tuple(player if c.index == player.index else c for c in state.cars)
+    state = with_session(
+        dataclasses.replace(state, player=player, cars=cars), safety_car=SafetyCarStatus.FULL
+    )
+    verdict = compare(state, {})["neutralisation_now"]["verdict"]
+    assert "just started" in verdict

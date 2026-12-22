@@ -53,8 +53,8 @@ function Test-ItalianVoice {
     } catch { }
     try {
         Add-Type -AssemblyName System.Runtime.WindowsRuntime
-        $null = [Windows.Media.SpeechSynthesis.SpeechSynthesizer,
-            Windows.Media.SpeechSynthesis, ContentType = WindowsRuntime]
+        # A type name in brackets must stay on one line.
+        $null = [Windows.Media.SpeechSynthesis.SpeechSynthesizer, Windows.Media.SpeechSynthesis, ContentType = WindowsRuntime]
         $found = [Windows.Media.SpeechSynthesis.SpeechSynthesizer]::AllVoices |
             Where-Object { $_.Language -like 'it*' }
         return [bool]$found

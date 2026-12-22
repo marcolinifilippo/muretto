@@ -193,9 +193,8 @@ _ONECORE_SETUP = """
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
-$null = [Windows.Media.SpeechSynthesis.SpeechSynthesizer,
-    Windows.Media.SpeechSynthesis, ContentType = WindowsRuntime]
-"""
+$null = [Windows.Media.SpeechSynthesis.SpeechSynthesizer, Windows.Media.SpeechSynthesis, ContentType = WindowsRuntime]
+"""  # noqa: E501 - PowerShell wants a type name in brackets on one line
 
 _ONECORE_LIST = (
     _ONECORE_SETUP

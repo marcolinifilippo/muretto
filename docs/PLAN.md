@@ -172,3 +172,7 @@ I progressi del pilota (area 14): storico per pista, errori ricorrenti, scheda "
 - Ingegnere che conosce la strategia del compagno di squadra nella carriera in coppia.
 - Personalità e nome dell'ingegnere, effetto radio più curato.
 - Modello locale con Ollama come opzione documentata.
+
+## Release 1.3.1 (22 dicembre 2026)
+
+Correzione: la voce legge bene i numeri (tempi sul giro, distacchi, decimali, percentuali). I numeri diventano parole solo prima della sintesi (`radio/spoken.py`); il testo scritto non cambia. Versione alzata nella PR della correzione, senza ramo `release/`, perché era richiesta una sola PR.

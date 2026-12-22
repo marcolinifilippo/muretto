@@ -308,3 +308,14 @@ def test_a_short_race_still_stops_when_the_tyres_would_not_last():
 def test_the_compound_rule_holds_just_above_a_short_race():
     best, _ = pits.plan_for(race(4, rate=2.0, total=11))
     assert len(best.stops) == 1
+
+
+def test_a_stop_due_this_lap_is_not_announced_as_a_plan_too():
+    # Worn right down: the plan is "box now", which the box call says by itself.
+    state = race(12, rate=6.0)
+    best, _ = pits.plan_for(state)
+    assert best.stops and best.stops[0].after_laps == 1
+    keeper.reset()
+    events = run(state)
+    assert any(e.type.startswith("pit.box_now") for e in events)
+    assert not [e for e in events if e.type.startswith("pit.plan")]

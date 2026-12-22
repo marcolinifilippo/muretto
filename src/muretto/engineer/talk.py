@@ -109,6 +109,7 @@ def briefing(
     lang: str,
     *,
     plan: Any = None,
+    start_said: bool = False,
     max_words: int = BRIEFING_MAX_WORDS,
 ) -> Talk:
     """What to know before the session: where time is lost here, the start, tyres, weather."""
@@ -117,8 +118,10 @@ def briefing(
     racing = session.session_type in (SessionType.RACE, SessionType.SPRINT)
     pieces: list[Piece] = _corners("briefing", worst)
     facts: dict[str, Any] = {"worst_corners": _corner_facts(worst)}
+    # ``start_said``: the start call of the race has just told the grid and the tyres.
     if racing and player.grid_position:
-        pieces.append(Piece("briefing.grid", {"grid": player.grid_position}))
+        if not start_said:
+            pieces.append(Piece("briefing.grid", {"grid": player.grid_position}))
         facts["grid_position"] = player.grid_position
     elif not racing and session.time_left_s:
         minutes = max(1, round(session.time_left_s / 60))
@@ -126,7 +129,8 @@ def briefing(
         facts["minutes_left"] = minutes
     if racing:
         if player.compound_visual is not None:
-            pieces.append(Piece("briefing.tyres", {"compound": player.compound_visual}))
+            if not start_said:
+                pieces.append(Piece("briefing.tyres", {"compound": player.compound_visual}))
             facts["start_compound"] = player.compound_visual.value
         pieces += _plan_pieces(plan)
         ideal, latest = session.pit_window_ideal_lap, session.pit_window_latest_lap

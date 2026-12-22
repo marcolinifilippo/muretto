@@ -10,6 +10,7 @@ import time
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
+from muretto.aids.config import AidsConfig
 from muretto.coach.config import CoachConfig
 from muretto.coach.library import LapLibrary, track_folder
 from muretto.coach.module import library_from
@@ -63,6 +64,8 @@ class EngineerModule:
         self._catalog = ctx.catalog
         self._lang = ctx.config.driver.language
         self._library: LapLibrary = library_from(ctx.config.section("coach", CoachConfig))
+        aids = ctx.config.section("aids", AidsConfig)
+        self._strategy_on = aids.level("strategy", "race") != "off"
         self._clock = clock
         self.state: RaceState | None = None
         self.laps: list[LapTrace] = []  # the player's laps of this session
@@ -139,7 +142,10 @@ class EngineerModule:
             return
         if not state.player.position:
             return
-        if not state.player.best_lap_ms and (state.player.current_lap or 0) <= 2:
+        # A one-shot qualifying ends on lap 2 before the game sends the best lap.
+        lap = state.player.current_lap or 0
+        timed = state.player.best_lap_ms or (lap >= 2 and state.player.last_lap_ms)
+        if not timed and lap <= 2:
             return  # left the session at once: nothing to sum up
         try:
             said = self.debrief_talk(state)
@@ -176,12 +182,19 @@ class EngineerModule:
             return
         self._briefed = uid
         try:
-            said = await asyncio.to_thread(self.briefing_talk, state)
+            # On the grid the strategy rules say grid and tyres themselves, a moment before.
+            said = await asyncio.to_thread(
+                self.briefing_talk, state, start_said=self._on_the_grid(state)
+            )
         except Exception:
             logger.exception("The briefing could not be made")
             return
         if said.text:
             await self._say(BRIEFING, said.text, BRIEFING_VALID_S, state, f"briefing.{uid}")
+
+    def _on_the_grid(self, state: RaceState) -> bool:
+        racing = state.session.session_type in (SessionType.RACE, SessionType.SPRINT)
+        return racing and self._strategy_on and (state.player.current_lap or 0) <= 1
 
     async def _wait_for_data(self, uid: int) -> RaceState | None:
         """The first state of this session that has what the briefing needs."""
@@ -232,10 +245,12 @@ class EngineerModule:
         ]
         return worst_corners(own[-MAX_PAST_LAPS:], count, library=self._library)
 
-    def briefing_talk(self, state: RaceState) -> talk.Talk:
+    def briefing_talk(self, state: RaceState, *, start_said: bool = False) -> talk.Talk:
         """The briefing for this state (reads the library: not for the event loop)."""
         worst = self.past_worst_corners(state.session)
-        return talk.briefing(state, worst, self._catalog, self._lang, plan=_plan_of(state))
+        return talk.briefing(
+            state, worst, self._catalog, self._lang, plan=_plan_of(state), start_said=start_said
+        )
 
     def debrief_talk(self, state: RaceState) -> talk.Talk:
         """The debrief for this state, from the laps of this session."""

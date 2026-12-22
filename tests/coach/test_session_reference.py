@@ -347,3 +347,16 @@ def test_a_race_after_a_time_trial_does_not_use_the_ghost_or_the_old_comparison(
     assert coach.chosen is not None  # loaded for the track, but not a race reference
     assert coach.add(me(10.0, 10.0, lap=2, **race)) is None
     assert coach.last_comparison is None
+
+
+def test_in_a_race_the_reference_car_is_extra_talk_and_an_unknown_name_is_not_said():
+    from muretto.coach.summary import advice
+    from muretto.core.types import Priority
+
+    mine = me(10.6, 10.0)
+    for name, expected in (("NORRIS", Priority.LOW), ("Utente", None)):
+        comparison = review(mine, [mine], [other(9.9, 10.1, car=3, name=name)], corners=CORNERS)
+        summary = summarize(comparison, now=0.0)
+        event = advice(summary, SessionType.RACE, speak_in_race=True, min_loss_s=0.1)
+        told = corner_reference_event(summary, event, racing=True)
+        assert (None if told is None else told.priority) == expected

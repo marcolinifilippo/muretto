@@ -942,8 +942,16 @@ def reference_event(
 CORNER_REFERENCE_TYPE = "coach.reference_corner"
 
 
+# Names the game gives a car whose driver it does not know: saying them means nothing.
+NO_NAMES = frozenset({"utente", "player"})
+
+
 def corner_reference_event(
-    summary: CoachSummary, advice_event: EngineerEvent, *, now: float | None = None
+    summary: CoachSummary,
+    advice_event: EngineerEvent,
+    *,
+    racing: bool = False,
+    now: float | None = None,
 ) -> EngineerEvent | None:
     """Whom the corner of the advice is measured against, said just before it, when it
     is another car (a reference made corner by corner changes car from one to the next).
@@ -957,11 +965,12 @@ def corner_reference_event(
     if about is None or about.data.get("reference_is_player") is not False:
         return None
     driver = about.data.get("reference_driver")
-    if not driver:
+    if not driver or str(driver).casefold() in NO_NAMES:
         return None
     return EngineerEvent(
         type=CORNER_REFERENCE_TYPE,
-        priority=advice_event.priority,
+        # In a race the advice is enough: who it is measured against is extra talk.
+        priority=Priority.LOW if racing else advice_event.priority,
         timestamp=time.time() if now is None else now,
         valid_for_s=ADVICE_VALID_S,
         dedupe_key=f"coach.with.{summary.session_uid}.{summary.lap}",

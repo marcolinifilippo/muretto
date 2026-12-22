@@ -254,7 +254,8 @@ class CoachModule:
                 self._told_setup.add(told[1])
                 await self._bus.publish(ENGINEER_EVENT, told[0])
         if event is not None:
-            with_whom = corner_reference_event(summary, event)
+            racing = trace.context.session_type is SessionType.RACE
+            with_whom = corner_reference_event(summary, event, racing=racing)
             if with_whom is not None:
                 await self._bus.publish(ENGINEER_EVENT, with_whom)
             await self._bus.publish(ENGINEER_EVENT, event)

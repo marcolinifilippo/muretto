@@ -15,7 +15,7 @@ from muretto.core.bus import (
 )
 from muretto.core.catalog import Catalog
 from muretto.core.config import load_config
-from muretto.core.types import MessageSource, Priority
+from muretto.core.types import MessageSource, Priority, SessionType
 from muretto.engineer import create_module, tools
 from muretto.engineer.module import active_module
 
@@ -68,9 +68,35 @@ async def test_the_briefing_is_said_once_when_the_session_starts(tmp_path):
     event = events[0]
     assert event.type == "briefing.session" and event.priority is Priority.NORMAL
     assert "curva" in event.data["text"] or "alla" in event.data["text"]  # the corner it loses at
-    assert "Parti dalla posizione 6" in event.data["text"]
+    # Grid and tyres are not said again: the start call of the race has just said them.
+    assert "Parti" not in event.data["text"]
     assert set(event.data) == {"text"}
     assert event.valid_for_s <= 60
+
+
+async def test_a_briefing_asked_for_has_the_grid_and_the_tyres(tmp_path):
+    module, _, _ = make(tmp_path)
+    state = race_start()
+    text = module.briefing_talk(state).text
+    assert "Parti dalla posizione 6" in text and "medie" in text
+
+
+async def test_a_one_shot_qualifying_has_its_debrief(tmp_path):
+    module, bus, events = make(tmp_path)
+    session = replace(race_start().session, session_uid=5, session_type=SessionType.QUALIFYING)
+    state = with_player(
+        replace(race_start(), session=session),
+        best_lap_ms=None,  # the game has not sent it yet
+        last_lap_ms=91_118,
+        current_lap=2,
+    )
+    await module.start()
+    try:
+        await bus.publish(STATE_UPDATED, state)
+        await bus.publish(SESSION_ENDED, state.session)
+    finally:
+        await module.stop()
+    assert [e.type for e in events] == ["debrief.session"]
 
 
 async def test_without_a_state_for_the_session_nothing_is_said(tmp_path, monkeypatch):

@@ -42,12 +42,21 @@ function Sync-Project([string]$Uv, [string]$Root) {
     }
 }
 
+# Muretto speaks with both kinds of Windows voices: SAPI and OneCore.
 function Test-ItalianVoice {
     try {
         Add-Type -AssemblyName System.Speech
         $synth = New-Object System.Speech.Synthesis.SpeechSynthesizer
         $found = $synth.GetInstalledVoices() | Where-Object { $_.VoiceInfo.Culture.Name -like 'it*' }
         $synth.Dispose()
+        if ($found) { return $true }
+    } catch { }
+    try {
+        Add-Type -AssemblyName System.Runtime.WindowsRuntime
+        $null = [Windows.Media.SpeechSynthesis.SpeechSynthesizer,
+            Windows.Media.SpeechSynthesis, ContentType = WindowsRuntime]
+        $found = [Windows.Media.SpeechSynthesis.SpeechSynthesizer]::AllVoices |
+            Where-Object { $_.Language -like 'it*' }
         return [bool]$found
     } catch {
         return $false

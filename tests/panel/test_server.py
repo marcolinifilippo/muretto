@@ -19,6 +19,15 @@ H = {"X-Muretto": "1"}
 class FakeAudio:
     def __init__(self):
         self.spoken = []
+        self.previewed = []
+
+    def preview(self, device, text, lang, radio):
+        self.previewed.append((device, text, lang, radio))
+
+    def voices(self, lang, wanted):
+        names = ["Alice", "Reed"]
+        missing = wanted if wanted and wanted not in names else None
+        return {"voices": names, "default": "Alice", "missing": missing}
 
     def outputs(self):
         return [Device("Speakers", True), Device("AirPods")]
@@ -275,3 +284,63 @@ async def test_landmarks_marking_is_sent_to_the_run(client):
         await asyncio.sleep(0.1)
     assert "got landmarks on" in panel.runner.tail()
     await client.post("/api/run/stop", headers=H)
+
+
+async def test_voices_are_listed_with_the_missing_one_and_the_ones_to_download(
+    client, config_path, tmp_path, monkeypatch
+):
+    monkeypatch.setenv("MURETTO_PIPER_DIR", str(tmp_path / "piper"))
+    with config_path.open("a", encoding="utf-8") as handle:
+        handle.write('[radio]\nvoice_it = "Federica"\n')
+    body = await (await client.get("/api/voices?lang=it")).json()
+    assert body["voices"] == ["Alice", "Reed"]
+    assert body["default"] == "Alice" and body["missing"] == "Federica"
+    [paola] = body["neural"]
+    assert paola["name"] == "Piper Paola" and not paola["installed"] and paola["size_mb"] > 60
+    assert (await client.get("/api/voices?lang=fr")).status == 400
+
+
+async def test_a_voice_is_downloaded_only_when_asked(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("MURETTO_PIPER_DIR", str(tmp_path / "piper"))
+    asked = []
+
+    def install(voice):
+        asked.append(voice.name)
+        raise RuntimeError(f"no network, key {SECRET}")
+
+    monkeypatch.setattr("muretto.radio.piper.install", install)
+    await client.get("/api/voices?lang=it")
+    assert asked == []
+    bad = await client.post("/api/voices/download", json={"voice": "other"}, headers=H)
+    assert bad.status == 400
+    ok = await client.post("/api/voices/download", json={"voice": "Piper Paola"}, headers=H)
+    assert ok.status == 200
+    await asyncio.gather(*client.panel.downloads.values())
+    [paola] = (await (await client.get("/api/voices?lang=it")).json())["neural"]
+    assert asked == ["Piper Paola"] and "no network" in paola["error"]
+    assert SECRET not in paola["error"]
+
+
+async def test_listen_tries_the_voice_and_speed_shown(client):
+    body = {"voice": "Reed", "rate": 1.25, "lang": "it", "device": "AirPods"}
+    resp = await client.post("/api/audio/test", json=body, headers=H)
+    assert resp.status == 200
+    [(device, text, lang, radio)] = client.panel.audio.previewed
+    assert (device, lang, radio.voice_it, radio.voice_rate) == ("AirPods", "it", "Reed", 1.25)
+    assert "Box" in text
+    bad = await client.post("/api/audio/test", json={"rate": 9}, headers=H)
+    assert bad.status == 500
+
+
+async def test_a_change_of_voice_reaches_the_running_engineer(client, monkeypatch):
+    told = []
+
+    async def reload_voice():
+        told.append("voice")
+        return True
+
+    monkeypatch.setattr(client.panel.runner, "reload_voice", reload_voice)
+    monkeypatch.setattr(client.panel.runner, "state", "running")
+    resp = await client.put("/api/settings", json={"radio": {"voice_rate": 1.2}}, headers=H)
+    body = await resp.json()
+    assert told == ["voice"] and body["reloaded"] and not body["restart_run"]

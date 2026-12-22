@@ -43,6 +43,31 @@ class RealAudio:
         _, tts = build_speech(RadioConfig(), lang)
         LocalOutput(device).play(tts.synthesize(text, lang))
 
+    def preview(self, device: str, text: str, lang: str, radio) -> None:
+        """Like ``speak``, with the voice and speed of ``radio`` (a RadioConfig)."""
+        from muretto.radio.config import build_speech
+        from muretto.radio.output import LocalOutput
+        from muretto.radio.speech import close_speech
+
+        _, tts = build_speech(radio, lang)
+        try:
+            LocalOutput(device).play(tts.synthesize(text, lang))
+        finally:
+            close_speech(tts)
+
+    def voices(self, lang: str, wanted: str) -> dict:
+        """The voices installed for ``lang``, the one used when none is chosen, and
+        ``wanted`` if it is not installed."""
+        from muretto.radio.piper import installed_voices
+        from muretto.radio.speech import same_voice, system_voice
+
+        system = system_voice({lang: ""})
+        own = [v for v in system.list_voices() if v.lang == lang]
+        names = [v.name for v in own] + [v.name for v in installed_voices() if v.lang == lang]
+        default = system.default_voice(lang, own) if own else None
+        missing = wanted if wanted and not any(same_voice(n, wanted) for n in names) else None
+        return {"voices": names, "default": default, "missing": missing}
+
     def echo(self, input_device: str, output_device: str, seconds: float) -> float | None:
         from muretto.conversation.command import level_dbfs
         from muretto.conversation.mic import LocalMic

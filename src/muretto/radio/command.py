@@ -12,7 +12,8 @@ from muretto.core.config import ConfigError, load_config
 
 from .config import AudioConfig, RadioConfig, build_speech
 from .output import AudioDeviceError, LocalOutput, list_output_devices
-from .speech import SpeechError
+from .piper import installed, voice_named
+from .speech import SpeechError, close_speech
 
 EXIT_OK = 0
 EXIT_FAILED = 1
@@ -66,7 +67,8 @@ def cmd_test(args: argparse.Namespace) -> int:
         )
         system, tts = build_speech(radio, lang)
         output = LocalOutput(audio.output_device if args.device is None else args.device)
-        voice = system.voice_for(lang)
+        wanted = voice_named(radio.voices.get(lang, ""))
+        voice = wanted.name if wanted and installed(wanted) else system.voice_for(lang)
         started = time.perf_counter()
         clip = tts.synthesize(text, lang)
         synth_ms = (time.perf_counter() - started) * 1000
@@ -75,6 +77,7 @@ def cmd_test(args: argparse.Namespace) -> int:
         print(f"Voice: {voice}  Output: {where}  Radio effect: {effect}")
         print(f"Saying: {text}  (synthesis {synth_ms:.0f} ms, {clip.duration_s:.1f} s of audio)")
         output.play(clip)
+        close_speech(tts)
     except (ConfigError, CatalogError, SpeechError, AudioDeviceError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return EXIT_FAILED

@@ -39,4 +39,6 @@ jobs:
         env:
           MURETTO_PIPER_DIR: ${{ runner.temp }}/piper
           PYTHONUTF8: "1"
+          # Empty without the secret: the phrases are spoken but not transcribed.
+          MURETTO_GROQ_KEY: ${{ secrets.MURETTO_GROQ_KEY }}
         run: uv run python tools/check_voices.py --piper

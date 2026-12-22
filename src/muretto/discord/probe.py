@@ -55,8 +55,9 @@ def read_settings(path: Path) -> dict[str, Any]:
 
 def synthesize(text: str) -> Any:
     from muretto.radio.speech import system_voice
+    from muretto.radio.spoken import SpokenSpeech
 
-    return system_voice({"it": "", "en": ""}).synthesize(text, "it")
+    return SpokenSpeech(system_voice({"it": "", "en": ""})).synthesize(text, "it")
 
 
 def play_local(clip: Any) -> float:

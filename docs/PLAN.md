@@ -166,6 +166,10 @@ Scelta della voce dal pannello con anteprima e velocità, voci OneCore su Window
 
 I progressi del pilota (area 14): storico per pista, errori ricorrenti, scheda "Progressi", tre domande a voce, una frase nel briefing e nel resoconto. Non ancora provata dal vivo.
 
+## Release 1.3.1 (22 dicembre 2026)
+
+Correzione: la voce legge bene i numeri (tempi sul giro, distacchi, decimali, percentuali). I numeri diventano parole solo prima della sintesi (`radio/spoken.py`); il testo scritto non cambia. Versione alzata nella PR della correzione, senza ramo `release/`, perché era richiesta una sola PR.
+
 ## 8. Idee per dopo
 
 - Confronto tra le sessioni dei due piloti scambiandosi i file.

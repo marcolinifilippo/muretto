@@ -102,7 +102,7 @@ class AudioConfig:
 
 
 def build_speech(radio: RadioConfig, lang: str):
-    """System or Piper voice, radio effect if enabled, phrase cache: what the radio speaks with.
+    """What the radio speaks with: voice (system or Piper), effect, cache, numbers in words.
 
     Returns the system voices too. Close the speech when done: a Piper voice is a
     running program.
@@ -110,6 +110,7 @@ def build_speech(radio: RadioConfig, lang: str):
     from .effect import RadioEffectSpeech
     from .piper import PiperProcess, PiperSpeech, installed, voice_named
     from .speech import CachedSpeech, system_voice
+    from .spoken import SpokenSpeech
 
     voice = system_voice(radio.voices)
     voice.rate = radio.voice_rate
@@ -120,4 +121,5 @@ def build_speech(radio: RadioConfig, lang: str):
     else:
         voice.voice_for(lang)  # fail now, not at the first call
     tts = RadioEffectSpeech(spoken, radio.radio_beeps) if radio.radio_effect else spoken
-    return voice, CachedSpeech(tts, radio.cached_phrases)
+    # Outermost, so the cache is keyed by the text as spoken.
+    return voice, SpokenSpeech(CachedSpeech(tts, radio.cached_phrases))

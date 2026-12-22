@@ -29,3 +29,39 @@ Richiesta di Filippo del 22 dicembre 2026, da fare in autonomia. Ramo `area/14-p
 Il codice sta in `src/muretto/progress/`. Agganci minimi in altre aree, ognuno in un commit col suo prefisso: `engineer:` (briefing e resoconto), `panel:` (scheda e rotte), `conversation:` (schemi più corti, casi di eval), `coach:` (funzione delle cause resa pubblica), `sim:` (il modulo nel `replay --check`), `app.py`.
 
 ## Registro
+
+### 22 dicembre 2026 (in autonomia)
+
+**Fatto**
+
+- Indice, storico per pista, errori ricorrenti, abitudini: `uv run muretto progress` e `uv run muretto progress <pista>`. Il primo calcolo su circa mille file di giri ha preso una dozzina di secondi, i successivi meno di un decimo.
+- Scheda "Progressi" nel pannello (scelta della pista e delle condizioni, grafico, 3 curve, abitudini), provata nel browser a larghezza da telefono.
+- Strumento `progress`, frase nel briefing e nel resoconto (al posto dell'elenco delle curve, quando c'è un errore ricorrente).
+- Verificato su una copia dei dati veri: 5 valori ricalcolati leggendo i file grezzi, senza il codice di muretto, coincidono (l'unica differenza è un giro incompleto che muretto scarta).
+- Test: `uv run pytest tests/progress` (nessun dato, una sola sessione, file rovinati, briefing e resoconto).
+
+**Scelte fatte senza chiedere (le più prudenti)**
+
+- Indice in `sessions/progress.json`, nessuna chiave di configurazione nuova. La mappa delle curve salvata si legge; se manca si calcola in memoria e non si scrive.
+- "Compare in una sessione" = almeno un quarto dei passaggi di quella sessione; la quota del 40% vale solo da 5 passaggi in su. Un errore è la coppia curva e causa; se la curva perde spesso ma senza una causa prevalente, si dice "causa non chiara".
+- I giri oltre il 107% del migliore della sessione non contano, neanche per gli errori: sono testacoda o giri lenti.
+- I giri presenti solo nella sessione registrata (di solito l'ultimo di gara) valgono per i tempi, se non annullati dal gioco, non per le curve.
+- Il DRS non conta come disturbo; un'auto a meno di 1 s e la safety car sì.
+- La tendenza si calcola sul tipo di sessione che ha più sessioni, mai mescolando tipi diversi.
+- Nel resoconto "migliorato" vale solo con almeno due sessioni precedenti dello stesso tipo.
+- Schemi degli strumenti: il limite di 5500 caratteri era quasi pieno (22 liberi). Tolte la descrizione ripetuta di `who` (resta su `driver`) e "Driving" davanti a "coach".
+
+**Da fare**
+
+1. Provare dal vivo briefing, resoconto e le tre domande a voce.
+2. Lanciare `muretto ask eval` con i tre casi nuovi (non fatto: serve la chiave di prova).
+
+**Dubbi aperti**
+
+- La quota del 40% fa diventare "ricorrente" anche un errore visto in una sola sessione lunga. È la regola chiesta; se dà fastidio, basta pretendere almeno 2 sessioni.
+- Con poche sessioni dello stesso tipo molte tendenze restano "dati insufficienti".
+- I giri vecchi cancellati dal limite di `laps/` o di `sessions/` escono anche dallo storico: l'indice non li conserva.
+
+**Richieste ad altre aree**
+
+- Nessuna.

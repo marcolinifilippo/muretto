@@ -20,6 +20,7 @@ KINDS = (
     "undercut",
     "braking_beeps",
     "landmarks",
+    "ers",
 )
 # Aids that are a sound and not a sentence: they have no levels, only on ("auto") and "off".
 SWITCH_KINDS = ("braking_beeps", "landmarks")
@@ -33,6 +34,8 @@ DEFAULT_LEVELS: dict[str, dict[str, str]] = {
     "debrief": {"time_trial": "off"},
     "quali": {"time_trial": "off", "race": "off"},
     "undercut": {"time_trial": "off", "qualifying": "off"},
+    # The energy of a time trial is not always simulated: nothing to say there by default.
+    "ers": {"time_trial": "off"},
     # A sound that is wrong until the output delay is set: off until the driver turns it on.
     "braking_beeps": {"time_trial": "off", "qualifying": "off", "race": "off"},
 }
@@ -73,6 +76,9 @@ class AidsConfig:
     undercut: dict[str, str] = field(default_factory=_table)
     # The countdown of beeps before each braking point: "auto" is on, "off" is off.
     braking_beeps: dict[str, str] = field(default_factory=_table)
+    # The battery: the plan once at the start of a session, a reminder when far under it, and
+    # the cars next to you with much more battery.
+    ers: dict[str, str] = field(default_factory=_table)
     # The braking advice told against the boards (150, 100, 50) the driver has marked:
     # "auto" is on, "off" is off. Marking them is always possible.
     landmarks: dict[str, str] = field(default_factory=_table)

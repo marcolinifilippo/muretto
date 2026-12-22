@@ -13,6 +13,7 @@
 #           made-up lap: turn 1 braked 20 m early with the front right locked), engineer (the
 #           race engineer's tools answer from the state; the talk itself goes on the radio),
 #           quali (Q1, 20 cars, 4 minutes left, the player P17 in the pits, 3 tenths from the cut).
+#           ers (batteries: Verstappen 40%, Antonelli behind 85%, me 62%; the battery plan from made-up laps),
 #           shanghai (corner_info answers from five corners of Shanghai as measured on 4/12/2026: turn 6
 #           is the right hairpin in first gear, 81 km/h, after a 465 m straight; turn 11-12 is the
 #           left in second gear at 94 km/h)
@@ -580,3 +581,31 @@ question = "Se mi fermo adesso in che posizione rientro?"
 scenario = "engineer"
 tools = ["engineer_talk"]
 contains = [["18", "diciott"]]
+
+# --- The battery (area 11, phase D): the cars' ERS and the plan for the lap --------------
+
+[[case]]
+question = "Quanto ERS ha Verstappen?"
+scenario = "ers"
+tools = ["ers_of"]
+contains = [["40"]]
+absent = ["non ho"]
+
+[[case]]
+question = "Chi ha più batteria tra me e chi mi sta dietro?"
+scenario = "ers"
+tools = ["ers_of"]
+contains = [["85", "antonelli"]]
+absent = ["non ho"]
+
+[[case]]
+question = "Come uso l'ERS su questa pista?"
+scenario = "ers"
+tools = ["coach_energy_plan"]
+absent = ["non ho"]
+
+[[case]]
+question = "Qual è la strategia per la batteria per questa gara?"
+scenario = "ers"
+tools = ["coach_energy_plan"]
+absent = ["non ho"]

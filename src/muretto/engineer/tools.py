@@ -93,8 +93,8 @@ def talk_tool(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
 TOOL = Tool(
     name="engineer_talk",
     description=(
-        "Radio reads the session briefing or debrief. quali: through the cut? time for "
-        "another lap? pit_rejoin: if I stop now, do I come out ahead of who?"
+        "Radio reads the briefing or debrief. quali: through the cut? another lap? "
+        "pit_rejoin: if I stop now, who is ahead?"
     ),
     parameters={
         "type": "object",

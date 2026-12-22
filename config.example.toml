@@ -296,6 +296,14 @@ time_trial = "off"
 qualifying = "off"
 race = "auto"
 
+[aids.ers]
+# The battery: a plan for the straights of the track once at the start of the session
+# (from your saved clean laps), a short reminder when you are far under the plan before a
+# straight, and a call when a car fighting you has much more battery. Levels as above.
+time_trial = "off"
+qualifying = "auto"
+race = "auto"
+
 [aids.braking_beeps]
 # The countdown of beeps before the braking points, from the reference lap of the track.
 # "auto" is on, "off" is off. They need a reference: a time trial reference or lap saved

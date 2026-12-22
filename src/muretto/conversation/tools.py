@@ -587,7 +587,7 @@ def _energy(state: RaceState, args: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-WHO = {"type": "string", "description": "surname, team or 'me'"}
+WHO = {"type": "string", "description": "surname, team, me"}
 
 DEFAULT_TOOLS: tuple[Tool, ...] = (
     Tool(
@@ -598,12 +598,11 @@ DEFAULT_TOOLS: tuple[Tool, ...] = (
     ),
     Tool(
         "events",
-        "Latest events: contacts, penalties, retirements, overtakes, safety car; of a driver "
-        "or all.",
+        "Latest events (contact, penalty, retirement, overtake, safety car).",
         {
             "type": "object",
             "properties": {
-                "who": {"type": "string", "description": "surname, team or 'me'"},
+                "who": {"type": "string", "description": "surname, team, me"},
                 "kind": {"type": "string", "enum": list(KINDS)},
             },
         },
@@ -611,7 +610,7 @@ DEFAULT_TOOLS: tuple[Tool, ...] = (
     ),
     Tool(
         "sectors",
-        "Sector times (last, best) of a driver or team against mine: where I lose time to X.",
+        "Sector times of a driver or team against mine.",
         {
             "type": "object",
             "properties": {"who": WHO, "sector": {"type": "integer", "enum": [1, 2, 3]}},
@@ -659,8 +658,7 @@ DEFAULT_TOOLS: tuple[Tool, ...] = (
     ),
     Tool(
         "compare_options",
-        "Pit and tyre decisions only (other tyres, earlier or no stop): seconds lost, wear, "
-        "rejoin position. Never for ERS or driving.",
+        "Pit and tyre decisions only: seconds lost, wear, rejoin position. Never ERS or driving.",
         {
             "type": "object",
             "properties": {
@@ -673,7 +671,7 @@ DEFAULT_TOOLS: tuple[Tool, ...] = (
     ),
     Tool(
         "game_strategy",
-        "The game's own strategy: pit window, rejoin, tyre sets.",
+        "The game's strategy: pit window, rejoin, tyre sets.",
         {"type": "object", "properties": {}},
         game_strategy,
     ),
@@ -685,7 +683,7 @@ DEFAULT_TOOLS: tuple[Tool, ...] = (
     ),
     Tool(
         "energy",
-        "Fuel margin, ERS charge and mode, DRS now. Not where ERS is wasted: coach_energy.",
+        "Fuel margin, ERS charge and mode, DRS now.",
         {"type": "object", "properties": {}},
         _energy,
     ),

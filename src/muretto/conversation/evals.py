@@ -106,6 +106,8 @@ def scenario(name: str) -> RaceState | None:
     if name == "quali":
         _engineer_sample()
         return _quali_state()
+    if name == "ers":
+        return _ers_state()
     if name == "engineer":
         _engineer_sample()
         return sample_race_state()
@@ -133,6 +135,24 @@ def _coach_sample() -> None:
     except ImportError:
         return
     use_sample()
+
+
+def _ers_state() -> RaceState:
+    """The sample race with different batteries: Verstappen 40%, the car behind 85%, me 62%;
+    the battery plan answers from made-up laps (``aids.tools.use_sample``)."""
+    from muretto.aids.tools import use_sample
+
+    use_sample()
+    state = sample_race_state()
+    charge = {"Verstappen": 40.0, "Antonelli": 85.0}
+    cars = tuple(
+        dataclasses.replace(
+            c, ers_store_pct=charge.get((c.driver_name or "").split()[-1], c.ers_store_pct)
+        )
+        for c in state.cars
+    )
+    player = next(c for c in cars if c.is_player)
+    return dataclasses.replace(state, cars=cars, player=player)
 
 
 def _quali_state() -> RaceState:

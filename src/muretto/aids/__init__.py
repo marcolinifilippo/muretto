@@ -13,6 +13,7 @@ if TYPE_CHECKING:
 
 
 def create_module(ctx: AppContext) -> Module:
+    from muretto.aids import tools  # noqa: F401  (offers the battery tools to the model)
     from muretto.aids.module import AidsModule
 
     return AidsModule(ctx)

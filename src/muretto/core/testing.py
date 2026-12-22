@@ -162,6 +162,8 @@ def sample_race_state(
                 fuel_remaining_laps=None if restricted else total_laps - completed + 0.4,
                 ers_store_pct=None if restricted else 62.0,
                 ers_mode=None if restricted else ErsMode.MEDIUM,
+                ers_deployed_lap_mj=None if restricted else 1.4 + position * 0.05,
+                ers_harvested_lap_mj=None if restricted else 3.1,
                 drs_allowed=False,
                 front_left_wing_damage_pct=0.0,
                 front_right_wing_damage_pct=0.0,

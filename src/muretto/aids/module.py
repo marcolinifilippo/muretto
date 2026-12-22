@@ -11,6 +11,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from muretto.coach.shape import shape_key
 from muretto.core.bus import (
     COACH_SUMMARY,
     ENGINEER_EVENT,
@@ -32,6 +33,7 @@ from muretto.core.types import (
     SessionInfo,
 )
 
+from . import ers
 from .beeps import LATE_S, Beep, BeepPlanner, Sample, count_beep, point_beep
 from .config import AidsConfig
 from .landmarks import FILE_NAME, Calibrator, LandmarkStore, spoken_sign
@@ -193,6 +195,13 @@ class AidsModule:
         self._presses = 0
         self._spoken = 0
         self._store: LandmarkStore | None = None
+        # Battery.
+        self._plan_task: asyncio.Task[None] | None = None
+        self._energy_plan: ers.EnergyPlan | None = None
+        self._plan_corners = None
+        self._plan_told = False
+        self._lead_armed = {"ahead": True, "behind": True}
+        self._remind_armed: dict[float, bool] = {}
 
     # --- lifecycle ------------------------------------------------------------------
 
@@ -218,7 +227,7 @@ class AidsModule:
         for unsubscribe in self._unsubscribe:
             unsubscribe()
         self._unsubscribe = []
-        for task in (self._task, self._loading, *self._playing):
+        for task in (self._task, self._loading, self._plan_task, *self._playing):
             if task is not None:
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
@@ -331,11 +340,14 @@ class AidsModule:
         self._track = track_key(session)
         self._brake_map = None
         self._marking = None
+        self._energy_plan, self._plan_corners, self._plan_told = None, None, False
+        self._remind_armed = {}
         self._plan = []
         self._fired.clear()
         if self._worst is not None:
             self._worst.clear()
         self._start_loading(session)
+        self._start_plan(session)
 
     def _start_loading(self, session: SessionInfo) -> None:
         """The map of a time trial (and of "best" elsewhere) comes from the saved laps."""
@@ -428,6 +440,7 @@ class AidsModule:
             self._forget_session(state.session)
         self._length_m = state.session.track_length_m
         self._note_lap(state.player.current_lap)
+        self._check_energy(state)
         player = state.player
         in_pit = player.pit_status not in (None, PitStatus.NONE)
         if player.lap_distance_m is None or player.speed_kph is None or in_pit:
@@ -437,6 +450,117 @@ class AidsModule:
         self._sample = Sample(state.timestamp, player.lap_distance_m, player.speed_kph)
         self._replan()
         self._wake.set()
+
+    def _check_energy(self, state: RaceState) -> None:
+        """The battery calls: the plan once, a reminder before a straight, a rival's charge."""
+        column = self._column
+        if self.policy.config.level("ers", column) == "off":
+            return
+        if not self._plan_told and self._energy_plan is not None and column != "time_trial":
+            self._plan_told = True
+            self._tell_plan(self._energy_plan)
+        self._remind(state)
+        self._rival(state)
+
+    def _rival(self, state: RaceState) -> None:
+        found = ers.rival_with_more_battery(state)
+        if found is None:
+            for side, car in (("behind", state.car_behind), ("ahead", state.car_ahead)):
+                lead = None if car is None else ers.battery_lead_pct(state.player, car)
+                if car is None or (lead is not None and lead < ers.LEAD_RESET_PCT):
+                    self._lead_armed[side] = True
+            return
+        car, side, lead = found
+        if not self._lead_armed[side]:
+            return
+        self._lead_armed[side] = False
+        self._tell(
+            f"ers.rival_more_battery.{side}",
+            {"driver": car.driver_name or "?", "diff_pct": round(lead)},
+            Priority.NORMAL,
+        )
+
+    def _remind(self, state: RaceState) -> None:
+        plan, player = self._energy_plan, state.player
+        if plan is None or player.lap_distance_m is None or player.ers_store_pct is None:
+            return
+        length = plan.track_length_m
+        for spend in plan.spends:
+            ahead = (spend.start_m - player.lap_distance_m) % length
+            if ahead > ers.REMIND_AHEAD_M * 3:
+                self._remind_armed[spend.start_m] = True  # left the zone: ready for next lap
+                continue
+            if not self._remind_armed.get(spend.start_m, True) or ahead > ers.REMIND_AHEAD_M:
+                continue
+            if player.ers_store_pct < spend.start_pct - ers.REMIND_BELOW_PCT:
+                self._remind_armed[spend.start_m] = False
+                data: dict[str, object] = {
+                    "corner": spend.corner.label,
+                    "planned_pct": spend.start_pct,
+                    "actual_pct": round(player.ers_store_pct),
+                }
+                key = shape_key(spend.corner)
+                if key:
+                    data["corner_shape"] = key
+                self._tell("ers.reminder", data, Priority.HIGH)
+
+    def _start_plan(self, session: SessionInfo) -> None:
+        if self._plan_task is not None:
+            self._plan_task.cancel()
+        column = column_of(session.session_type)
+        if self._track is None or column == "time_trial":
+            return
+        mode = ers.RACE if column == "race" else ers.QUALIFYING
+        self._plan_task = asyncio.create_task(
+            self._load_plan(self._track, mode, session.session_uid)
+        )
+
+    async def _load_plan(self, track: str, mode: str, session_uid: int | None) -> None:
+        try:
+            plan, corners = await asyncio.to_thread(self._read_plan, track, mode)
+        except Exception:
+            logger.exception("Battery plan not made")
+            return
+        if session_uid != self._session_uid:
+            return
+        if isinstance(plan, ers.NoPlan):
+            logger.info("No battery plan for %s: %s (%d laps)", track, plan.reason, plan.laps)
+            return
+        logger.info(
+            "Battery plan for %s: %d straights from %d laps", track, len(plan.spends), plan.laps
+        )
+        self._energy_plan, self._plan_corners = plan, corners
+
+    def _read_plan(self, track: str, mode: str):  # type: ignore[no-untyped-def]
+        from muretto.coach.config import CoachConfig
+        from muretto.coach.library import LapLibrary
+
+        config = self._ctx.config.section("coach", CoachConfig)
+        library = LapLibrary(Path(config.library_directory), max_mb=config.max_library_mb)
+        return ers.plan_from_library(library, track, mode)
+
+    def _tell_plan(self, plan: ers.EnergyPlan) -> None:
+        """The plan, said once: a line for the mode, one for each straight, the recovery."""
+        self._tell(f"ers.plan.{plan.mode}", {}, Priority.NORMAL)
+        for spend in plan.spends:
+            data: dict[str, object] = {"until_pct": spend.until_pct}
+            if spend.main:
+                self._tell("ers.plan.main", data, Priority.NORMAL)
+                continue
+            data["corner"] = spend.corner.label
+            key = shape_key(spend.corner)
+            if key:
+                data["corner_shape"] = key
+            self._tell("ers.plan.spend", data, Priority.NORMAL)
+        for recover in plan.recovers:
+            if recover.first.label == recover.last.label:
+                self._tell("ers.plan.recover_one", {"corner": recover.first.label}, Priority.NORMAL)
+            else:
+                data = {"first": recover.first.label, "last": recover.last.label}
+                self._tell("ers.plan.recover", data, Priority.NORMAL)
+        main = next((s for s in plan.spends if s.main), None)
+        if plan.mode == ers.RACE and main is not None:
+            self._tell("ers.plan.defend", {"reserve_pct": main.start_pct}, Priority.NORMAL)
 
     def _note_lap(self, lap: int | None) -> None:
         """One line in the log for every lap: how many beeps played, dropped, and where."""
@@ -583,14 +707,14 @@ class AidsModule:
         self._tell("landmarks.summary" if left else "landmarks.complete", data)
         self._presses = 0
 
-    def _tell(self, kind: str, data: dict[str, object]) -> None:
+    def _tell(self, kind: str, data: dict[str, object], priority: Priority = Priority.HIGH) -> None:
         """Say a line of the landmark marking through the radio (it goes through the aids table)."""
         self._spoken += 1
         event = EngineerEvent(
             type=kind,
-            priority=Priority.HIGH,
+            priority=priority,
             timestamp=self._clock(),
-            valid_for_s=8.0,
+            valid_for_s=8.0 if priority is Priority.HIGH else 20.0,
             dedupe_key=f"landmarks.{self._spoken}",
             data=data,
         )

@@ -665,25 +665,23 @@ def lap_setup(_state: RaceState, _args: dict[str, Any]) -> dict[str, Any]:
 ENERGY_TOOL = Tool(
     name="coach_energy",
     description=(
-        "Driving coach: where the battery was spent or wasted in my last lap, corner by "
-        "corner. For 'where do I use too much ERS', 'where do I get the energy wrong'."
+        "Driving coach: where my last lap spent or wasted battery, by corner. For 'where "
+        "do I use too much ERS'."
     ),
     parameters={"type": "object", "properties": {}},
     run=_with_shapes(lap_energy),
 )
 SETUP_TOOL = Tool(
     name="coach_setup",
-    description=(
-        "Driving coach: brake bias and differential advice, and what the last change did."
-    ),
+    description=("Driving coach: brake bias and differential advice, and the last change."),
     parameters={"type": "object", "properties": {}},
     run=lap_setup,
 )
 TYRES_TOOL = Tool(
     name="coach_tyres",
     description=(
-        "Driving coach: where and in which phase (braking, mid-corner, exit) my tyres wear "
-        "most, by corner and sector. For 'where do I use the tyres too much'."
+        "Driving coach: where my tyres wear most, by corner and phase. For 'where do I "
+        "use the tyres too much'."
     ),
     parameters={"type": "object", "properties": {}},
     run=_with_shapes(lap_tyres),
@@ -691,16 +689,15 @@ TYRES_TOOL = Tool(
 LAP_LOSSES = Tool(
     name="coach_lap_losses",
     description=(
-        "Driving coach: the one mistake of my last lap (cost) and whom it is compared with. "
-        "For 'where do I lose time', 'what do I do wrong', 'compared with whom'. "
-        "Not for tyres (coach_tyres) or energy (coach_energy)."
+        "Driving coach: the one mistake of my last lap and the reference. For 'where do I "
+        "lose time'. Not tyres (coach_tyres)."
     ),
     parameters={"type": "object", "properties": {}},
     run=_with_shapes(lap_losses),
 )
 CORNER = Tool(
     name="coach_corner_detail",
-    description=("Driving coach: one corner of my last lap against the reference."),
+    description=("Driving coach: one corner vs the reference."),
     parameters={
         "type": "object",
         "properties": {"corner": {"type": "string", "description": "corner number, e.g. 15"}},
@@ -712,8 +709,7 @@ CORNER = Tool(
 CORNER_INFO = Tool(
     name="corner_info",
     description=(
-        "How a corner is made: direction, gear, kind, before/after. For 'where/which is "
-        "turn 6'. The only source for a corner's shape."
+        "How a corner is made: direction, gear, kind, before/after. For 'which is turn 6'."
     ),
     parameters={
         "type": "object",
